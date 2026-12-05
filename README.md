@@ -28,6 +28,9 @@ small contribution – thank you to everyone who supports the project! ♥
   Search one archive or several at once (tick them in the search options), optionally **by composer only**:
   music the artist wrote (artist folders and credits), and on the remix sites remixes *of* the artist's tunes,
   not the remixes the artist made of others
+- **Google sync (optional)**: sign in with a Google account to keep favorites, saved playlists and settings the same
+  on every computer, stored in the app's hidden folder on your own Google Drive – see [docs/google-sync.md](docs/google-sync.md)
+  and [PRIVACY.md](PRIVACY.md)
 - **10 interface languages**: English (default), German, French, Italian, Spanish, Portuguese,
   Czech, Polish, Hungarian and Greek – Settings → General → Language
 - **System controls**: media keys, macOS Control Center, Windows SMTC, Linux MPRIS

@@ -69,6 +69,10 @@ jobs:
 
       - name: Build
         run: npx tauri build --target ${{ matrix.target }}
+        env:
+          # Optional: Google sign-in for sync (OAuth client of type "Desktop app", see docs/google-sync.md)
+          MODMELO_GOOGLE_CLIENT_ID: ${{ secrets.MODMELO_GOOGLE_CLIENT_ID }}
+          MODMELO_GOOGLE_CLIENT_SECRET: ${{ secrets.MODMELO_GOOGLE_CLIENT_SECRET }}
 
       # Same file names as on the download page: ModMelo-<version>-<arch>.<ext>
       - name: Collect packages

@@ -208,6 +208,9 @@ fn serve(mut s: TcpStream, token: &str) -> io::Result<()> {
     if route == format!("/t/{token}") {
         return serve_tap(&mut s, query);
     }
+    if route == format!("/oauth/{token}") {
+        return oauth_callback(&mut s, query);
+    }
     write!(s, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 }
 
@@ -353,6 +356,50 @@ fn serve_tap(s: &mut TcpStream, query: &str) -> io::Result<()> {
             return Ok(());
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Google sign-in: the browser comes back to /oauth/<token>?code=…&state=…; the code
+// waits here (by state) until the window asks for it with oauth_result
+// ---------------------------------------------------------------------------
+static OAUTH: OnceLock<Mutex<HashMap<String, (String, String)>>> = OnceLock::new();
+fn oauth_codes() -> &'static Mutex<HashMap<String, (String, String)>> {
+    OAUTH.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn oauth_callback(s: &mut TcpStream, query: &str) -> io::Result<()> {
+    let state = query_param(query, "state").unwrap_or_default();
+    let code = query_param(query, "code").unwrap_or_default();
+    let error = query_param(query, "error").unwrap_or_default();
+    if !state.is_empty() {
+        let mut codes = oauth_codes().lock().unwrap();
+        if codes.len() > 16 {
+            codes.clear();
+        }
+        codes.insert(state, (code.clone(), error.clone()));
+    }
+    let (title, text) = if !code.is_empty() {
+        ("Signed in", "You are signed in to ModMelo. You can close this tab and return to the app.")
+    } else {
+        ("Sign-in cancelled", "ModMelo was not signed in. You can close this tab and try again in the app.")
+    };
+    let body = format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>ModMelo – {title}</title>\
+         <style>body{{font:16px -apple-system,Segoe UI,sans-serif;background:#0f1115;color:#e6ece9;display:grid;place-items:center;height:100vh;margin:0}}\
+         main{{text-align:center;max-width:420px}}h1{{font-size:22px}}</style></head>\
+         <body><main><h1>{title}</h1><p>{text}</p></main></body></html>"
+    );
+    write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+}
+
+// The code (or error) the browser brought back for this sign-in, once it has arrived
+#[tauri::command]
+fn oauth_result(state: String) -> Option<serde_json::Value> {
+    oauth_codes()
+        .lock()
+        .unwrap()
+        .remove(&state)
+        .map(|(code, error)| serde_json::json!({ "code": code, "error": error }))
 }
 
 #[tauri::command]
@@ -546,6 +593,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             local_server,
+            oauth_result,
             read_head,
             read_file_bytes,
             file_size,

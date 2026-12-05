@@ -25,7 +25,12 @@ await build({
   target: ['safari15', 'chrome110'],
   minify: true,
   legalComments: 'none',
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    // Google sign-in for sync (optional): an OAuth client of type "Desktop app"
+    __GOOGLE_CLIENT_ID__: JSON.stringify(process.env.MODMELO_GOOGLE_CLIENT_ID || ''),
+    __GOOGLE_CLIENT_SECRET__: JSON.stringify(process.env.MODMELO_GOOGLE_CLIENT_SECRET || '')
+  },
   logLevel: 'warning'
 });
 

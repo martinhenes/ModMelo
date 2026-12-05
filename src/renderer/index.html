@@ -408,6 +408,7 @@
           <button class="tab active" data-tab="general"><span data-i18n="set.tabGeneral">General</span></button>
           <button class="tab" data-tab="look"><span data-i18n="set.tabLook">Appearance</span></button>
           <button class="tab" data-tab="keys"><span data-i18n="set.tabKeys">Shortcuts</span></button>
+          <button class="tab" data-tab="account"><span data-i18n="set.tabAccount">Account</span></button>
           <button class="tab" data-tab="about"><span data-i18n="set.tabAbout">About</span></button>
         </div>
         <div class="scroll pad settings">
@@ -503,6 +504,18 @@
             </table>
           </div>
 
+          <div class="tab-page" data-page="account">
+            <div class="sync">
+              <h3 class="sync-title"><span data-i18n="sync.title">Sync with Google</span></h3>
+              <p class="set-hint sync-what"><span data-i18n="sync.what">Keep your favorites, saved playlists and settings the same on every computer where you sign in, and get them back after reinstalling.</span></p>
+              <div class="sync-state" id="syncState"></div>
+              <div class="sync-actions" id="syncActions"></div>
+              <ul class="sync-notes">
+                <li><span data-i18n="sync.notePrivacy">ModMelo keeps the data in its own hidden folder on your Google Drive. It cannot see your other files, and nothing is sent anywhere else.</span></li>
+                <li><span data-i18n="sync.noteLocal">Files from your disk are remembered by their path, so they play only where that file exists. Radios, streams and archive tracks play everywhere.</span></li>
+              </ul>
+            </div>
+          </div>
           <div class="tab-page" data-page="about">
             <div class="about">
               <img class="about-icon" src="logo.svg" alt="" />

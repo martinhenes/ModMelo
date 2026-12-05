@@ -23,6 +23,8 @@ const state = {
   history: [],
   playlists: [], // saved playlists: { id, name, tracks }
   favorites: [], // track snapshots marked with the heart; shown as the Favorites playlist
+  // Google sync bookkeeping: when favorites / playlists were removed, when settings changed
+  sync: { favRemoved: {}, plRemoved: {}, settingsAt: 0 },
   activePlaylist: null, // id of the saved playlist currently loaded (null = unsaved)
   mini: false,
   alwaysOnTop: false,
@@ -732,6 +734,7 @@ function streamFormat(url, fallback) {
 // ---------------------------------------------------------------------------
 let saveTimer = null;
 function scheduleSave() {
+  syncView.noteSettings();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     api.saveState({
@@ -741,6 +744,7 @@ function scheduleSave() {
       playlists: state.playlists,
       activePlaylist: state.activePlaylist,
       favorites: state.favorites,
+      sync: state.sync,
       shuffle: state.shuffle,
       repeat: state.repeat,
       volume: state.volume,
@@ -760,6 +764,9 @@ async function loadState() {
     ? s.playlists.filter((p) => p && p.id && typeof p.name === 'string' && Array.isArray(p.tracks))
     : [];
   state.favorites = Array.isArray(s.favorites) ? s.favorites.filter((t) => t && typeof t === 'object') : [];
+  if (s.sync && typeof s.sync === 'object') {
+    state.sync = { favRemoved: s.sync.favRemoved || {}, plRemoved: s.sync.plRemoved || {}, settingsAt: Number(s.sync.settingsAt) || 0 };
+  }
   state.activePlaylist =
     s.activePlaylist === PL_FAV || state.playlists.some((p) => p.id === s.activePlaylist) ? s.activePlaylist : null;
   state.shuffle = !!s.shuffle;
@@ -896,7 +903,11 @@ function savePlaylistAs(name) {
   name = name.trim();
   if (!name) return false;
   if (state.activePlaylist === PL_FAV && name.toLowerCase() === T('fav.name').toLowerCase()) {
-    state.favorites = trackSnapshot(state.playlist);
+    const before = new Map(state.favorites.map((f) => [trackKey(f), f.favAt || 0]));
+    state.favorites = trackSnapshot(state.playlist).map((f) => ({ ...f, favAt: before.get(trackKey(f)) || Date.now() }));
+    const now = new Set(state.favorites.map(trackKey));
+    for (const k of before.keys()) if (!now.has(k)) state.sync.favRemoved[k] = Date.now();
+    syncView.changed();
     renderPlaylistPicker();
     updateFavButton();
     scheduleSave();
@@ -915,6 +926,7 @@ function savePlaylistAs(name) {
   state.activePlaylist = target.id;
   renderPlaylistPicker();
   scheduleSave();
+  syncView.changed();
   toast(T('pls.saved', { name }), 'ok');
   return true;
 }
@@ -945,6 +957,213 @@ function loadSavedPlaylist(id) {
 }
 
 // ---------------------------------------------------------------------------
+// Google sync (Settings → Account): favorites, saved playlists and settings in the app's
+// hidden folder on the user's Google Drive, merged with what this computer has
+// (rules in src/shared/sync-merge.js). Desktop only for now.
+// ---------------------------------------------------------------------------
+// Settings that follow the user; window layout and similar stay per computer
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
+  'modStereo', 'chipLength', 'specType', 'scopeType', 'autoSubsong', 'lang', 'radio'];
+
+const syncView = {
+  g: (window.api && api.google) || null,
+  account: null,
+  busy: false,
+  again: false,
+  signingIn: false,
+  lastAt: 0,
+  error: '',
+  fileId: null,
+  timer: 0,
+  settingsHash: null,
+
+  enabled() {
+    return !!(this.g && this.g.configured);
+  },
+
+  pickSettings() {
+    const out = {};
+    for (const k of SYNC_SETTINGS) if (state.settings[k] !== undefined) out[k] = state.settings[k];
+    return out;
+  },
+
+  // Called before each save: a changed synced setting gets a new time stamp
+  noteSettings() {
+    const h = JSON.stringify(this.pickSettings());
+    if (this.settingsHash !== null && h !== this.settingsHash) {
+      state.sync.settingsAt = Date.now();
+      this.changed();
+    }
+    this.settingsHash = h;
+  },
+
+  localDoc() {
+    return {
+      v: 1,
+      favorites: state.favorites,
+      favRemoved: state.sync.favRemoved,
+      playlists: state.playlists,
+      plRemoved: state.sync.plRemoved,
+      settings: this.pickSettings(),
+      settingsAt: state.sync.settingsAt
+    };
+  },
+
+  apply(doc) {
+    const langBefore = state.settings.lang;
+    state.favorites = doc.favorites;
+    state.playlists = doc.playlists;
+    state.sync = { favRemoved: doc.favRemoved, plRemoved: doc.plRemoved, settingsAt: doc.settingsAt };
+    for (const k of SYNC_SETTINGS) if (doc.settings && doc.settings[k] !== undefined) state.settings[k] = doc.settings[k];
+    if (state.activePlaylist && state.activePlaylist !== PL_FAV && !state.playlists.some((p) => p.id === state.activePlaylist)) state.activePlaylist = null;
+    this.settingsHash = JSON.stringify(this.pickSettings());
+    applySettings();
+    tracker.setStereo(state.settings.modStereo);
+    chip.setLimit(state.settings.chipLength);
+    if (state.settings.lang !== langBefore) applyLanguage();
+    renderPlaylistPicker();
+    updateFavButton();
+    if (archivesView.list) archivesView.renderScope();
+    scheduleSave();
+  },
+
+  // A local change: sync a little later, so several changes go in one write
+  changed() {
+    if (!this.account) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.now(), 8000);
+  },
+
+  async now() {
+    if (!this.account) return;
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
+    clearTimeout(this.timer);
+    this.busy = true;
+    this.error = '';
+    this.render();
+    try {
+      const remote = await this.g.read();
+      this.fileId = remote.id;
+      const local = this.localDoc();
+      const merged = this.g.merge(local, remote.doc);
+      if (!this.g.same(merged, this.g.merge(local, null))) this.apply(merged);
+      const core = remote.doc ? this.g.merge(remote.doc, null) : null;
+      if (!core || !this.g.same(core, merged)) {
+        this.fileId = await this.g.write({ ...merged, savedAt: Date.now(), app: `ModMelo ${appInfo && appInfo.version ? appInfo.version : ''}`.trim() }, this.fileId);
+      }
+      this.lastAt = Date.now();
+    } catch (err) {
+      if (err && (err.code === 'signed_out' || /not signed in/.test(err.message))) this.account = null;
+      this.error = (err && err.message) || String(err);
+    } finally {
+      this.busy = false;
+      this.render();
+      if (this.again) {
+        this.again = false;
+        this.now();
+      }
+    }
+  },
+
+  async signIn() {
+    this.signingIn = true;
+    this.error = '';
+    this.render();
+    try {
+      this.account = await this.g.signIn();
+      toast(T('sync.signedIn', { email: this.account.email }), 'ok');
+      this.signingIn = false;
+      await this.now();
+    } catch (err) {
+      const msg = (err && err.message) || String(err);
+      if (msg !== 'cancelled') this.error = msg === 'timeout' ? T('sync.timeout') : msg;
+    } finally {
+      this.signingIn = false;
+      this.render();
+    }
+  },
+
+  async signOut() {
+    if (!confirm(T('sync.confirmSignOut'))) return;
+    await this.g.signOut();
+    this.account = null;
+    this.fileId = null;
+    this.lastAt = 0;
+    this.render();
+  },
+
+  async removeRemote() {
+    if (!confirm(T('sync.confirmRemove'))) return;
+    try {
+      await this.g.removeRemote();
+      this.fileId = null;
+      await this.g.signOut();
+      this.account = null;
+      toast(T('sync.removed'), 'ok');
+    } catch (err) {
+      toast(T('sync.error', { error: (err && err.message) || String(err) }), 'error');
+    }
+    this.render();
+  },
+
+  render() {
+    const st = $('#syncState');
+    const act = $('#syncActions');
+    if (!st) return;
+    if (!this.enabled()) {
+      st.innerHTML = `<span class="muted">${esc(T(this.g ? 'sync.notConfigured' : 'sync.unavailable'))}</span>`;
+      act.innerHTML = '';
+      return;
+    }
+    const err = this.error ? `<div class="err">${esc(T('sync.error', { error: this.error }))}</div>` : '';
+    if (this.signingIn) {
+      st.innerHTML = `<span class="spinner"></span><span>${esc(T('sync.waiting'))}</span>`;
+      act.innerHTML = `<button class="btn" data-sync="cancel">${esc(T('sync.cancel'))}</button>`;
+      return;
+    }
+    if (!this.account) {
+      st.innerHTML = err;
+      act.innerHTML = `<button class="btn primary" data-sync="signin">${esc(T('sync.signIn'))}</button>`;
+      return;
+    }
+    const a = this.account;
+    const when = this.busy ? T('sync.syncing') : this.lastAt ? T('sync.last', { time: new Date(this.lastAt).toLocaleTimeString(I18N.lang, { hour: '2-digit', minute: '2-digit' }) }) : '';
+    st.innerHTML = `<span class="avatar">${esc((a.name || a.email || '?').trim().charAt(0).toUpperCase())}</span>
+      <span class="who"><b>${esc(a.name || a.email)}</b><span class="muted">${esc(a.name ? a.email : '')}${a.name && when ? ' · ' : ''}${esc(when)}</span>${err}</span>`;
+    act.innerHTML = `<button class="btn" data-sync="now"${this.busy ? ' disabled' : ''}>${esc(T('sync.now'))}</button>
+      <button class="btn" data-sync="signout">${esc(T('sync.signOut'))}</button>
+      <button class="link-btn" data-sync="remove">${esc(T('sync.remove'))}</button>`;
+  },
+
+  async init() {
+    this.settingsHash = JSON.stringify(this.pickSettings());
+    $('#syncActions').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sync]');
+      if (!b) return;
+      const a = b.dataset.sync;
+      if (a === 'signin') this.signIn();
+      else if (a === 'cancel') this.g.cancelSignIn();
+      else if (a === 'now') this.now();
+      else if (a === 'signout') this.signOut();
+      else if (a === 'remove') this.removeRemote();
+    });
+    if (!this.enabled()) return this.render();
+    this.account = await this.g.account().catch(() => null);
+    this.render();
+    if (!this.account) return;
+    this.now();
+    // Pick up changes made on other computers
+    setInterval(() => this.now(), 5 * 60 * 1000);
+    window.addEventListener('focus', () => {
+      if (Date.now() - this.lastAt > 60 * 1000) this.now();
+    });
+  }
+};
+
+// ---------------------------------------------------------------------------
 // Favorites (heart in the player bar)
 // ---------------------------------------------------------------------------
 function isFavorite(t) {
@@ -973,9 +1192,10 @@ function toggleFavorite() {
   const k = trackKey(t);
   if (isFavorite(t)) {
     state.favorites = state.favorites.filter((f) => trackKey(f) !== k);
+    state.sync.favRemoved[k] = Date.now();
     toast(T('fav.removed', { title: t.title }));
   } else {
-    state.favorites.push(...trackSnapshot([t]));
+    state.favorites.push(...trackSnapshot([t]).map((f) => ({ ...f, favAt: Date.now() })));
     toast(T('fav.added', { title: t.title }), 'ok');
     const btn = $('#btnFav');
     btn.classList.remove('pop');
@@ -985,6 +1205,7 @@ function toggleFavorite() {
   updateFavButton();
   renderPlaylistPicker();
   scheduleSave();
+  syncView.changed();
 }
 
 function deleteSavedPlaylist() {
@@ -992,6 +1213,8 @@ function deleteSavedPlaylist() {
   if (!active || active.id === PL_FAV) return;
   if (!confirm(T('pls.confirmDelete', { name: active.name }))) return;
   state.playlists = state.playlists.filter((p) => p.id !== active.id);
+  state.sync.plRemoved[active.id] = Date.now();
+  syncView.changed();
   state.activePlaylist = null;
   renderPlaylistPicker();
   scheduleSave();
@@ -5371,6 +5594,7 @@ async function init() {
     appInfo = i;
     renderAbout();
   });
+  syncView.init();
 }
 
 init();

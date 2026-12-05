@@ -15,6 +15,7 @@ import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { parseBuffer, selectCover } from 'music-metadata';
 import formats from '../shared/formats.js';
 import { allTags } from '../shared/tags.js';
+import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 import createRegistry from '../radio/index.js';
 import createArchives from '../archives/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
@@ -641,6 +642,180 @@ getCurrentWebview()
   .catch(() => {});
 
 // ---------------------------------------------------------------------------
+// Google account (optional): sign-in in the system browser (OAuth for installed apps,
+// PKCE, back to the loopback server), then the sync file in the app's hidden folder on
+// the user's Google Drive (appDataFolder). The client id comes from the build
+// (MODMELO_GOOGLE_CLIENT_ID / _SECRET); without it the feature is off.
+// ---------------------------------------------------------------------------
+/* global __GOOGLE_CLIENT_ID__, __GOOGLE_CLIENT_SECRET__ */
+const G_ID = typeof __GOOGLE_CLIENT_ID__ === 'string' ? __GOOGLE_CLIENT_ID__ : '';
+const G_SECRET = typeof __GOOGLE_CLIENT_SECRET__ === 'string' ? __GOOGLE_CLIENT_SECRET__ : '';
+const G_SCOPES = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
+const G_FILE = 'modmelo-sync.json';
+const G_ACCOUNT = 'google-account.json';
+
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomB64 = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+
+function jwtPayload(jwt) {
+  try {
+    const part = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0))));
+  } catch {
+    return {};
+  }
+}
+
+const google = {
+  configured: !!(G_ID && LOCAL),
+  access: null, // { token, until }
+  signInState: null,
+
+  async account() {
+    const a = await readJson(G_ACCOUNT);
+    return a && a.refresh ? { email: a.email || '', name: a.name || '' } : null;
+  },
+
+  async tokenRequest(params) {
+    const res = await tfetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: G_ID, ...(G_SECRET ? { client_secret: G_SECRET } : {}), ...params }).toString(),
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error_description || data.error || `HTTP ${res.status}`);
+      err.code = data.error;
+      throw err;
+    }
+    return data;
+  },
+
+  // Opens the browser and waits (up to 5 minutes) for the user to come back
+  async signIn() {
+    if (!this.configured) throw new Error('not configured');
+    const verifier = randomB64(48);
+    const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    const state = randomB64(16);
+    const redirect = `http://127.0.0.1:${LOCAL.port}/oauth/${LOCAL.token}`;
+    this.signInState = state;
+    const url = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+      client_id: G_ID,
+      redirect_uri: redirect,
+      response_type: 'code',
+      scope: G_SCOPES,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      state,
+      access_type: 'offline',
+      prompt: 'consent'
+    })}`;
+    await openUrl(url);
+    const until = Date.now() + 5 * 60 * 1000;
+    let result = null;
+    while (!result) {
+      if (this.signInState !== state) throw new Error('cancelled');
+      if (Date.now() > until) throw new Error('timeout');
+      await new Promise((r) => setTimeout(r, 500));
+      result = await invoke('oauth_result', { state }).catch(() => null);
+    }
+    this.signInState = null;
+    if (!result.code) throw new Error(result.error || 'cancelled');
+    const tok = await this.tokenRequest({ grant_type: 'authorization_code', code: result.code, code_verifier: verifier, redirect_uri: redirect });
+    if (!tok.refresh_token) throw new Error('no refresh token');
+    const who = jwtPayload(tok.id_token || '');
+    await writeJson(G_ACCOUNT, { refresh: tok.refresh_token, email: who.email || '', name: who.name || '' });
+    this.access = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000 };
+    return { email: who.email || '', name: who.name || '' };
+  },
+
+  cancelSignIn() {
+    this.signInState = null;
+  },
+
+  async token() {
+    if (this.access && Date.now() < this.access.until) return this.access.token;
+    const a = await readJson(G_ACCOUNT);
+    if (!a || !a.refresh) throw Object.assign(new Error('not signed in'), { code: 'signed_out' });
+    try {
+      const tok = await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: a.refresh });
+      this.access = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000 };
+      return this.access.token;
+    } catch (err) {
+      // Access was revoked in the Google account: forget it
+      if (err.code === 'invalid_grant') {
+        await remove(join(await userDir(), G_ACCOUNT)).catch(() => {});
+        err.code = 'signed_out';
+      }
+      throw err;
+    }
+  },
+
+  async drive(url, init = {}) {
+    const res = await tfetch(url, {
+      ...init,
+      headers: { Authorization: `Bearer ${await this.token()}`, ...(init.headers || {}) },
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!res.ok) throw new Error(`Google Drive: HTTP ${res.status}`);
+    return res;
+  },
+
+  async fileId() {
+    const q = encodeURIComponent(`name='${G_FILE}' and trashed=false`);
+    const res = await this.drive(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`);
+    const files = (await res.json()).files || [];
+    return files.length ? files[0].id : null;
+  },
+
+  // The sync document on Drive, or null when there is none yet
+  async read() {
+    const id = await this.fileId();
+    if (!id) return { id: null, doc: null };
+    const res = await this.drive(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
+    return { id, doc: await res.json().catch(() => null) };
+  },
+
+  async write(doc, id) {
+    const body = JSON.stringify(doc);
+    if (id) {
+      await this.drive(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body
+      });
+      return id;
+    }
+    const boundary = `mm${randomB64(12)}`;
+    const meta = JSON.stringify({ name: G_FILE, parents: ['appDataFolder'], mimeType: 'application/json' });
+    const multipart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
+    const res = await this.drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST',
+      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body: multipart
+    });
+    return (await res.json()).id;
+  },
+
+  // Deletes the synced copy from Drive (the data on this computer stays)
+  async removeRemote() {
+    const id = await this.fileId();
+    if (id) await this.drive(`https://www.googleapis.com/drive/v3/files/${id}`, { method: 'DELETE' });
+  },
+
+  // Signs out on this computer and withdraws ModMelo's access to the account
+  async signOut() {
+    const a = await readJson(G_ACCOUNT);
+    this.access = null;
+    await remove(join(await userDir(), G_ACCOUNT)).catch(() => {});
+    if (a && a.refresh) {
+      await tfetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(a.refresh)}`, { method: 'POST' }).catch(() => {});
+    }
+  }
+};
+
+// ---------------------------------------------------------------------------
 // window.api
 // ---------------------------------------------------------------------------
 window.api = {
@@ -655,6 +830,18 @@ window.api = {
   },
   readMeta,
   readTags,
+  google: {
+    configured: google.configured,
+    account: () => google.account(),
+    signIn: () => google.signIn(),
+    cancelSignIn: () => google.cancelSignIn(),
+    signOut: () => google.signOut(),
+    read: () => google.read(),
+    write: (doc, id) => google.write(doc, id),
+    removeRemote: () => google.removeRemote(),
+    merge: syncMerge,
+    same: syncSame
+  },
   mediaUrl: (track) => (LOCAL ? localUrl('f', track.cdda ? { path: track.path, cdda: 1 } : { path: track.path }) : ''),
   resolveStream,
   tapUrl: LOCAL ? (id) => localUrl('t', { id }) : null,
