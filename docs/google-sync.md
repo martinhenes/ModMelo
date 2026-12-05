@@ -34,7 +34,13 @@ which desktop clients allow without registering.
 
 ## 3. Build with the client
 
-Locally:
+Locally, either put the client in `google-oauth.local.json` in the project folder (git-ignored):
+
+```json
+{ "clientId": "…apps.googleusercontent.com", "clientSecret": "…" }
+```
+
+or use environment variables (they take precedence):
 
 ```bash
 export MODMELO_GOOGLE_CLIENT_ID="…apps.googleusercontent.com"

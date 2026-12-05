@@ -15,3 +15,6 @@ marketing/
 # pnpm (the project uses npm / package-lock.json)
 pnpm-lock.yaml
 pnpm-workspace.yaml
+
+# Google OAuth client for local builds (see docs/google-sync.md); never commit
+google-oauth.local.json

@@ -10,6 +10,17 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const www = path.join(root, 'www-tauri');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
+// Google OAuth client (optional): environment variables, or google-oauth.local.json in the
+// project folder ({ "clientId": "…", "clientSecret": "…" }, git-ignored) for local builds
+let googleLocal = {};
+try {
+  googleLocal = JSON.parse(fs.readFileSync(path.join(root, 'google-oauth.local.json'), 'utf8'));
+} catch {
+  /* not there: sync stays off unless the environment has the client */
+}
+const googleId = process.env.MODMELO_GOOGLE_CLIENT_ID || googleLocal.clientId || '';
+const googleSecret = process.env.MODMELO_GOOGLE_CLIENT_SECRET || googleLocal.clientSecret || '';
+
 fs.rmSync(www, { recursive: true, force: true });
 fs.mkdirSync(path.join(www, 'vendor'), { recursive: true });
 fs.cpSync(path.join(root, 'src', 'renderer'), www, { recursive: true });
@@ -28,8 +39,8 @@ await build({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     // Google sign-in for sync (optional): an OAuth client of type "Desktop app"
-    __GOOGLE_CLIENT_ID__: JSON.stringify(process.env.MODMELO_GOOGLE_CLIENT_ID || ''),
-    __GOOGLE_CLIENT_SECRET__: JSON.stringify(process.env.MODMELO_GOOGLE_CLIENT_SECRET || '')
+    __GOOGLE_CLIENT_ID__: JSON.stringify(googleId),
+    __GOOGLE_CLIENT_SECRET__: JSON.stringify(googleSecret)
   },
   logLevel: 'warning'
 });
