@@ -182,7 +182,7 @@ node native/test/render.mjs sidplayfp tune.sid 10   # quick test without the app
 
 Licences: libsidplayfp and psgplay are GPL-2.0, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0, the rest
 (HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt) BSD/MIT/CC0. A distributed build of the app with these
-players is therefore subject to the GPL.
+players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
 
 ### Radios (src/radio/)
 
@@ -199,3 +199,12 @@ the others every 10 s.
 | ArcadeRadio | Centova Cast + Icecast | 19 | – | – (not public) |
 | Rainwave (All, Game, OC ReMix, Covers, Chiptune, Chill) | API v4 (anonymous) | 5 | elections | yes |
 | RPGamers | radio pages + Icecast | 20 | – | yes (without names) |
+
+## License
+
+ModMelo is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 2 of the
+License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+The bundled third-party libraries keep their own licences (listed under
+[Native players](#native-players-native) above).
