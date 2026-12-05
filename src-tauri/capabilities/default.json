@@ -21,7 +21,7 @@
     "opener:allow-reveal-item-in-dir",
     {
       "identifier": "http:default",
-      "allow": [{ "url": "http://*" }, { "url": "https://*" }]
+      "allow": [{ "url": "http://*" }, { "url": "https://*" }, { "url": "http://*:*" }, { "url": "https://*:*" }]
     },
     "fs:allow-read-text-file",
     "fs:allow-write-text-file",

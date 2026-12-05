@@ -2260,7 +2260,8 @@ function renderRadioDetail() {
   $('#rLabel').textContent = inf && inf.ok && inf.live && inf.live.show
     ? `${T('radio.live')} · ${inf.live.show}${inf.live.dj ? ` (${inf.live.dj})` : ''}`
     : T('radio.nowPlaying');
-  $('#rTitle').textContent = now && now.title ? now.title : inf && !inf.ok ? T('radio.noInfo') : T('radio.loading');
+  // Loading only until the first answer: a radio that tells nothing about its songs says so
+  $('#rTitle').textContent = now && now.title ? now.title : inf ? T('radio.noInfo') : T('radio.loading');
   $('#rArtist').textContent = now ? uniqJoin([now.artist, now.album]) : '';
   $('#rReq').textContent = now && now.requestedBy ? T('radio.requestedBy', { name: now.requestedBy }) : '';
   const listeners = inf && inf.ok ? (inf.listeners ?? (now && now.listeners)) : null;
@@ -2315,6 +2316,12 @@ function tickRadio() {
     // Only the remaining time is known (e.g. RPGamers): show a countdown
     $('#rProgress').style.width = '0';
     $('#rTime').textContent = T('radio.remaining', { time: fmtTime(Math.max(0, endsAt - serverNow)) });
+    return;
+  }
+  if (now && now.started && !now.duration) {
+    // Only the start is known (e.g. Radio PARALAX): show how long the song has been playing
+    $('#rProgress').style.width = '0';
+    $('#rTime').textContent = fmtTime(Math.max(0, serverNow - now.started));
     return;
   }
   if (!now || !now.started || !now.duration) {
