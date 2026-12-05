@@ -1119,6 +1119,7 @@ function teardownHls() {
 // Make `next` the active engine and silence the others
 function switchEngine(next) {
   for (const eng of [tracker, chip, cue]) if (eng !== next) eng.stop();
+  if (next !== streamAudio) streamTap.stop();
   for (const el of new Set([audio, streamAudio])) {
     if (el === next) continue;
     if (hls && hls.media === el) teardownHls();
@@ -1137,6 +1138,7 @@ function hasSource() {
 function stopPlayback() {
   loadToken++;
   teardownHls();
+  streamTap.stop();
   tracker.stop();
   chip.stop();
   cue.stop();
@@ -1161,8 +1163,14 @@ async function loadSource(src, isStream, { cors = true } = {}) {
   corsFallback = !cors;
   let url = src;
   if (isStream) {
-    url = await api.resolveStream(src);
+    const tap = streamTap.supported && el !== audio ? uid() : null;
+    url = await api.resolveStream(src, tap ? { tap } : undefined);
     if (token !== loadToken) return false;
+    // Only proxied streams have a tap (HLS goes through hls.js)
+    if (tap && /\/p\/[^?]*\?.*[?&]tap=/.test(url)) streamTap.start(tap);
+    else if (el !== audio) streamTap.unsupported();
+  } else {
+    streamTap.stop();
   }
   el.crossOrigin = cors ? 'anonymous' : null;
   if (!cors) el.removeAttribute('crossorigin');
@@ -2565,6 +2573,218 @@ function vizDetach() {
   viz.trackId = null;
 }
 
+// ---------------------------------------------------------------------------
+// Stream tap (WebKit): live streams play in their own <audio> element, which Web Audio
+// only hears as silence. The local proxy hands a copy of the same bytes to /t/…; they
+// are decoded here (WebCodecs) and tap.worklet.js plays them into the analysers at the
+// element's position. MP3 and AAC (ADTS) streams; others leave the analyzer empty.
+// ---------------------------------------------------------------------------
+const MP3_KBPS = {
+  '1-1': [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+  '1-2': [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+  '1-3': [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+  '2-1': [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+  '2-x': [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
+};
+const MP3_RATES = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+const ADTS_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+
+// Frame at offset i of b: { len, codec, rate, channels } or null
+function audioFrameAt(b, i) {
+  if (i + 7 > b.length || b[i] !== 0xff) return null;
+  const b1 = b[i + 1];
+  if ((b1 & 0xf6) === 0xf0) {
+    // AAC in ADTS
+    const profile = (b[i + 2] >> 6) + 1;
+    const rate = ADTS_RATES[(b[i + 2] >> 2) & 0xf];
+    const channels = ((b[i + 2] & 1) << 2) | (b[i + 3] >> 6);
+    const len = ((b[i + 3] & 3) << 11) | (b[i + 4] << 3) | (b[i + 5] >> 5);
+    if (!rate || !channels || len < 7) return null;
+    return { len, codec: `mp4a.40.${profile}`, rate, channels };
+  }
+  if ((b1 & 0xe0) !== 0xe0) return null;
+  const ver = (b1 >> 3) & 3;
+  const layer = (b1 >> 1) & 3;
+  if (ver === 1 || layer !== 1) return null; // MPEG audio layer III only
+  const kbps = MP3_KBPS[ver === 3 ? '1-3' : '2-x'][b[i + 2] >> 4];
+  const rate = (MP3_RATES[ver] || [])[(b[i + 2] >> 2) & 3];
+  if (!kbps || !rate) return null;
+  const pad = (b[i + 2] >> 1) & 1;
+  const len = Math.floor(((ver === 3 ? 144 : 72) * kbps * 1000) / rate) + pad;
+  return { len, codec: 'mp3', rate, channels: b[i + 3] >> 6 === 3 ? 1 : 2 };
+}
+
+const streamTap = {
+  supported: NO_CAPTURE && typeof AudioDecoder === 'function' && !!api.tapUrl,
+  node: null,
+  id: null,
+  status: null, // null | 'on' | 'unsupported'
+  abort: null,
+  decoder: null,
+  outFrames: 0,
+  timer: 0,
+
+  async ensureNode() {
+    vizEnsure();
+    if (!this.node) {
+      await viz.ctx.audioWorklet.addModule('tap.worklet.js');
+      this.node ||= new AudioWorkletNode(viz.ctx, 'sampl-stream-tap', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    }
+    return this.node;
+  },
+
+  stop() {
+    if (this.abort) this.abort.abort();
+    this.abort = null;
+    try {
+      if (this.decoder && this.decoder.state !== 'closed') this.decoder.close();
+    } catch {
+      /* closed */
+    }
+    this.decoder = null;
+    clearInterval(this.timer);
+    this.timer = 0;
+    if (this.node) this.node.port.postMessage({ cmd: 'reset' });
+    this.id = null;
+    this.status = null;
+  },
+
+  // The stream in streamAudio cannot be analysed (format, HLS, no decoder)
+  unsupported() {
+    this.stop();
+    this.status = 'unsupported';
+  },
+
+  sync() {
+    if (!this.node || !this.id) return;
+    this.node.port.postMessage({
+      cmd: 'sync',
+      t: streamAudio.currentTime,
+      ct: viz.ctx.currentTime,
+      playing: media === streamAudio && !streamAudio.paused && streamAudio.readyState >= 3
+    });
+  },
+
+  async start(id) {
+    this.stop();
+    this.id = id;
+    this.status = 'on';
+    const abort = new AbortController();
+    this.abort = abort;
+    try {
+      await this.ensureNode();
+      if (this.id !== id) return;
+      this.timer = setInterval(() => this.sync(), 250);
+      vizAttach();
+      const res = await fetch(api.tapUrl(id), { signal: abort.signal });
+      if (!res.ok || !res.body) throw new Error(`tap ${res.status}`);
+      if (/ogg|flac|opus|vorbis|wav/i.test(res.headers.get('content-type') || '')) throw new Error('format');
+      await this.read(res.body.getReader(), id);
+    } catch {
+      if (this.id === id && !abort.signal.aborted) {
+        this.unsupported();
+        vizAttach();
+      }
+    }
+  },
+
+  async read(reader, id) {
+    let pending = new Uint8Array(0);
+    let config = null;
+    let inFrames = 0;
+    let seen = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || this.id !== id) return;
+      seen += value.length;
+      const b = new Uint8Array(pending.length + value.length);
+      b.set(pending);
+      b.set(value, pending.length);
+      let i = 0;
+      while (i < b.length) {
+        const f = audioFrameAt(b, i);
+        // A frame counts once the next one starts right after it (guards against false syncs)
+        if (!f) {
+          i++;
+          continue;
+        }
+        if (i + f.len + 7 > b.length) break;
+        const g = audioFrameAt(b, i + f.len);
+        if (!g || g.codec !== f.codec || g.rate !== f.rate) {
+          i++;
+          continue;
+        }
+        if (!config || config.codec !== f.codec || config.rate !== f.rate || config.channels !== f.channels) {
+          config = f;
+          this.openDecoder(f, id);
+          inFrames = 0;
+        }
+        const samples = f.codec === 'mp3' ? (f.rate >= 32000 ? 1152 : 576) : 1024;
+        this.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((inFrames / f.rate) * 1e6), data: b.subarray(i, i + f.len) }));
+        inFrames += samples;
+        i += f.len;
+      }
+      pending = b.slice(i);
+      if (!config && seen > 256 * 1024) throw new Error('format'); // no MP3/AAC frames found
+    }
+  },
+
+  openDecoder(f, id) {
+    try {
+      if (this.decoder && this.decoder.state !== 'closed') this.decoder.close();
+    } catch {
+      /* closed */
+    }
+    this.outFrames = 0;
+    this.decoder = new AudioDecoder({
+      output: (ad) => {
+        if (this.id === id) this.deliver(ad);
+        ad.close();
+      },
+      error: () => {
+        if (this.id === id) {
+          this.unsupported();
+          vizAttach();
+        }
+      }
+    });
+    this.decoder.configure({ codec: f.codec, sampleRate: f.rate, numberOfChannels: f.channels });
+  },
+
+  deliver(ad) {
+    const n = ad.numberOfFrames;
+    const chans = ad.numberOfChannels;
+    // Copy in the decoder's own layout (WebKit gives zeros when asked to convert), then
+    // split interleaved data and scale integers to ±1
+    const fmt = String(ad.format || 'f32-planar');
+    const planar = fmt.endsWith('-planar');
+    const base = fmt.replace('-planar', '');
+    const Ctor = { f32: Float32Array, s16: Int16Array, s32: Int32Array, u8: Uint8Array }[base] || Float32Array;
+    const scale = { s16: 1 / 32768, s32: 1 / 2147483648, u8: 1 / 128 }[base];
+    const plane = (ch) => {
+      const raw = new Ctor(planar ? n : n * chans);
+      ad.copyTo(raw, { planeIndex: planar ? ch : 0 });
+      if (!planar || base !== 'f32') {
+        const out = new Float32Array(n);
+        const stride = planar ? 1 : chans;
+        const off = planar ? 0 : ch;
+        for (let k = 0; k < n; k++) {
+          const v = raw[k * stride + off];
+          out[k] = scale ? (base === 'u8' ? (v - 128) * scale : v * scale) : v;
+        }
+        return out;
+      }
+      return raw;
+    };
+    const l = plane(0);
+    const r = chans > 1 ? plane(1) : l;
+    const transfer = r === l ? [l.buffer] : [l.buffer, r.buffer];
+    this.node.port.postMessage({ cmd: 'pcm', start: this.outFrames, rate: ad.sampleRate, l, r }, transfer);
+    this.outFrames += n;
+  }
+};
+for (const ev of ['play', 'playing', 'pause', 'waiting', 'seeked']) streamAudio.addEventListener(ev, () => streamTap.sync());
+
 function vizAttach() {
   try {
     vizEnsure();
@@ -2580,8 +2800,17 @@ function vizAttach() {
     }
     const el = media === cue ? cue.el : media === streamAudio ? streamAudio : audio;
     if (NO_CAPTURE && el === streamAudio && el !== audio) {
-      // Live stream in WebKit: plays straight to the speakers, the analyzer stays empty
-      vizDetach();
+      // Live stream in WebKit: it plays straight to the speakers; the analyzer gets the
+      // decoded copy from the stream tap, or stays empty when there is none
+      const node = streamTap.status === 'on' ? streamTap.node : null;
+      if (!node) vizDetach();
+      else if (viz.src !== node) {
+        vizDetach();
+        node.connect(viz.an);
+        node.connect(viz.splitter);
+        viz.src = node;
+        streamTap.sync();
+      }
       return;
     }
     if (!el.captureStream) {
@@ -2624,7 +2853,9 @@ function vizAttach() {
   } catch {
     /* analyser unavailable for this source */
   } finally {
-    $('#anHint').classList.toggle('hidden', !corsFallback);
+    const tapMissing = NO_CAPTURE && media === streamAudio && streamAudio !== audio && streamTap.status !== 'on';
+    $('#anHint').classList.toggle('hidden', !corsFallback && !tapMissing);
+    $('#anHint span').textContent = T(corsFallback ? 'an.cors' : 'an.streamNA');
     renderSignalPath();
     vizStart();
   }

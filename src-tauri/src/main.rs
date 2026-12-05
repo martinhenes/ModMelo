@@ -13,7 +13,8 @@ use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 use tauri::Manager;
@@ -204,6 +205,9 @@ fn serve(mut s: TcpStream, token: &str) -> io::Result<()> {
     if route == format!("/p/{token}") {
         return proxy_stream(&mut s, query, range.as_deref());
     }
+    if route == format!("/t/{token}") {
+        return serve_tap(&mut s, query);
+    }
     write!(s, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 }
 
@@ -238,8 +242,117 @@ fn proxy_stream(s: &mut TcpStream, query: &str, range: Option<&str>) -> io::Resu
     }
     out.push_str("\r\n");
     s.write_all(out.as_bytes())?;
-    io::copy(&mut resp.into_reader(), s)?;
-    Ok(())
+    // A tap copies the bytes for the analyzer (WebKit cannot analyse a live stream element);
+    // only a request from the start (not a range probe) feeds it
+    let tap = query_param(query, "tap")
+        .filter(|id| !id.is_empty() && range.map_or(true, |r| r.trim() == "bytes=0-"))
+        .map(|id| tap_open(&id, resp.header("Content-Type").unwrap_or("")));
+    let mut reader = resp.into_reader();
+    let mut buf = [0u8; 16 * 1024];
+    let result = loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break Ok(()),
+            Ok(n) => n,
+            Err(e) => break Err(e),
+        };
+        if let Err(e) = s.write_all(&buf[..n]) {
+            break Err(e);
+        }
+        if let Some(t) = &tap {
+            tap_push(t, &buf[..n]);
+        }
+    };
+    if let Some(t) = &tap {
+        tap_close(t);
+    }
+    result
+}
+
+// ---------------------------------------------------------------------------
+// Stream taps: /t/<token>?id=… streams the same bytes the player received through
+// /p/…&tap=<id>, from the first byte, so the analyzer can line them up with playback
+// ---------------------------------------------------------------------------
+const TAP_MAX_BACKLOG: usize = 8 * 1024 * 1024;
+
+struct TapState {
+    buf: Vec<u8>,
+    content_type: String,
+    closed: bool,
+}
+type Tap = Arc<(Mutex<TapState>, Condvar)>;
+static TAPS: OnceLock<Mutex<HashMap<String, Tap>>> = OnceLock::new();
+fn taps() -> &'static Mutex<HashMap<String, Tap>> {
+    TAPS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn tap_open(id: &str, content_type: &str) -> Tap {
+    let tap: Tap = Arc::new((Mutex::new(TapState { buf: Vec::new(), content_type: content_type.to_string(), closed: false }), Condvar::new()));
+    // A newer request for the same id replaces the old one (whose reader then ends)
+    if let Some(old) = taps().lock().unwrap().insert(id.to_string(), tap.clone()) {
+        tap_close(&old);
+    }
+    tap
+}
+
+fn tap_push(tap: &Tap, data: &[u8]) {
+    let (m, cv) = &**tap;
+    let mut st = m.lock().unwrap();
+    if st.closed {
+        return;
+    }
+    if st.buf.len() + data.len() > TAP_MAX_BACKLOG {
+        // Nobody is reading: give up instead of growing without end
+        st.closed = true;
+        st.buf.clear();
+    } else {
+        st.buf.extend_from_slice(data);
+    }
+    cv.notify_all();
+}
+
+fn tap_close(tap: &Tap) {
+    let (m, cv) = &**tap;
+    m.lock().unwrap().closed = true;
+    cv.notify_all();
+    taps().lock().unwrap().retain(|_, t| !Arc::ptr_eq(t, tap));
+}
+
+fn serve_tap(s: &mut TcpStream, query: &str) -> io::Result<()> {
+    let id = query_param(query, "id").unwrap_or_default();
+    // The player usually opens its request a moment after the analyzer asks
+    let mut tap = None;
+    for _ in 0..100 {
+        if let Some(t) = taps().lock().unwrap().get(&id).cloned() {
+            tap = Some(t);
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    let Some(tap) = tap else {
+        write!(s, "HTTP/1.1 404 Not Found\r\n{CORS}Content-Length: 0\r\nConnection: close\r\n\r\n")?;
+        return Ok(());
+    };
+    let ct = tap.0.lock().unwrap().content_type.clone();
+    write!(s, "HTTP/1.1 200 OK\r\n{CORS}Cache-Control: no-cache\r\nContent-Type: {ct}\r\nConnection: close\r\n\r\n")?;
+    s.set_write_timeout(Some(Duration::from_secs(10)))?;
+    let (m, cv) = &*tap;
+    loop {
+        let chunk = {
+            let mut st = m.lock().unwrap();
+            while st.buf.is_empty() && !st.closed {
+                st = cv.wait_timeout(st, Duration::from_secs(30)).unwrap().0;
+            }
+            if st.buf.is_empty() {
+                return Ok(());
+            }
+            std::mem::take(&mut st.buf)
+        };
+        if s.write_all(&chunk).is_err() {
+            // The analyzer went away: stop collecting for it
+            tap_close(&tap);
+            return Ok(());
+        }
+    }
 }
 
 #[tauri::command]

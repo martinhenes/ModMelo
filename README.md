@@ -153,7 +153,10 @@ schemes such as `tauri://`).
 - On Windows (WebView2/Chromium) the analyzer reads a copy of the audio via `captureStream()`.
 - WebKit (macOS, Linux) has no `captureStream()`, so files are played through Web Audio
   (`createMediaElementSource`). Live streams have their own audio element playing straight to the
-  speakers, because WebKit would mute them through Web Audio; the analyzer is empty for them.
+  speakers, because WebKit would mute them through Web Audio. For the analyzer the proxy hands a copy
+  of the same bytes to a second endpoint (a "tap"); MP3 and AAC streams are decoded with WebCodecs and
+  `tap.worklet.js` feeds them to the analysers at the element's play position. Other stream formats
+  (Ogg/FLAC, HLS) leave the analyzer empty with a hint.
 - Modules and chiptunes play directly in Web Audio (AudioWorklet), so the analyzer works for them everywhere.
 
 ### Tracker modules

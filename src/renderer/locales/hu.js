@@ -202,6 +202,7 @@ I18N.add('hu', {
   'an.scope': 'Oszcilloszkóp',
   'an.type': 'Típus',
   'an.cors': 'Ennél a forrásnál az elemzés nem érhető el (a szerver nem küld CORS-fejléceket).',
+  'an.streamNA': 'Ehhez a streamhez nem érhető el elemzés (az analizátor MP3 és AAC streameket olvas).',
   'vis.spec.area': 'Terület',
   'vis.spec.area.note': '20 Hz — 20 kHz · log',
   'vis.spec.led': 'LED',

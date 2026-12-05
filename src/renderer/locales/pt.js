@@ -202,6 +202,7 @@ I18N.add('pt', {
   'an.scope': 'Osciloscópio',
   'an.type': 'Tipo',
   'an.cors': 'A análise não está disponível para esta origem (o servidor não envia cabeçalhos CORS).',
+  'an.streamNA': 'A análise não está disponível para este stream (o analisador lê streams MP3 e AAC).',
   'vis.spec.area': 'Área',
   'vis.spec.area.note': '20 Hz — 20 kHz · log',
   'vis.spec.led': 'LED',

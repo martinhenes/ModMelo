@@ -202,6 +202,7 @@ I18N.add('pl', {
   'an.scope': 'Oscyloskop',
   'an.type': 'Typ',
   'an.cors': 'Analiza nie jest dostępna dla tego źródła (serwer nie wysyła nagłówków CORS).',
+  'an.streamNA': 'Analiza nie jest dostępna dla tego strumienia (analizator odczytuje strumienie MP3 i AAC).',
   'vis.spec.area': 'Obszar',
   'vis.spec.area.note': '20 Hz — 20 kHz · log',
   'vis.spec.led': 'LED',

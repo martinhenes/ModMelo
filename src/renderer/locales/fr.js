@@ -189,6 +189,7 @@ I18N.add('fr', {
   'an.scope': 'Oscilloscope',
   'an.type': 'Type',
   'an.cors': 'Analyse indisponible pour cette source (le serveur n’envoie pas d’en-têtes CORS).',
+  'an.streamNA': 'Analyse indisponible pour ce flux (l’analyseur lit les flux MP3 et AAC).',
   'vis.spec.area': 'Surface',
   'vis.spec.area.note': '20 Hz — 20 kHz · log',
   'vis.spec.led': 'LED',

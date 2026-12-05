@@ -404,7 +404,8 @@ async function archiveGet(id, entry) {
 const LOCAL = window.__MODMELO_LOCAL__ || null;
 const localUrl = (route, params) => `http://127.0.0.1:${LOCAL.port}/${route}/${LOCAL.token}?${new URLSearchParams(params)}`;
 
-async function resolveStream(url) {
+// tap: id under which the proxy also hands the bytes to the analyzer (see tapUrl)
+async function resolveStream(url, { tap } = {}) {
   if (typeof url !== 'string') return url;
   let target = url;
   if (/\.(pls|m3u|asx|xspf)$/i.test(url.split(/[?#]/)[0])) {
@@ -415,7 +416,7 @@ async function resolveStream(url) {
     }
   }
   if (!/^https?:\/\//i.test(target) || /\.m3u8($|\?)/i.test(target)) return target; // HLS: hls.js fetches itself
-  return LOCAL ? localUrl('p', { url: target }) : target;
+  return LOCAL ? localUrl('p', tap ? { url: target, tap } : { url: target }) : target;
 }
 
 // ---------------------------------------------------------------------------
@@ -637,6 +638,7 @@ window.api = {
   readMeta,
   mediaUrl: (track) => (LOCAL ? localUrl('f', track.cdda ? { path: track.path, cdda: 1 } : { path: track.path }) : ''),
   resolveStream,
+  tapUrl: LOCAL ? (id) => localUrl('t', { id }) : null,
   radioList: async () => radios.list(),
   radioInfo: (radioId, channelId) => radios.info(radioId, channelId || ''),
   archiveList: async () => archives.list(),

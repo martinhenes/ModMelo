@@ -189,6 +189,7 @@ I18N.add('de', {
   'an.scope': 'Oszilloskop',
   'an.type': 'Typ',
   'an.cors': 'Für diese Quelle ist keine Analyse möglich (der Server sendet keine CORS-Header).',
+  'an.streamNA': 'Für diesen Stream ist keine Analyse verfügbar (der Analyzer liest MP3- und AAC-Streams).',
   'vis.spec.area': 'Fläche',
   'vis.spec.area.note': '20 Hz — 20 kHz · log',
   'vis.spec.led': 'LED',

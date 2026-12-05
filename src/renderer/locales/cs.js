@@ -192,6 +192,7 @@ I18N.add('cs', {
   'an.scope': 'Osciloskop',
   'an.type': 'Typ',
   'an.cors': 'Pro tento zdroj není analýza dostupná (server neposílá CORS hlavičky).',
+  'an.streamNA': 'Pro tento stream není analýza k dispozici (analyzér umí streamy MP3 a AAC).',
   'vis.spec.area': 'Plocha',
   'vis.spec.area.note': '20 Hz — 20 kHz · log',
   'vis.spec.led': 'LED',
