@@ -1603,7 +1603,7 @@ dialog input:focus { border-color: var(--accent); }
 .ar-crumb-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ar-crumb-here { flex: 0 10 auto; color: var(--text); padding: 2px 0; }
 .ar-crumb-sep { flex: none; padding: 0 6px; color: var(--text-3); }
-.ar-search input {
+.ar-search input[type="search"] {
   height: 30px;
   width: 190px;
   padding: 0 10px;
@@ -1613,7 +1613,7 @@ dialog input:focus { border-color: var(--accent); }
   outline: 0;
   font-size: 12.5px;
 }
-.ar-search input:focus { border-color: var(--accent); }
+.ar-search input[type="search"]:focus { border-color: var(--accent); }
 .ar-search { position: relative; display: flex; align-items: center; gap: 2px; }
 .ar-scope-btn { position: relative; }
 .ar-scope-btn.on { color: var(--accent); }
