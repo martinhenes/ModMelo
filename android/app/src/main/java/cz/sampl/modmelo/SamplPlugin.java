@@ -1,0 +1,384 @@
+package cz.sampl.modmelo;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.res.AssetFileDescriptor;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import androidx.activity.result.ActivityResult;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import org.json.JSONException;
+
+/**
+ * Native helpers for the Android build of ModMelo:
+ * file and folder pickers (Storage Access Framework), reading the start of a file
+ * for tags, app info and the media notification (PlaybackService).
+ */
+@CapacitorPlugin(
+    name = "Sampl",
+    permissions = { @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications") }
+)
+public class SamplPlugin extends Plugin {
+
+    private static SamplPlugin instance;
+    private static final int MAX_FILES = 20000;
+
+    @Override
+    public void load() {
+        instance = this;
+    }
+
+    /** Called by PlaybackService when a notification / lock screen / headset button is pressed. */
+    static void emitMedia(String action) {
+        SamplPlugin p = instance;
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("action", action);
+        p.notifyListeners("media", o, true);
+    }
+
+    // ------------------------------------------------------------------ pickers
+
+    @PluginMethod
+    public void pickFiles(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*"); // chip formats have no audio MIME type
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, i, "onPickFiles");
+    }
+
+    @ActivityCallback
+    private void onPickFiles(PluginCall call, ActivityResult result) {
+        JSObject ret = new JSObject();
+        JSArray files = new JSArray();
+        Intent data = result.getData();
+        if (result.getResultCode() == Activity.RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                for (int k = 0; k < data.getClipData().getItemCount(); k++) addPicked(files, data.getClipData().getItemAt(k).getUri());
+            } else if (data.getData() != null) {
+                addPicked(files, data.getData());
+            }
+        }
+        ret.put("files", files);
+        call.resolve(ret);
+    }
+
+    private void addPicked(JSArray files, Uri uri) {
+        ContentResolver cr = getContext().getContentResolver();
+        try {
+            cr.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+            // not persistable (e.g. some providers) – still readable in this session
+        }
+        String name = null;
+        long size = 0;
+        try (Cursor c = cr.query(uri, new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE }, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                name = c.getString(0);
+                size = c.isNull(1) ? 0 : c.getLong(1);
+            }
+        } catch (Exception ignored) {}
+        JSObject f = new JSObject();
+        f.put("uri", uri.toString());
+        f.put("name", name != null ? name : uri.getLastPathSegment());
+        f.put("size", size);
+        files.put(f);
+    }
+
+    @PluginMethod
+    public void pickFolder(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, i, "onPickFolder");
+    }
+
+    @ActivityCallback
+    private void onPickFolder(PluginCall call, ActivityResult result) {
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            JSObject ret = new JSObject();
+            ret.put("files", new JSArray());
+            call.resolve(ret);
+            return;
+        }
+        final Uri tree = data.getData();
+        final Set<String> exts = new HashSet<>();
+        JSArray arr = call.getArray("exts");
+        if (arr != null) {
+            for (int k = 0; k < arr.length(); k++) {
+                try {
+                    exts.add(arr.getString(k).toLowerCase(Locale.ROOT));
+                } catch (JSONException ignored) {}
+            }
+        }
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
+        // Walking a big folder tree can take a while: do it off the UI thread
+        new Thread(() -> {
+            JSArray files = new JSArray();
+            try {
+                walkTree(tree, exts, files);
+            } catch (Exception e) {
+                call.reject("Folder cannot be read: " + e.getMessage());
+                return;
+            }
+            JSObject ret = new JSObject();
+            ret.put("files", files);
+            call.resolve(ret);
+        }).start();
+    }
+
+    private void walkTree(Uri tree, Set<String> exts, JSArray out) {
+        ContentResolver cr = getContext().getContentResolver();
+        ArrayDeque<String> dirs = new ArrayDeque<>();
+        dirs.add(DocumentsContract.getTreeDocumentId(tree));
+        String[] cols = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+        };
+        while (!dirs.isEmpty() && out.length() < MAX_FILES) {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, dirs.poll());
+            try (Cursor c = cr.query(children, cols, null, null, null)) {
+                if (c == null) continue;
+                while (c.moveToNext() && out.length() < MAX_FILES) {
+                    String id = c.getString(0);
+                    String name = c.getString(1);
+                    String mime = c.getString(2);
+                    if (name == null || name.startsWith(".")) continue;
+                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                        dirs.add(id);
+                        continue;
+                    }
+                    int dot = name.lastIndexOf('.');
+                    String ext = dot >= 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+                    if (!exts.isEmpty() && !exts.contains(ext)) continue;
+                    JSObject f = new JSObject();
+                    f.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString());
+                    f.put("name", name);
+                    f.put("size", c.isNull(3) ? 0 : c.getLong(3));
+                    out.put(f);
+                }
+            } catch (Exception ignored) {
+                // unreadable sub folder: skip
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ files
+
+    /** Returns the first `length` bytes of a content:// file (base64) and its total size. */
+    @PluginMethod
+    public void readHead(PluginCall call) {
+        String s = call.getString("uri");
+        int length = Math.max(1, Math.min(call.getInt("length", 65536), 8 * 1024 * 1024));
+        if (s == null) {
+            call.reject("uri missing");
+            return;
+        }
+        new Thread(() -> {
+            Uri uri = Uri.parse(s);
+            ContentResolver cr = getContext().getContentResolver();
+            long size = 0;
+            try (AssetFileDescriptor fd = cr.openAssetFileDescriptor(uri, "r")) {
+                if (fd != null) size = Math.max(0, fd.getLength());
+            } catch (Exception ignored) {}
+            try (InputStream in = cr.openInputStream(uri)) {
+                if (in == null) throw new Exception("cannot open");
+                byte[] buf = new byte[length];
+                int n = 0;
+                while (n < length) {
+                    int r = in.read(buf, n, length - n);
+                    if (r < 0) break;
+                    n += r;
+                }
+                JSObject ret = new JSObject();
+                ret.put("data", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP));
+                ret.put("size", size > 0 ? size : n);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("File cannot be read: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    // ------------------------------------------------------------------ archive cache
+
+    private static final long ARCHIVE_MAX_BYTES = 150L * 1024 * 1024;
+
+    /** A file below filesDir/archive-cache; relative paths only, no "..". */
+    private File archiveFile(String rel) throws Exception {
+        if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.contains("..")) throw new Exception("bad path");
+        File root = new File(getContext().getFilesDir(), "archive-cache");
+        File f = new File(root, rel);
+        if (!f.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator)) throw new Exception("bad path");
+        return f;
+    }
+
+    private static JSObject fileEntry(File f) {
+        JSObject o = new JSObject();
+        o.put("uri", Uri.fromFile(f).toString());
+        o.put("name", f.getName());
+        return o;
+    }
+
+    /** Files already cached in an archive-cache folder (empty if none). */
+    @PluginMethod
+    public void archiveCached(PluginCall call) {
+        try {
+            File dir = archiveFile(call.getString("dir"));
+            JSArray files = new JSArray();
+            File[] list = dir.listFiles();
+            if (list != null) for (File f : list) if (f.isFile() && !f.getName().endsWith(".part")) files.put(fileEntry(f));
+            JSObject ret = new JSObject();
+            ret.put("files", files);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    /** Writes base64 data (a file unpacked from an archive) into the cache. */
+    @PluginMethod
+    public void archiveWrite(PluginCall call) {
+        String data = call.getString("data", "");
+        new Thread(() -> {
+            try {
+                File f = archiveFile(call.getString("path"));
+                File parent = f.getParentFile();
+                if (parent != null) parent.mkdirs();
+                try (OutputStream out = new FileOutputStream(f)) {
+                    out.write(Base64.decode(data, Base64.DEFAULT));
+                }
+                call.resolve(fileEntry(f));
+            } catch (Exception e) {
+                call.reject("Cannot save: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    /** Downloads a URL straight into the cache (no base64 round trip for big MP3s). */
+    @PluginMethod
+    public void archiveDownload(PluginCall call) {
+        String url = call.getString("url");
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                if (url == null || !url.startsWith("https://")) throw new Exception("bad url");
+                File f = archiveFile(call.getString("path"));
+                File parent = f.getParentFile();
+                if (parent != null) parent.mkdirs();
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(60000);
+                c.setRequestProperty("User-Agent", "ModMelo/1.1.0 (Android)");
+                int code = c.getResponseCode();
+                if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+                File part = new File(f.getPath() + ".part");
+                long total = 0;
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
+                    byte[] buf = new byte[65536];
+                    for (int n = in.read(buf); n >= 0; n = in.read(buf)) {
+                        total += n;
+                        if (total > ARCHIVE_MAX_BYTES) throw new Exception("too-large");
+                        out.write(buf, 0, n);
+                    }
+                }
+                if (!part.renameTo(f)) throw new Exception("cannot save");
+                call.resolve(fileEntry(f));
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }).start();
+    }
+
+    /** Port and token of the loopback stream proxy (see StreamProxy). */
+    @PluginMethod
+    public void proxy(PluginCall call) {
+        try {
+            StreamProxy p = StreamProxy.get();
+            JSObject ret = new JSObject();
+            ret.put("port", p.port());
+            ret.put("token", p.token());
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Proxy unavailable: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void info(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            ret.put("version", pi.versionName);
+        } catch (Exception ignored) {}
+        ret.put("android", Build.VERSION.RELEASE);
+        ret.put("abi", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "");
+        call.resolve(ret);
+    }
+
+    // ------------------------------------------------------------------ media notification
+
+    @PluginMethod
+    public void session(PluginCall call) {
+        boolean active = call.getBoolean("active", false);
+        Intent i = new Intent(getContext(), PlaybackService.class);
+        if (!active) {
+            i.setAction(PlaybackService.ACTION_STOP);
+            if (PlaybackService.isRunning()) getContext().startService(i);
+            call.resolve();
+            return;
+        }
+        boolean playing = call.getBoolean("playing", false);
+        if (!playing && !PlaybackService.isRunning()) {
+            call.resolve(); // nothing to show until something plays
+            return;
+        }
+        i.setAction(PlaybackService.ACTION_UPDATE);
+        i.putExtra("playing", playing);
+        i.putExtra("title", call.getString("title", ""));
+        i.putExtra("artist", call.getString("artist", ""));
+        i.putExtra("album", call.getString("album", ""));
+        i.putExtra("duration", (long) (call.getDouble("duration", 0.0) * 1000));
+        i.putExtra("position", (long) (call.getDouble("position", 0.0) * 1000));
+        try {
+            ContextCompat.startForegroundService(getContext(), i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Media notification failed: " + e.getMessage());
+        }
+    }
+}

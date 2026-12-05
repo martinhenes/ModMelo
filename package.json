@@ -1,0 +1,36 @@
+{
+  "name": "modmelo",
+  "productName": "ModMelo",
+  "version": "1.1.0",
+  "description": "Cross-platform music player for local files, internet streams and radio",
+  "author": "SampL",
+  "homepage": "https://sampl.cz/modmelo/",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "tauri dev",
+    "dist": "tauri build",
+    "dist:mac": "tauri build --target aarch64-apple-darwin && tauri build --target x86_64-apple-darwin",
+    "web:tauri": "node scripts/build-tauri.mjs",
+    "android:web": "node scripts/build-android.mjs",
+    "android:sync": "node scripts/build-android.mjs && cap sync android",
+    "android:apk": "node scripts/build-android.mjs && cap sync android && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-http": "^2.10.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "chiptune3": "0.8.10",
+    "hls.js": "^1.7.4",
+    "music-metadata": "^13.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2",
+    "@tauri-apps/cli": "^2.13.0",
+    "esbuild": "0.28.2"
+  }
+}

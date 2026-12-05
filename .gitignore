@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.DS_Store
+mobile/www/
+.claude/
+
+# Tauri
+www-tauri/
+src-tauri/target/
+src-tauri/gen/
+
+# Private: promo drafts, screenshots, video (kept locally, not published)
+marketing/
+
+# pnpm (the project uses npm / package-lock.json)
+pnpm-lock.yaml
+pnpm-workspace.yaml

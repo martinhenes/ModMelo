@@ -1,0 +1,686 @@
+/*
+  Desktop implementation of window.api on top of Tauri (replaces Electron's preload.js +
+  main.js). Bundled by scripts/build-tauri.mjs with esbuild into www-tauri/tauri-api.js and
+  loaded before renderer.js. The Rust side (src-tauri/src/main.rs) serves local media
+  (media://), proxies radio streams and scans folders; the rest runs here.
+*/
+import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow, LogicalSize, LogicalPosition, availableMonitors } from '@tauri-apps/api/window';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { configDir } from '@tauri-apps/api/path';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { fetch as tfetch } from '@tauri-apps/plugin-http';
+import { readTextFile, writeTextFile, writeFile, mkdir, rename, remove, exists } from '@tauri-apps/plugin-fs';
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
+import { parseBuffer, selectCover } from 'music-metadata';
+import formats from '../shared/formats.js';
+import createRegistry from '../radio/index.js';
+import createArchives from '../archives/index.js';
+import { unpackMusic, playableName } from '../archives/unpack.js';
+import { createWebIndexStore } from '../mobile/indexstore-web.js';
+
+/* global __APP_VERSION__ */
+const VERSION = __APP_VERSION__;
+const UA = `ModMelo/${VERSION}`;
+const ua = navigator.userAgent;
+const PLATFORM = /Mac/i.test(ua) ? 'darwin' : /Win/i.test(ua) ? 'win32' : 'linux';
+const SEP = PLATFORM === 'win32' ? '\\' : '/';
+const HEAD_BYTES = 1024 * 1024; // tags are read from the start of the file
+const COVER_BYTES = 6 * 1024 * 1024; // covers can be large
+const ARCHIVE_MAX_BYTES = 150 * 1024 * 1024;
+
+// ---------------------------------------------------------------------------
+// Paths
+// ---------------------------------------------------------------------------
+const isAbs = (p) => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
+const join = (...parts) => parts.filter(Boolean).join(SEP).replace(/[\\/]+/g, SEP).replace(/^\\(?=[^\\])/, '\\\\');
+const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, '') || SEP;
+const baseOf = (p) => p.split(/[\\/]/).pop() || '';
+const resolve = (dir, rel) => (isAbs(rel) ? rel : join(dir, rel));
+
+// Same folder as the Electron versions used (Application Support / %APPDATA% / ~/.config),
+// so playlists, settings and the archive cache carry over.
+let userDirP = null;
+const userDir = () =>
+  (userDirP ||= invoke('user_dir_override')
+    .catch(() => null)
+    .then(async (o) => o || join(await configDir(), 'ModMelo')));
+
+async function readJson(file) {
+  try {
+    return JSON.parse(await readTextFile(join(await userDir(), file)));
+  } catch {
+    return null;
+  }
+}
+
+async function writeJson(file, data) {
+  const dir = await userDir();
+  await mkdir(dir, { recursive: true }).catch(() => {});
+  const target = join(dir, file);
+  await writeTextFile(`${target}.tmp`, JSON.stringify(data));
+  await rename(`${target}.tmp`, target);
+}
+
+const readBytes = async (path, max) => new Uint8Array(await invoke('read_file_bytes', { path, max: max || null }));
+
+function decodeText(bytes) {
+  const utf = new TextDecoder('utf-8').decode(bytes);
+  return utf.includes('�') ? new TextDecoder('latin1').decode(bytes) : utf.replace(/^﻿/, '');
+}
+
+// ---------------------------------------------------------------------------
+// HTTP without CORS limits (Rust side), for the radio and archive providers
+// ---------------------------------------------------------------------------
+async function httpGet(url, accept, ms = 8000) {
+  const res = await tfetch(url, { headers: { 'User-Agent': UA, Accept: accept }, signal: AbortSignal.timeout(ms) });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return res;
+}
+
+const ctx = {
+  fetchJson: async (url) => (await httpGet(url, 'application/json')).json(),
+  fetchText: async (url) => (await httpGet(url, 'text/html,application/xml,text/xml,*/*')).text(),
+  postJson: async (url, body) => {
+    const res = await tfetch(url, {
+      method: 'POST',
+      headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    return res.json();
+  },
+  indexText: (spec) => indexStore.indexText(spec)
+};
+
+// Archive search indexes: the web store, kept in files under <user data>/archive-index
+const fileCaches = {
+  async open() {
+    const dir = join(await userDir(), 'archive-index');
+    const fileOf = (key) => join(dir, key.replace(/^.*\//, '').replace(/[^\w.-]/g, '_'));
+    return {
+      async match(key) {
+        const f = fileOf(key);
+        if (!(await exists(f).catch(() => false))) return undefined;
+        const at = await readTextFile(`${f}.at`).catch(() => '0');
+        return new Response(new Blob([await readBytes(f)]), { headers: { 'x-fetched-at': at.trim() } });
+      },
+      async put(key, res) {
+        const f = fileOf(key);
+        const data = new Uint8Array(await res.arrayBuffer());
+        await mkdir(dir, { recursive: true }).catch(() => {});
+        await writeFile(`${f}.part`, data);
+        await rename(`${f}.part`, f);
+        await writeTextFile(`${f}.at`, res.headers.get('x-fetched-at') || String(Date.now()));
+      }
+    };
+  }
+};
+const indexStore = createWebIndexStore({
+  caches: fileCaches,
+  download: async (url) => new Uint8Array(await (await httpGet(url, '*/*', 120000)).arrayBuffer())
+});
+const radios = createRegistry(ctx);
+const archives = createArchives(ctx);
+
+// ---------------------------------------------------------------------------
+// Local files: playlist entries, CUE / TOC sheets
+// ---------------------------------------------------------------------------
+const AUDIO_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...Object.keys(formats.NATIVE_AUDIO)];
+const MODULE_EXTS = [...formats.ENGINE_BY_EXT].filter(([, e]) => e === 'openmpt').map(([x]) => x);
+const CHIP_EXTS = [...formats.ENGINE_BY_EXT].filter(([, e]) => e !== 'openmpt').map(([x]) => x);
+const CUE_AUDIO = new Set(['wav', 'flac', 'mp3', 'ogg', 'oga', 'opus', 'm4a', 'bin', 'raw', 'img']);
+
+function makeLocalTrack(path) {
+  const name = baseOf(path);
+  return {
+    id: crypto.randomUUID(),
+    ...formats.trackKind(formats.extOf(name)),
+    path,
+    src: path,
+    title: name.replace(/\.[^.]+$/, ''),
+    artist: '',
+    album: '',
+    duration: 0,
+    metaLoaded: false
+  };
+}
+
+const cdTime = (s) => {
+  const m = /^(\d+):(\d+):(\d+)$/.exec(String(s).trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) + Number(m[3]) / 75 : Number(s) / 44100 || 0;
+};
+const args = (line) => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((x) => (x[1] !== undefined ? x[1] : x[2]));
+
+function parseCue(text, dir) {
+  const album = {};
+  const tracks = [];
+  let file = null;
+  let cur = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const a = args(raw.trim());
+    if (!a.length) continue;
+    const cmd = a[0].toUpperCase();
+    const target = cur || album;
+    if (cmd === 'FILE') file = { path: resolve(dir, a[1]), binary: /^(BINARY|MOTOROLA)$/i.test(a[2] || '') };
+    else if (cmd === 'TRACK') {
+      cur = { num: Number(a[1]), audio: /^AUDIO$/i.test(a[2] || 'AUDIO'), file };
+      tracks.push(cur);
+    } else if (cmd === 'TITLE') target.title = a[1];
+    else if (cmd === 'PERFORMER') target.performer = a[1];
+    else if (cmd === 'INDEX' && cur && Number(a[1]) === 1) cur.start = cdTime(a[2]);
+    else if (cmd === 'REM' && a[1] && /^DATE$/i.test(a[1])) album.year = a[2];
+  }
+  return { album, tracks: tracks.filter((t) => t.audio && t.file && t.start !== undefined) };
+}
+
+function parseToc(text, dir) {
+  const album = {};
+  const tracks = [];
+  let cur = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\/\/.*$/, '').trim();
+    if (!line) continue;
+    const a = args(line);
+    const cmd = a[0].toUpperCase();
+    if (cmd === 'TRACK') {
+      cur = { num: tracks.length + 1, audio: /^AUDIO$/i.test(a[1] || ''), cursor: 0 };
+      tracks.push(cur);
+    } else if ((cmd === 'FILE' || cmd === 'AUDIOFILE') && cur) {
+      cur.file = { path: resolve(dir, a[1]), binary: !/\.(wav|flac|mp3|ogg)$/i.test(a[1]) };
+      cur.start = cdTime(a[2] || 0);
+      if (a[3]) cur.length = cdTime(a[3]);
+    } else if (cmd === 'START' && cur && a[1]) {
+      cur.start = (cur.start || 0) + cdTime(a[1]);
+      if (cur.length) cur.length -= cdTime(a[1]);
+    }
+    for (const t of line.matchAll(/\b(TITLE|PERFORMER)\s+"([^"]*)"/g)) {
+      (cur || album)[t[1] === 'TITLE' ? 'title' : 'performer'] = t[2];
+    }
+  }
+  return { album, tracks: tracks.filter((t) => t.audio && t.file && t.start !== undefined) };
+}
+
+async function expandSheet(sheetPath) {
+  try {
+    const text = decodeText(await readBytes(sheetPath, 1024 * 1024));
+    const dir = dirOf(sheetPath);
+    const { album, tracks } = /\.toc$/i.test(sheetPath) ? parseToc(text, dir) : parseCue(text, dir);
+    const out = [];
+    tracks.forEach((t, i) => {
+      const ext = formats.extOf(t.file.path);
+      if (!CUE_AUDIO.has(ext)) return;
+      const raw = t.file.binary || ['bin', 'raw', 'img'].includes(ext);
+      const nextSame = tracks[i + 1] && tracks[i + 1].file.path === t.file.path ? tracks[i + 1].start : null;
+      const end = t.length ? t.start + t.length : nextSame;
+      out.push({
+        ...makeLocalTrack(t.file.path),
+        type: 'local',
+        title: t.title || STR['cue.track'].replace('{n}', String(t.num).padStart(2, '0')),
+        artist: t.performer || album.performer || '',
+        album: album.title || baseOf(sheetPath).replace(/\.[^.]+$/, ''),
+        year: album.year || null,
+        cueStart: t.start,
+        cueEnd: end,
+        cdda: raw || undefined,
+        codec: raw ? 'CD-DA' : undefined,
+        sampleRate: raw ? 44100 : undefined,
+        bits: raw ? 16 : undefined,
+        channels: raw ? 2 : undefined,
+        lossless: raw ? true : undefined,
+        duration: end ? end - t.start : 0,
+        sheet: sheetPath,
+        metaLoaded: true,
+        metaVersion: 2
+      });
+    });
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+// Files and folders (recursive) → playlist entries; audio covered by a sheet is not added twice
+async function scanPaths(paths) {
+  const files = await invoke('scan_files', { paths: paths.filter((p) => typeof p === 'string' && p), exts: [...AUDIO_EXTS, 'cue', 'toc'] });
+  const sheets = new Map();
+  const covered = new Set();
+  for (const f of files) {
+    if (!/\.(cue|toc)$/i.test(f)) continue;
+    const tracks = await expandSheet(f);
+    sheets.set(f, tracks);
+    for (const t of tracks) covered.add(t.path);
+  }
+  const out = [];
+  for (const f of files) {
+    if (sheets.has(f)) out.push(...sheets.get(f));
+    else if (!covered.has(f)) out.push(makeLocalTrack(f));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Tags and headers
+// ---------------------------------------------------------------------------
+const readHead = async (path, length) => new Uint8Array(await invoke('read_head', { path, len: length }));
+
+function bytesToDataUrl(bytes, mime) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:${mime || 'image/jpeg'};base64,${btoa(bin)}`;
+}
+
+async function readMeta(path, withCover) {
+  try {
+    const ext = formats.extOf(path);
+    const kind = formats.trackKind(ext);
+    if (kind.type === 'module') return formats.moduleHeader(await readHead(path, 1084), ext);
+    if (kind.type === 'chip') return formats.chipHeader(await readHead(path, 0x100), ext);
+    const size = await invoke('file_size', { path });
+    const bytes = await readHead(path, withCover ? COVER_BYTES : HEAD_BYTES);
+    const meta = await parseBuffer(bytes, { mimeType: formats.NATIVE_AUDIO[ext], size }, { skipCovers: !withCover, skipPostHeaders: true, duration: false });
+    const c = meta.common;
+    const f = meta.format;
+    let cover = null;
+    if (withCover && c.picture && c.picture.length) {
+      const pic = selectCover(c.picture) || c.picture[0];
+      cover = bytesToDataUrl(pic.data, pic.format);
+    }
+    return {
+      ok: true,
+      title: c.title || null,
+      artist: c.artist || (c.artists && c.artists.join(', ')) || null,
+      album: c.album || null,
+      year: c.year || null,
+      track: c.track && c.track.no ? c.track.no : null,
+      duration: f.duration || 0,
+      codec: f.codec || f.container || null,
+      container: f.container || null,
+      bitrate: f.bitrate ? Math.round(f.bitrate / 1000) : null,
+      sampleRate: f.sampleRate || null,
+      bitsPerSample: f.bitsPerSample || null,
+      channels: f.numberOfChannels || null,
+      lossless: typeof f.lossless === 'boolean' ? f.lossless : null,
+      cover
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+// Companion files some AdLib formats load from the song's folder (see the Electron notes)
+async function companions(songPath) {
+  if (typeof songPath !== 'string' || !isAbs(songPath)) return [];
+  const dir = dirOf(songPath);
+  const song = baseOf(songPath).toLowerCase();
+  const base = song.replace(/\.[^.]+$/, '');
+  const names = await invoke('list_dir', { path: dir }).catch(() => []);
+  const wanted = names.filter((n) => {
+    const l = n.toLowerCase();
+    if (l === song) return false;
+    if (['standard.bnk', 'implay.bnk', 'insts.dat', 'timbres.snd', 'timbres.tim', 'timbres.tbr'].includes(l)) return true;
+    if (l.endsWith('patch.003')) return true;
+    const ext = formats.extOf(l);
+    return l.replace(/\.[^.]+$/, '') === base && ['ins', 'snd', 'tim', 'tbr', 'bnk'].includes(ext);
+  });
+  const out = [];
+  for (const n of wanted.slice(0, 16)) {
+    try {
+      out.push({ name: n, data: await readBytes(join(dir, n), 4 * 1024 * 1024) });
+    } catch {
+      /* skip */
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Online archives: downloaded once into <user data>/archive-cache and played from there
+// ---------------------------------------------------------------------------
+const safeName = (s) => String(s || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 120) || 'file';
+
+function urlKey(url) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < url.length; i++) h = Math.imul(h ^ url.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+async function archiveGet(id, entry) {
+  try {
+    const url = entry && entry.url;
+    if (!archives.allowed(id, url)) return { ok: false, error: 'not allowed' };
+    let urlName = '';
+    try {
+      urlName = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+    } catch {
+      /* keep the entry name */
+    }
+    const name = safeName(entry.fileName || urlName || entry.name);
+    const dir = join(await userDir(), 'archive-cache', safeName(id), urlKey(url));
+    const file = join(dir, name);
+    const unpacked = join(dir, 'files');
+    if (await exists(unpacked).catch(() => false)) return { ok: true, tracks: await scanPaths([unpacked]) };
+    let bytes;
+    if (await exists(file).catch(() => false)) {
+      bytes = await readBytes(file);
+    } else {
+      const res = await tfetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(120000) });
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+      if (Number(res.headers.get('content-length')) > ARCHIVE_MAX_BYTES) return { ok: false, error: 'too-large' };
+      bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length > ARCHIVE_MAX_BYTES) return { ok: false, error: 'too-large' };
+      await mkdir(dir, { recursive: true });
+      await writeFile(`${file}.part`, bytes);
+      await rename(`${file}.part`, file);
+    }
+    const music = await unpackMusic(name, bytes);
+    if (music) {
+      if (!music.length) return { ok: false, error: 'no-music' };
+      const tmp = `${unpacked}.part`;
+      await remove(tmp, { recursive: true }).catch(() => {});
+      await mkdir(tmp, { recursive: true });
+      for (const f of music) await writeFile(join(tmp, safeName(f.name)), f.data);
+      await rename(tmp, unpacked);
+      await remove(file).catch(() => {});
+      return { ok: true, tracks: await scanPaths([unpacked]) };
+    }
+    if (formats.isAudioExt(formats.extOf(name))) return { ok: true, tracks: await scanPaths([file]) };
+    // Amiga style "mod.Title": store it under a name the player recognises
+    const playName = playableName(name);
+    if (!playName) return { ok: false, error: 'unsupported' };
+    const renamed = join(dir, safeName(playName));
+    await rename(file, renamed);
+    return { ok: true, tracks: await scanPaths([renamed]) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Streams: through the loopback proxy, so the analyzer may read them (CORS)
+// ---------------------------------------------------------------------------
+// Address of the loopback server, set by the Rust side before this script runs
+const LOCAL = window.__MODMELO_LOCAL__ || null;
+const localUrl = (route, params) => `http://127.0.0.1:${LOCAL.port}/${route}/${LOCAL.token}?${new URLSearchParams(params)}`;
+
+async function resolveStream(url) {
+  if (typeof url !== 'string') return url;
+  let target = url;
+  if (/\.(pls|m3u|asx|xspf)$/i.test(url.split(/[?#]/)[0])) {
+    try {
+      target = formats.parsePlaylistText(await ctx.fetchText(url)) || url;
+    } catch {
+      /* keep the original URL */
+    }
+  }
+  if (!/^https?:\/\//i.test(target) || /\.m3u8($|\?)/i.test(target)) return target; // HLS: hls.js fetches itself
+  return LOCAL ? localUrl('p', { url: target }) : target;
+}
+
+// ---------------------------------------------------------------------------
+// Dialogs (texts arrive from the renderer in the UI language)
+// ---------------------------------------------------------------------------
+const STR = {
+  'dlg.addFiles': 'Add tracks',
+  'dlg.addFolder': 'Add a music folder',
+  'flt.all': 'Audio and modules',
+  'flt.modules': 'Tracker modules',
+  'flt.chip': 'Chiptune and emulated formats',
+  'flt.cd': 'CD images (cue, toc)',
+  'flt.any': 'All files',
+  'cue.track': 'Track {n}'
+};
+
+async function lastDialogDir() {
+  const d = await readJson('dialogs.json');
+  return d && typeof d.lastDir === 'string' ? d.lastDir : undefined;
+}
+
+async function pick(directory) {
+  const res = await openDialog({
+    title: STR[directory ? 'dlg.addFolder' : 'dlg.addFiles'],
+    defaultPath: await lastDialogDir(),
+    multiple: true,
+    directory,
+    filters: directory
+      ? undefined
+      : [
+          { name: STR['flt.all'], extensions: [...AUDIO_EXTS, 'cue', 'toc'] },
+          { name: STR['flt.modules'], extensions: MODULE_EXTS },
+          { name: STR['flt.cd'], extensions: ['cue', 'toc'] },
+          { name: STR['flt.chip'], extensions: CHIP_EXTS },
+          { name: STR['flt.any'], extensions: ['*'] }
+        ]
+  });
+  const paths = (Array.isArray(res) ? res : res ? [res] : []).filter(Boolean);
+  if (!paths.length) return [];
+  writeJson('dialogs.json', { lastDir: dirOf(paths[0]) }).catch(() => {});
+  return scanPaths(paths);
+}
+
+// ---------------------------------------------------------------------------
+// Window: saved size and position, mini player, always on top, dragging
+// ---------------------------------------------------------------------------
+const win = getCurrentWindow();
+const DEFAULT_SIZE = { width: 880, height: 560 };
+const MINI_SIZE = { width: 380, height: 148 };
+const winState = { mini: false, alwaysOnTop: false, normalBounds: null };
+const stateListeners = new Set();
+const emitState = () => {
+  for (const cb of stateListeners) cb({ mini: winState.mini, alwaysOnTop: winState.alwaysOnTop });
+};
+
+async function currentBounds() {
+  const f = await win.scaleFactor();
+  const pos = (await win.outerPosition()).toLogical(f);
+  const size = (await win.innerSize()).toLogical(f);
+  return { x: Math.round(pos.x), y: Math.round(pos.y), width: Math.round(size.width), height: Math.round(size.height) };
+}
+
+let lastBounds = null;
+async function saveWindowState() {
+  try {
+    if (!(await win.isMaximized()) && !(await win.isFullscreen())) lastBounds = await currentBounds();
+    await writeJson('window.json', { bounds: lastBounds, alwaysOnTop: winState.alwaysOnTop, mini: winState.mini, normalBounds: winState.normalBounds });
+  } catch {
+    /* not critical */
+  }
+}
+let saveTimer = 0;
+const queueSave = () => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveWindowState, 500);
+};
+
+async function onScreen(b) {
+  try {
+    const mons = await availableMonitors();
+    return mons.some((m) => {
+      const p = m.position.toLogical(m.scaleFactor);
+      const s = m.size.toLogical(m.scaleFactor);
+      return b.x < p.x + s.width && b.x + b.width > p.x && b.y < p.y + s.height && b.y + 40 > p.y;
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function setBounds(b) {
+  await win.setSize(new LogicalSize(b.width, b.height));
+  if (typeof b.x === 'number' && (await onScreen(b))) await win.setPosition(new LogicalPosition(b.x, b.y));
+}
+
+const setButtons = (visible) => (PLATFORM === 'darwin' ? invoke('set_window_buttons', { visible }).catch(() => {}) : null);
+
+async function setMini(on) {
+  on = !!on;
+  if (!on && !winState.mini) {
+    // Window was shrunk by hand into the mini layout: grow it back
+    const b = await currentBounds();
+    if (b.height < 300) await win.setSize(new LogicalSize(Math.max(b.width, DEFAULT_SIZE.width), DEFAULT_SIZE.height));
+    return;
+  }
+  if (on === winState.mini) return;
+  if (on) {
+    winState.normalBounds = await currentBounds();
+    winState.mini = true;
+    if (await win.isFullscreen()) await win.setFullscreen(false);
+    if (await win.isMaximized()) await win.unmaximize();
+    await win.setSize(new LogicalSize(MINI_SIZE.width, MINI_SIZE.height));
+  } else {
+    winState.mini = false;
+    if (winState.normalBounds) await setBounds(winState.normalBounds);
+    else await win.setSize(new LogicalSize(DEFAULT_SIZE.width, DEFAULT_SIZE.height));
+  }
+  setButtons(!winState.mini);
+  emitState();
+  saveWindowState();
+}
+
+async function setAlwaysOnTop(on) {
+  winState.alwaysOnTop = !!on;
+  await win.setAlwaysOnTop(winState.alwaysOnTop);
+  emitState();
+  saveWindowState();
+}
+
+async function initWindow() {
+  const saved = await readJson('window.json');
+  try {
+    if (saved && saved.bounds && typeof saved.bounds.width === 'number') {
+      lastBounds = saved.bounds;
+      await setBounds(saved.bounds);
+    }
+    if (saved) {
+      winState.mini = !!saved.mini;
+      winState.normalBounds = saved.normalBounds || null;
+      if (saved.alwaysOnTop) {
+        winState.alwaysOnTop = true;
+        await win.setAlwaysOnTop(true);
+      }
+      if (winState.mini) setButtons(false);
+    }
+  } finally {
+    await win.show();
+    await win.setFocus().catch(() => {});
+    emitState();
+  }
+  win.onResized(queueSave);
+  win.onMoved(queueSave);
+  win.onCloseRequested(async () => {
+    clearTimeout(saveTimer);
+    await saveWindowState();
+  });
+}
+
+// The app's own top bar (and the whole player in the mini layout) moves the window
+const NO_DRAG = 'button, input, select, textarea, a, label, [contenteditable], .no-drag, [role="slider"], canvas';
+function initDragging() {
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.detail > 1) return;
+    const t = e.target;
+    if (!(t instanceof Element) || t.closest(NO_DRAG)) return;
+    const bar = t.closest('.topbar') || (document.body.classList.contains('mini') && t.closest('.player'));
+    if (bar) win.startDragging().catch(() => {});
+  });
+}
+
+// Desktop window frame on Windows and Linux is the native one: drop the room the
+// Electron build kept for its overlay buttons
+function injectStyles() {
+  const css = document.createElement('style');
+  css.textContent = `
+    .platform-win32 .topbar, .platform-linux .topbar { padding-right: 8px !important; }
+    .platform-win32 .pl-now, .platform-linux .pl-now { padding-right: 0 !important; }
+  `;
+  document.head.appendChild(css);
+}
+
+// Links that would open a new window open in the system browser instead
+function initLinks() {
+  document.addEventListener('click', (e) => {
+    const a = e.target instanceof Element && e.target.closest('a[href]');
+    if (a && /^https?:\/\//i.test(a.href) && (a.target === '_blank' || !a.href.startsWith(location.origin))) {
+      e.preventDefault();
+      openUrl(a.href).catch(() => {});
+    }
+  });
+  window.open = (url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) openUrl(url).catch(() => {});
+    return null;
+  };
+}
+
+// Files dropped on the window arrive as native paths
+const dropListeners = new Set();
+getCurrentWebview()
+  .onDragDropEvent((e) => {
+    const p = e.payload;
+    for (const cb of dropListeners) cb(p.type, p.paths || []);
+  })
+  .catch(() => {});
+
+// ---------------------------------------------------------------------------
+// window.api
+// ---------------------------------------------------------------------------
+window.api = {
+  platform: PLATFORM,
+  openFiles: () => pick(false),
+  openFolder: () => pick(true),
+  scanPaths: async (paths) => (Array.isArray(paths) ? scanPaths(paths) : []),
+  pathForFile: () => '',
+  onFileDrop: (cb) => {
+    dropListeners.add(cb);
+    return () => dropListeners.delete(cb);
+  },
+  readMeta,
+  mediaUrl: (track) => (LOCAL ? localUrl('f', track.cdda ? { path: track.path, cdda: 1 } : { path: track.path }) : ''),
+  resolveStream,
+  radioList: async () => radios.list(),
+  radioInfo: (radioId, channelId) => radios.info(radioId, channelId || ''),
+  archiveList: async () => archives.list(),
+  archiveBrowse: (id, path, page) => archives.browse(id, path || '', Number(page) || 1),
+  archiveSearch: (id, query, page) => archives.search(id, query || '', Number(page) || 1),
+  archiveGet,
+  loadState: () => readJson('state.json'),
+  saveState: async (s) => {
+    try {
+      await writeJson('state.json', s);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  showItem: async (p) => {
+    if (typeof p === 'string' && isAbs(p)) await revealItemInDir(p).catch(() => {});
+  },
+  openExternal: async (url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) await openUrl(url).catch(() => {});
+  },
+  appInfo: async () => ({ version: VERSION, electron: '', chrome: '', platform: PLATFORM, arch: '', userData: await userDir() }),
+  companions,
+  setStrings: async (s) => {
+    if (!s || typeof s !== 'object') return;
+    for (const k of Object.keys(STR)) if (typeof s[k] === 'string' && s[k]) STR[k] = s[k];
+  },
+  setMini,
+  setAlwaysOnTop,
+  toggleMaximize: async () => {
+    if (!winState.mini) await win.toggleMaximize();
+  },
+  onWindowState: (cb) => {
+    stateListeners.add(cb);
+    cb({ mini: winState.mini, alwaysOnTop: winState.alwaysOnTop });
+    return () => stateListeners.delete(cb);
+  }
+};
+
+const ready = () => {
+  injectStyles();
+  initDragging();
+  initLinks();
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
+else ready();
+initWindow();

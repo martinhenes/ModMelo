@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; worker-src 'self' blob:;" />
+  <title>ModMelo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Icon sprite -------------------------------------------------------->
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-now" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h12M3 12h12M3 18h8M19 18V8l3-1"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 10-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h3M6.5 15.5h3"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h2l2-6 3 13 3-16 3 13 2-6 2 2h3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path class="f" d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect class="f" x="6" y="4" width="4" height="16" rx="1"/><rect class="f" x="14" y="4" width="4" height="16" rx="1"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 20 9 12l10-8z"/><path d="M5 19V5"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1 1"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1-1"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-checks" viewBox="0 0 24 24"><path d="M2 12l5 5L18 6M13 16l1 1L22 9"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></symbol>
+    <symbol id="i-mini" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect class="f" x="11" y="12" width="7" height="5" rx="1"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M3 6h14M3 12h10M3 18h6M17 13l5 3-5 3z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+    <symbol id="i-subprev" viewBox="0 0 24 24"><path d="m12 17-5-5 5-5M19 17l-5-5 5-5"/></symbol>
+    <symbol id="i-subnext" viewBox="0 0 24 24"><path d="m5 17 5-5-5-5M12 17l5-5-5-5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M13 4v16M3 9h18M3 14h18"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <!-- ================= Top bar (window drag area) ================= -->
+    <header class="topbar">
+      <button class="tb-btn no-drag" id="btnSidebar" title="Collapse / expand panel" data-i18n-title="tip.sidebar">
+        <svg><use href="#i-sidebar"/></svg>
+      </button>
+      <div class="tb-title" id="viewTitle"><span data-i18n="nav.now">Now playing</span></div>
+      <label class="search no-drag" title="Search the playlist (Ctrl/Cmd+F)" data-i18n-title="tip.search">
+        <svg><use href="#i-search"/></svg>
+        <input type="search" id="searchInput" placeholder="Search…" data-i18n-placeholder="search.ph" spellcheck="false" />
+      </label>
+      <button class="tb-btn no-drag" id="btnPin" title="Always on top" data-i18n-title="tip.pin">
+        <svg><use href="#i-pin"/></svg>
+      </button>
+      <button class="tb-btn no-drag" id="btnMini" title="Mini player" data-i18n-title="tip.mini">
+        <svg><use href="#i-mini"/></svg>
+      </button>
+    </header>
+
+    <!-- ================= Sidebar ================= -->
+    <nav class="sidebar" id="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="logo.svg" alt="" />
+        <div class="brand-name">Mod<span>Melo</span></div>
+      </div>
+      <button class="nav-item active" data-view="now" title="Now playing" data-i18n-title="nav.now">
+        <svg><use href="#i-now"/></svg><span class="nav-label"><span data-i18n="nav.now">Now playing</span></span>
+      </button>
+      <button class="nav-item" data-view="radio" title="Radio" data-i18n-title="nav.radio">
+        <svg><use href="#i-radio"/></svg><span class="nav-label"><span data-i18n="nav.radio">Radio</span></span>
+        <span class="live-dot hidden" id="radioLiveDot"></span>
+      </button>
+      <button class="nav-item" data-view="archives" title="Archives" data-i18n-title="nav.archives">
+        <svg><use href="#i-archive"/></svg><span class="nav-label"><span data-i18n="nav.archives">Archives</span></span>
+      </button>
+      <button class="nav-item" data-view="playlist" title="Playlist" data-i18n-title="nav.playlist">
+        <svg><use href="#i-list"/></svg><span class="nav-label"><span data-i18n="nav.playlist">Playlist</span></span>
+        <span class="badge" id="playlistCount">0</span>
+      </button>
+      <button class="nav-item" data-view="pattern" title="Patterns (tracker modules)" data-i18n-title="tip.pattern">
+        <svg><use href="#i-grid"/></svg><span class="nav-label"><span data-i18n="nav.pattern">Patterns</span></span>
+        <span class="mod-dot hidden" id="patternDot"></span>
+      </button>
+      <button class="nav-item" data-view="analyzer" title="Analyzer" data-i18n-title="nav.analyzer">
+        <svg><use href="#i-wave"/></svg><span class="nav-label"><span data-i18n="nav.analyzer">Analyzer</span></span>
+      </button>
+
+      <div class="nav-section"><span data-i18n="nav.add">Add</span></div>
+      <button class="nav-item sub" data-action="addFiles" title="Add files (Ctrl/Cmd+O)" data-i18n-title="tip.addFiles">
+        <svg><use href="#i-file"/></svg><span class="nav-label"><span data-i18n="nav.files">Files…</span></span>
+      </button>
+      <button class="nav-item sub" data-action="addFolder" title="Add folder" data-i18n-title="tip.addFolder">
+        <svg><use href="#i-folder"/></svg><span class="nav-label"><span data-i18n="nav.folder">Folder…</span></span>
+      </button>
+      <button class="nav-item sub" data-action="addUrl" title="Add URL / stream (Ctrl/Cmd+U)" data-i18n-title="tip.addUrl">
+        <svg><use href="#i-link"/></svg><span class="nav-label"><span data-i18n="nav.url">URL / stream…</span></span>
+      </button>
+
+      <div class="spacer"></div>
+      <button class="nav-item" data-view="settings" title="Settings" data-i18n-title="nav.settings">
+        <svg><use href="#i-gear"/></svg><span class="nav-label"><span data-i18n="nav.settings">Settings</span></span>
+      </button>
+    </nav>
+
+    <!-- ================= Main ================= -->
+    <main class="main" id="main">
+
+      <!-- ---------- Now playing ---------- -->
+      <section class="view active" id="view-now">
+        <div class="now-empty" id="nowEmpty">
+          <div class="now-empty-art"><svg><use href="#i-music"/></svg></div>
+          <h2><span data-i18n="player.nothing">Nothing playing</span></h2>
+          <p><span data-i18n="now.emptyText">Add music from your disk, paste a stream link or tune in to SceneSat Radio.</span></p>
+          <div class="btn-row">
+            <button class="btn primary" data-action="addFiles"><svg><use href="#i-file"/></svg><span data-i18n="btn.files">Files</span></button>
+            <button class="btn" data-action="addFolder"><svg><use href="#i-folder"/></svg><span data-i18n="btn.folder">Folder</span></button>
+            <button class="btn" data-action="goRadio"><svg><use href="#i-radio"/></svg><span data-i18n="btn.radio">Radio</span></button>
+          </div>
+        </div>
+
+        <div class="now-grid" id="nowGrid">
+          <div class="now-art-col">
+            <div class="art" id="npCover"><svg><use href="#i-music"/></svg></div>
+            <div class="scope-panel">
+              <canvas id="scopeSmall"></canvas>
+            </div>
+          </div>
+
+          <div class="now-info">
+            <h1 class="np-title" id="npTitle">—</h1>
+            <div class="np-artist" id="npArtist"></div>
+            <div class="np-album" id="npAlbum"></div>
+            <div class="np-format">
+              <span class="fmt-badge" id="npBadge">—</span>
+              <span class="mono muted" id="npFmtLine"></span>
+              <button class="link-btn hidden" id="npPatternLink"><span data-i18n="now.patternLink">Pattern view →</span></button>
+            </div>
+            <div class="subsongs hidden" id="npSubsongs">
+              <button class="icon-btn" id="npSubPrev" title="Previous subsong (,)" data-i18n-title="tip.prevSub"><svg><use href="#i-prev"/></svg></button>
+              <span class="mono" id="npSubLabel">Subsong 1 / 1</span>
+              <button class="icon-btn" id="npSubNext" title="Next subsong (.)" data-i18n-title="tip.nextSub"><svg><use href="#i-next"/></svg></button>
+            </div>
+            <dl class="tech" id="npTech"></dl>
+
+            <div class="signal" id="signalBox">
+              <button class="signal-head" id="signalToggle">
+                <svg class="chev"><use href="#i-chev"/></svg>
+                <span><span data-i18n="now.signal">Signal path</span></span>
+                <span class="pill" id="signalPill">Bit-perfect</span>
+              </button>
+              <ol class="signal-path" id="signalPath"></ol>
+            </div>
+          </div>
+
+          <aside class="upnext">
+            <div class="upnext-head">
+              <h3><span data-i18n="now.upNext">Up next</span></h3>
+              <button class="link-btn" data-view-link="playlist"><span data-i18n="btn.all">All</span></button>
+            </div>
+            <ol class="upnext-list" id="upNext"></ol>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ---------- Playlist ---------- -->
+      <section class="view" id="view-playlist">
+        <header class="view-head">
+          <div class="vh-text">
+            <h1><span data-i18n="nav.playlist">Playlist</span></h1>
+            <p class="muted" id="playlistSummary"><span data-i18n="pl.none">No tracks</span></p>
+          </div>
+          <div class="vh-tools">
+            <button class="icon-btn" data-action="addFiles" title="Add files" data-i18n-title="tip.addFilesShort"><svg><use href="#i-file"/></svg></button>
+            <button class="icon-btn" data-action="addFolder" title="Add folder" data-i18n-title="tip.addFolder"><svg><use href="#i-folder"/></svg></button>
+            <button class="icon-btn" data-action="addUrl" title="Add URL / stream" data-i18n-title="tip.addUrlShort"><svg><use href="#i-link"/></svg></button>
+            <button class="icon-btn" id="btnSelectMode" title="Select multiple tracks" data-i18n-title="tip.select"><svg><use href="#i-checks"/></svg></button>
+            <button class="icon-btn danger" id="btnClear" title="Clear playlist" data-i18n-title="tip.clear"><svg><use href="#i-trash"/></svg></button>
+          </div>
+        </header>
+
+        <div class="pl-bar">
+          <select class="select" id="plSelect" title="Saved playlists" data-i18n-title="pls.choose"></select>
+          <button class="icon-btn" id="plSave" title="Save playlist" data-i18n-title="pls.save"><svg><use href="#i-save"/></svg></button>
+          <button class="icon-btn danger" id="plDelete" title="Delete saved playlist" data-i18n-title="pls.delete"><svg><use href="#i-x"/></svg></button>
+        </div>
+
+        <div class="list-wrap" id="listWrap">
+          <div class="track-list" id="playlistBody" role="listbox" aria-multiselectable="true"></div>
+          <div class="list-empty" id="playlistEmpty">
+            <svg><use href="#i-music"/></svg>
+            <h2><span data-i18n="pl.emptyTitle">The playlist is empty</span></h2>
+            <p><span data-i18n="pl.emptyText">Drop files or folders here, or use the buttons above.</span></p>
+          </div>
+        </div>
+
+        <div class="action-bar hidden" id="actionBar">
+          <span class="ab-count" id="abCount">0 selected</span>
+          <button class="ab-btn" id="abSelectAll"><svg><use href="#i-checks"/></svg><span><span data-i18n="btn.all">All</span></span></button>
+          <button class="ab-btn" id="abPlay"><svg><use href="#i-play"/></svg><span><span data-i18n="ab.play">Play</span></span></button>
+          <button class="ab-btn" id="abPlayNext"><svg><use href="#i-queue"/></svg><span><span data-i18n="ab.playNext">Play next</span></span></button>
+          <button class="ab-btn danger" id="abRemove"><svg><use href="#i-trash"/></svg><span><span data-i18n="ab.remove">Remove</span></span></button>
+          <button class="ab-btn icon" id="abClose" title="Clear selection" data-i18n-title="tip.cancelSel"><svg><use href="#i-x"/></svg></button>
+        </div>
+      </section>
+
+      <!-- ---------- Pattern view (tracker modules) ---------- -->
+      <section class="view is-empty" id="view-pattern">
+        <div class="now-empty pv-empty">
+          <div class="now-empty-art"><svg><use href="#i-grid"/></svg></div>
+          <h2><span data-i18n="pv.title">Pattern view</span></h2>
+          <p><span data-i18n="pv.empty">Play a tracker module (.mod, .xm, .s3m, .it…) to see its patterns, orders and samples exactly as they play.</span></p>
+          <div class="btn-row">
+            <button class="btn primary" data-action="addFiles"><svg><use href="#i-file"/></svg><span data-i18n="btn.files">Files</span></button>
+            <button class="btn" data-action="addFolder"><svg><use href="#i-folder"/></svg><span data-i18n="btn.folder">Folder</span></button>
+          </div>
+        </div>
+        <div class="pv">
+          <div class="pv-top">
+            <div class="pv-name">
+              <span class="fmt-badge module" id="pvPatBadge">PAT <b id="pvPatNo">00</b></span>
+              <div class="ellip"><div class="pv-title ellip" id="pvTitle">–</div><div class="pv-type ellip" id="pvType"></div></div>
+            </div>
+            <div class="segmented pv-scroll" id="pvScrollSeg" role="group" data-i18n-title="pv.scroll" title="Scrolling">
+              <button data-scroll="smooth" data-i18n-title="pv.scroll.smoothTip" title="Scrolls continuously with the music"><span data-i18n="pv.scroll.smooth">Smooth</span></button>
+              <button data-scroll="row" data-i18n-title="pv.scroll.rowTip" title="Jumps one row at a time, like a tracker"><span data-i18n="pv.scroll.row">Rows</span></button>
+              <button data-scroll="page" data-i18n-title="pv.scroll.pageTip" title="The page stands still and the bar moves down; then the next page turns"><span data-i18n="pv.scroll.page">Pages</span></button>
+              <button data-scroll="ease" data-i18n-title="pv.scroll.easeTip" title="Glides quickly to each new row and settles"><span data-i18n="pv.scroll.ease">Glide</span></button>
+            </div>
+            <label class="pv-follow"><input type="checkbox" id="pvFollow" checked /> <span data-i18n="pv.follow">Follow</span></label>
+          </div>
+          <div class="pv-statusbar">
+            <div class="pv-status mono" id="pvStatus"></div>
+            <div class="segmented pv-live-ch" id="pvLiveCh" role="group" data-i18n-title="pv.liveChTip" title="Channels of the live analysis">
+              <button data-ch="4">4</button><button data-ch="8">8</button><button data-ch="16">16</button><button data-ch="32">32</button>
+            </div>
+            <label class="pv-compact" data-i18n-title="pv.compactTip" title="Show only the notes, so many more channels fit"><input type="checkbox" id="pvCompact" /> <span data-i18n="pv.compact">Compress</span></label>
+          </div>
+          <div class="pv-body">
+            <div class="pv-side pv-orders-box">
+              <div class="label-sm pv-side-h"><span data-i18n="pv.orders">Orders</span></div>
+              <ol class="pv-list mono" id="pvOrders"></ol>
+            </div>
+            <div class="pv-grid">
+              <div class="pv-scroll" id="pvScroll">
+                <div class="pv-spacer" id="pvSpacer"><canvas class="pv-canvas" id="pvCanvas"></canvas></div>
+              </div>
+            </div>
+            <div class="pv-side pv-samples-box">
+              <div class="label-sm pv-side-h" id="pvSamplesTitle"><span data-i18n="pv.samples">Samples</span></div>
+              <ol class="pv-list mono" id="pvSamples"></ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- Online archives ---------- -->
+      <section class="view" id="view-archives">
+        <header class="view-head">
+          <div class="vh-text">
+            <h1><span data-i18n="nav.archives">Archives</span></h1>
+            <p class="muted"><span data-i18n="ar.subtitle">Modules, SIDs and remixes from online archives</span></p>
+          </div>
+        </header>
+        <div class="radio-layout">
+          <nav class="radio-list" id="arList"></nav>
+          <div class="ar-detail">
+            <div class="rd-head">
+              <div class="rl-logo txt rd-logo" id="arLogo"></div>
+              <div class="rd-head-text">
+                <div class="rd-name ellip" id="arName">–</div>
+                <div class="rd-tag ellip" id="arTag"></div>
+              </div>
+              <a class="link-btn rd-home" id="arHome" target="_blank" rel="noopener"><span data-i18n="radio.website">Website</span> ↗</a>
+            </div>
+            <div class="ar-bar">
+              <button class="icon-btn" id="arBack" title="Back" data-i18n-title="ar.back"><svg><use href="#i-back"/></svg></button>
+              <div class="ar-crumb ellip mono" id="arCrumb"></div>
+              <form class="ar-search" id="arSearch">
+                <input type="search" id="arQuery" placeholder="Search…" data-i18n-placeholder="ar.searchPh" />
+              </form>
+              <button class="btn" id="arAddAll"><svg><use href="#i-plus"/></svg><span data-i18n="ar.addAll">Add all</span></button>
+            </div>
+            <ol class="ar-entries" id="arEntries"></ol>
+            <div class="ar-status muted" id="arStatus"></div>
+            <div class="ar-pager" id="arPager">
+              <button class="btn ghost" id="arPrev">‹ <span data-i18n="ar.prev">Previous</span></button>
+              <span class="mono muted" id="arPage"></span>
+              <button class="btn ghost" id="arNext"><span data-i18n="ar.next">Next</span> ›</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- SceneSat radio ---------- -->
+      <section class="view" id="view-radio">
+        <header class="view-head">
+          <div class="vh-text">
+            <h1><span data-i18n="nav.radio">Radio</span></h1>
+            <p class="muted"><span data-i18n="radio.subtitle">Demoscene and game music radios</span></p>
+          </div>
+        </header>
+        <div class="radio-layout">
+          <nav class="radio-list" id="radioList"></nav>
+          <div class="radio-detail" id="radioDetail">
+            <div class="rd-head">
+              <div class="rd-logo art" id="rdLogo"><svg><use href="#i-radio"/></svg></div>
+              <div class="rd-head-text">
+                <div class="rd-name ellip" id="rdName">–</div>
+                <div class="rd-tag ellip" id="rdTag"></div>
+              </div>
+              <a class="link-btn rd-home" id="rdHome" target="_blank" rel="noopener"><span data-i18n="radio.website">Website</span> ↗</a>
+            </div>
+            <div class="rd-channels" id="rdChannels"></div>
+
+            <div class="card radio-card">
+              <div class="art radio-art" id="rArt"><svg><use href="#i-radio"/></svg></div>
+              <div class="radio-body">
+                <div class="label-sm"><span class="live-dot"></span><span id="rLabel">–</span></div>
+                <div class="radio-title" id="rTitle">–</div>
+                <div class="radio-artist" id="rArtist"></div>
+                <div class="radio-req tiny" id="rReq"></div>
+                <div class="mini-progress"><div id="rProgress"></div></div>
+                <div class="radio-meta mono muted"><span id="rTime"></span><span id="rListeners"></span></div>
+              </div>
+              <div class="radio-side">
+                <button class="btn primary" id="rdPlay"><svg><use href="#i-play"/></svg><span id="rdPlayLabel">–</span></button>
+                <select class="select" id="rdStream" data-i18n-title="radio.quality" title="Stream quality"></select>
+                <button class="btn" id="rdAdd"><svg><use href="#i-plus"/></svg><span data-i18n="radio.add">Add to playlist</span></button>
+              </div>
+            </div>
+
+            <div class="tabs rd-tabs" id="rdTabs">
+              <button class="tab active" data-rtab="upcoming"><span data-i18n="radio.tabUpcoming">Up next</span><span class="tab-n" id="rdNUp"></span></button>
+              <button class="tab" data-rtab="history"><span data-i18n="radio.tabHistory">History</span><span class="tab-n" id="rdNHist"></span></button>
+              <button class="tab" data-rtab="requests" id="rdReqTab"><span data-i18n="radio.tabRequests">Requests</span><span class="tab-n" id="rdNReq"></span></button>
+            </div>
+            <ol class="rd-songs" id="rdSongs"></ol>
+            <div class="rd-status muted tiny" id="rdStatus"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- Analyzer ---------- -->
+      <section class="view" id="view-analyzer">
+        <div class="scroll pad analyzer">
+          <div class="card stats">
+            <div class="stat"><div class="label-sm"><span data-i18n="an.level">Level</span></div><div class="stat-val c1 mono" id="stLevel">−∞</div><div class="stat-unit">dBFS</div></div>
+            <div class="stat"><div class="label-sm"><span data-i18n="an.peak">Peak</span></div><div class="stat-val c2 mono" id="stPeak">−∞</div><div class="stat-unit">dBFS</div></div>
+            <div class="stat"><div class="label-sm"><span data-i18n="an.tone">Tone</span></div><div class="stat-val c3" id="stNote">–</div><div class="stat-unit mono" id="stFreq">Hz</div></div>
+            <div class="stat"><div class="label-sm"><span data-i18n="an.stereo">Stereo</span></div><div class="stat-val c4 mono" id="stWidth">–</div><div class="stat-unit"><span data-i18n="an.width">width</span></div></div>
+          </div>
+
+          <div class="an-grid">
+            <div class="card an-panel spec-panel">
+              <div class="panel-h"><span class="ph-left"><span class="label-sm"><span data-i18n="an.spectrum">Spectrum</span></span><span class="vis-switch" data-kind="spec"><span class="vs-label"><span data-i18n="an.type">Type</span></span><button class="vs-btn" data-step="-1" title="Previous type" data-i18n-title="tip.prevType"><svg><use href="#i-chev"/></svg></button><b class="mono" id="specTypeNo">1</b><button class="vs-btn next" data-step="1" title="Next type" data-i18n-title="tip.nextType"><svg><use href="#i-chev"/></svg></button><span class="vs-name" id="specTypeName"></span></span></span><span class="mono muted tiny ph-note" id="specNote">20 Hz — 20 kHz · log</span></div>
+              <canvas id="specCanvas"></canvas>
+            </div>
+            <div class="card an-panel vu-panel">
+              <div class="panel-h"><span class="label-sm">VU</span><span class="mono muted tiny">L · R</span></div>
+              <canvas id="vuCanvas"></canvas>
+            </div>
+            <div class="card an-panel scope-panel-big">
+              <div class="panel-h"><span class="ph-left"><span class="label-sm"><span data-i18n="an.scope">Oscilloscope</span></span><span class="vis-switch" data-kind="scope"><span class="vs-label"><span data-i18n="an.type">Type</span></span><button class="vs-btn" data-step="-1" title="Previous type" data-i18n-title="tip.prevType"><svg><use href="#i-chev"/></svg></button><b class="mono" id="scopeTypeNo">1</b><button class="vs-btn next" data-step="1" title="Next type" data-i18n-title="tip.nextType"><svg><use href="#i-chev"/></svg></button><span class="vs-name" id="scopeTypeName"></span></span></span><span class="mono muted tiny ph-note" id="scopeNote"></span>
+                <span class="legend tiny"><i class="lg l"></i>L <i class="lg r"></i>R</span></div>
+              <canvas id="scopeCanvas"></canvas>
+            </div>
+          </div>
+          <p class="muted tiny an-hint hidden" id="anHint"><span data-i18n="an.cors">Analysis is not available for this source (the server sends no CORS headers).</span></p>
+        </div>
+      </section>
+
+      <!-- ---------- Settings ---------- -->
+      <section class="view" id="view-settings">
+        <header class="view-head">
+          <div class="vh-text"><h1><span data-i18n="nav.settings">Settings</span></h1></div>
+        </header>
+        <div class="tabs" id="settingsTabs">
+          <button class="tab active" data-tab="general"><span data-i18n="set.tabGeneral">General</span></button>
+          <button class="tab" data-tab="look"><span data-i18n="set.tabLook">Appearance</span></button>
+          <button class="tab" data-tab="keys"><span data-i18n="set.tabKeys">Shortcuts</span></button>
+          <button class="tab" data-tab="about"><span data-i18n="set.tabAbout">About</span></button>
+        </div>
+        <div class="scroll pad settings">
+          <div class="tab-page active" data-page="general">
+            <div class="set-row">
+              <div><div class="set-label" data-i18n="set.language">Language</div><div class="set-hint" data-i18n="set.languageHint">Language of the user interface</div></div>
+              <select class="select" id="setLang"></select>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.fade">Smooth pause</span></div><div class="set-hint"><span data-i18n="set.fadeHint">Short fade-out and fade-in when pausing and playing</span></div></div>
+              <label class="switch"><input type="checkbox" id="setFade" /><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="tip.pin">Always on top</span></div><div class="set-hint"><span data-i18n="set.onTopHint">The window stays above other applications</span></div></div>
+              <label class="switch"><input type="checkbox" id="setOnTop" /><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.stereo">Module stereo separation</span></div><div class="set-hint"><span data-i18n="set.stereoHint">The Amiga pans channels hard left and right; less separation is often more comfortable on headphones</span></div></div>
+              <div class="segmented" id="stereoSeg">
+                <button data-stereo="100">Amiga</button>
+                <button data-stereo="60">60 %</button>
+                <button data-stereo="30">30 %</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.chipLen">Length of endless tracks</span></div><div class="set-hint"><span data-i18n="set.chipLenHint">SID, NSF, AY and other formats often have no known length – after this time they fade out and the next track starts</span></div></div>
+              <div class="segmented" id="chipLenSeg">
+                <button data-len="120">2:00</button>
+                <button data-len="180">3:00</button>
+                <button data-len="300">5:00</button>
+                <button data-len="600">10:00</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.autoSub">Play all subsongs</span></div><div class="set-hint"><span data-i18n="set.autoSubHint">When a subsong ends (SID, NSF, SNDH…), continue with the next one before moving on to the next track</span></div></div>
+              <label class="switch"><input type="checkbox" id="setAutoSub" /><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="tip.mini">Mini player</span></div><div class="set-hint"><span data-i18n="set.miniHint">Shrinks the window to just the control bar (380 × 148)</span></div></div>
+              <button class="btn" data-action="mini"><svg><use href="#i-mini"/></svg><span data-i18n="set.turnOn">Turn on</span></button>
+            </div>
+            <div class="set-sep"></div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="nav.playlist">Playlist</span></div><div class="set-hint" id="setPlaylistInfo">–</div></div>
+              <button class="btn danger" id="setClear"><svg><use href="#i-trash"/></svg><span data-i18n="set.clear">Clear</span></button>
+            </div>
+          </div>
+
+          <div class="tab-page" data-page="look">
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.accent">Accent colour</span></div></div>
+              <div class="swatches" id="swatches">
+                <button class="swatch" data-accent="blue" style="--c:#2f7bff" title="Blue" data-i18n-title="color.blue"></button>
+                <button class="swatch" data-accent="orange" style="--c:#f59e2b" title="Orange" data-i18n-title="color.orange"></button>
+                <button class="swatch" data-accent="green" style="--c:#1fd28f" title="Green" data-i18n-title="color.green"></button>
+                <button class="swatch" data-accent="violet" style="--c:#a66bff" title="Violet" data-i18n-title="color.violet"></button>
+                <button class="swatch" data-accent="pink" style="--c:#ff5c93" title="Pink" data-i18n-title="color.pink"></button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.density">Density</span></div><div class="set-hint"><span data-i18n="set.densityHint">Compact shows more rows in less space</span></div></div>
+              <div class="segmented" id="densitySeg">
+                <button data-density="comfortable"><span data-i18n="set.comfortable">Comfortable</span></button>
+                <button data-density="compact"><span data-i18n="set.compact">Compact</span></button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.barVu">VU meter in the bar</span></div><div class="set-hint"><span data-i18n="set.barVuHint">Small stereo level meter next to the volume</span></div></div>
+              <label class="switch"><input type="checkbox" id="setBarVu" /><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.smooth">Smooth animations</span></div><div class="set-hint"><span data-i18n="set.smoothHint">Analyzer and patterns at the full display frame rate. Uses more CPU.</span></div></div>
+              <label class="switch"><input type="checkbox" id="setSmooth" /><span></span></label>
+            </div>
+          </div>
+
+          <div class="tab-page" data-page="keys">
+            <table class="keys">
+              <tr><td><kbd><span data-i18n="keys.space">Space</span></kbd></td><td><span data-i18n="keys.playPause">Play / pause</span></td></tr>
+              <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td><span data-i18n="keys.seek">Seek by 5 s</span></td></tr>
+              <tr><td><kbd>Ctrl/Cmd</kbd> + <kbd>←</kbd> <kbd>→</kbd></td><td><span data-i18n="keys.prevNext">Previous / next</span></td></tr>
+              <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td><span data-i18n="keys.volume">Volume</span></td></tr>
+              <tr><td><kbd>Enter</kbd></td><td><span data-i18n="keys.playSel">Play selected</span></td></tr>
+              <tr><td><kbd>Delete</kbd></td><td><span data-i18n="keys.removeSel">Remove selected</span></td></tr>
+              <tr><td><kbd>Ctrl/Cmd</kbd> + <kbd>A</kbd></td><td><span data-i18n="keys.selectAll">Select all in the playlist</span></td></tr>
+              <tr><td><kbd>Ctrl/Cmd</kbd> + <kbd>F</kbd></td><td><span data-i18n="keys.search">Search</span></td></tr>
+              <tr><td><kbd>Ctrl/Cmd</kbd> + <kbd>O</kbd> / <kbd>U</kbd></td><td><span data-i18n="keys.add">Add files / URL</span></td></tr>
+              <tr><td><kbd>1</kbd> – <kbd>6</kbd></td><td><span data-i18n="keys.views">Switch screen</span></td></tr>
+              <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td><span data-i18n="keys.subsong">Previous / next subsong</span></td></tr>
+              <tr><td><kbd>M</kbd> <kbd>S</kbd> <kbd>R</kbd></td><td><span data-i18n="keys.toggles">Mute · shuffle · repeat</span></td></tr>
+              <tr><td><kbd>Ctrl/Cmd</kbd> + <kbd>M</kbd></td><td><span data-i18n="tip.mini">Mini player</span></td></tr>
+            </table>
+          </div>
+
+          <div class="tab-page" data-page="about">
+            <div class="about">
+              <img class="about-icon" src="logo.svg" alt="" />
+              <div class="about-name">MODMELO</div>
+              <div class="about-wave" id="aboutWave" aria-hidden="true"></div>
+              <div class="about-tag">Rediscover the sound of the past.</div>
+              <div class="about-feat">Retro Music • Online Radio • Archives</div>
+              <div class="support">
+                <div class="support-title" data-i18n="about.supportTitle">Enjoying ModMelo?</div>
+                <p class="support-text" data-i18n="about.supportText">ModMelo is free and made in my spare time. If you like it, you can support its development with a small donation.</p>
+                <div class="support-btns">
+                  <a class="support-btn bmc" href="https://buymeacoffee.com/htwi9repxy" target="_blank" rel="noopener">☕ Buy Me a Coffee</a>
+                  <a class="support-btn pp" href="https://paypal.me/MartinHenes" target="_blank" rel="noopener">PayPal</a>
+                </div>
+                <div class="support-thanks" data-i18n="about.thanks">Thank you to everyone who supports the project! ♥</div>
+              </div>
+              <div class="set-hint mono about-info" id="aboutInfo">–</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="drop-overlay" id="dropOverlay">
+        <div><svg><use href="#i-plus"/></svg><span data-i18n="drop.text">Drop files or folders</span></div>
+      </div>
+    </main>
+
+    <!-- ================= Player bar ================= -->
+    <footer class="player" id="player">
+      <div class="pl-now">
+        <button class="pl-cover art" id="cover" title="Now playing" data-i18n-title="nav.now"><svg><use href="#i-music"/></svg></button>
+        <div class="pl-text">
+          <div class="pl-title" id="nowTitle"><span data-i18n="player.nothing">Nothing playing</span></div>
+          <div class="pl-artist" id="nowArtist"><span data-i18n="player.pick">Pick a track or a radio station</span></div>
+          <div class="pl-tech" id="nowTech"></div>
+        </div>
+      </div>
+
+      <div class="pl-center">
+        <div class="pl-controls">
+          <button class="icon-btn mode" id="btnShuffle" title="Shuffle (S)" data-i18n-title="tip.shuffle"><svg><use href="#i-shuffle"/></svg></button>
+          <button class="icon-btn sub-btn hidden" id="btnSubPrev" title="Previous subsong (,)" data-i18n-title="tip.prevSub"><svg><use href="#i-subprev"/></svg></button>
+          <button class="icon-btn" id="btnPrev" title="Previous (Ctrl/Cmd+←)" data-i18n-title="tip.prev"><svg><use href="#i-prev"/></svg></button>
+          <button class="play-btn" id="btnPlay" title="Play / pause (Space)" data-i18n-title="tip.play">
+            <svg id="iconPlay"><use href="#i-play"/></svg>
+            <svg id="iconPause" class="hidden"><use href="#i-pause"/></svg>
+            <span class="spinner hidden" id="spinner"></span>
+          </button>
+          <button class="icon-btn" id="btnNext" title="Next (Ctrl/Cmd+→)" data-i18n-title="tip.next"><svg><use href="#i-next"/></svg></button>
+          <button class="icon-btn sub-btn hidden" id="btnSubNext" title="Next subsong (.)" data-i18n-title="tip.nextSub"><svg><use href="#i-subnext"/></svg><span class="sub-count mono" id="subCount"></span></button>
+          <button class="icon-btn mode" id="btnRepeat" title="Repeat (R)" data-i18n-title="tip.repeat">
+            <svg><use href="#i-repeat"/></svg><span class="repeat-one hidden" id="repeatOne">1</span>
+          </button>
+        </div>
+        <div class="pl-seek">
+          <span class="time mono" id="timeCur">0:00</span>
+          <input type="range" id="seekBar" min="0" max="1000" value="0" step="1" aria-label="Pozice" />
+          <span class="time mono" id="timeDur">0:00</span>
+        </div>
+      </div>
+
+      <div class="pl-right">
+        <canvas class="bar-vu" id="barVu" width="10" height="28"></canvas>
+        <button class="icon-btn" id="btnMute" title="Mute (M)" data-i18n-title="tip.mute">
+          <svg id="iconVol"><use href="#i-vol"/></svg>
+          <svg id="iconMuted" class="hidden"><use href="#i-mute"/></svg>
+        </button>
+        <input type="range" id="volumeBar" min="0" max="100" value="80" aria-label="Hlasitost" />
+        <button class="icon-btn mini-exit" id="btnMiniExit" title="Back to the full window" data-i18n-title="tip.miniExit"><svg><use href="#i-expand"/></svg></button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- URL dialog -->
+  <dialog id="urlDialog">
+    <form method="dialog" id="urlForm">
+      <h2><span data-i18n="url.title">Add URL or stream</span></h2>
+      <p class="muted"><span data-i18n="url.text">Direct link to audio (MP3, AAC, OGG…), Icecast/Shoutcast radio, .pls/.m3u playlist or HLS .m3u8.</span></p>
+      <label><span data-i18n="url.url">URL</span>
+        <input type="url" id="urlInput" placeholder="https://…" required />
+      </label>
+      <label><span data-i18n="url.name">Name (optional)</span>
+        <input type="text" id="urlName" placeholder="My radio" data-i18n-placeholder="url.namePh" />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="urlCancel"><span data-i18n="btn.cancel">Cancel</span></button>
+        <button type="submit" class="btn" value="add"><span data-i18n="nav.add">Add</span></button>
+        <button type="submit" class="btn primary" value="play"><span data-i18n="btn.addPlay">Add and play</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Save playlist dialog -->
+  <dialog id="plDialog">
+    <form method="dialog" id="plForm">
+      <h2><span data-i18n="pls.saveTitle">Save playlist</span></h2>
+      <label><span data-i18n="pls.name">Playlist name</span>
+        <input type="text" id="plName" maxlength="80" required />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="plCancel"><span data-i18n="btn.cancel">Cancel</span></button>
+        <button type="submit" class="btn primary"><span data-i18n="pls.saveBtn">Save</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts"></div>
+
+  <script src="vendor/hls.min.js"></script>
+  <script src="i18n.js"></script>
+  <script src="locales/en.js"></script>
+  <script src="locales/de.js"></script>
+  <script src="locales/fr.js"></script>
+  <script src="locales/it.js"></script>
+  <script src="locales/es.js"></script>
+  <script src="locales/pt.js"></script>
+  <script src="locales/cs.js"></script>
+  <script src="locales/pl.js"></script>
+  <script src="locales/hu.js"></script>
+  <script src="locales/el.js"></script>
+  <script src="visualizers.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

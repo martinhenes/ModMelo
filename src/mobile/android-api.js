@@ -1,0 +1,324 @@
+/*
+  Android implementation of window.api (the Electron build gets it from preload.js).
+  Bundled by scripts/build-android.mjs with esbuild into www/mobile-api.js and loaded
+  before renderer.js. Native parts live in the "Sampl" Capacitor plugin
+  (android/app/src/main/java/cz/sampl/modmelo/SamplPlugin.java).
+*/
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
+import { parseBuffer, selectCover } from 'music-metadata';
+import formats from '../shared/formats.js';
+import createRegistry from '../radio/index.js';
+import { createWebIndexStore } from './indexstore-web.js';
+import createArchives from '../archives/index.js';
+import { unpackMusic, playableName } from '../archives/unpack.js';
+
+const Sampl = registerPlugin('Sampl');
+const UA = 'ModMelo/1.1.0 (Android)';
+const HEAD_BYTES = 1024 * 1024; // tags and covers are read from the start of the file
+const STATE_KEY = 'sampl.state';
+
+// ---------------------------------------------------------------------------
+// HTTP without CORS limits (native), used by the radio providers
+// ---------------------------------------------------------------------------
+async function httpGet(url, responseType) {
+  const res = await CapacitorHttp.get({
+    url,
+    headers: { 'User-Agent': UA, Accept: responseType === 'json' ? 'application/json' : '*/*' },
+    responseType,
+    connectTimeout: 8000,
+    readTimeout: 8000
+  });
+  if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status} for ${url}`);
+  return res.data;
+}
+
+const radioCtx = {
+  fetchJson: async (url) => {
+    const d = await httpGet(url, 'json');
+    return typeof d === 'string' ? JSON.parse(d) : d;
+  },
+  fetchText: async (url) => {
+    const d = await httpGet(url, 'text');
+    return typeof d === 'string' ? d : JSON.stringify(d);
+  },
+  postJson: async (url, body) => {
+    const res = await CapacitorHttp.post({
+      url,
+      headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/json' },
+      data: body,
+      responseType: 'json',
+      connectTimeout: 8000,
+      readTimeout: 8000
+    });
+    if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status} for ${url}`);
+    return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+  },
+  // Full file lists of the online archives, for searching (kept compressed in Cache Storage)
+  indexText: (spec) => indexStore.indexText(spec)
+};
+const indexStore = createWebIndexStore({
+  caches: window.caches,
+  download: async (url) => {
+    const res = await CapacitorHttp.get({ url, headers: { 'User-Agent': UA }, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 120000 });
+    if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status} for ${url}`);
+    return typeof res.data === 'string' ? b64ToBytes(res.data) : new Uint8Array(res.data);
+  }
+});
+const radios = createRegistry(radioCtx);
+const archives = createArchives(radioCtx);
+
+// ---------------------------------------------------------------------------
+// Files (Storage Access Framework URIs: content://…)
+// ---------------------------------------------------------------------------
+function uuid() {
+  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+}
+
+function makeTrack(f) {
+  const ext = formats.extOf(f.name);
+  const kind = formats.trackKind(ext);
+  return {
+    id: uuid(),
+    ...kind,
+    path: f.uri,
+    uri: f.uri,
+    fileName: f.name,
+    src: f.uri,
+    title: f.name.replace(/\.[^.]+$/, ''),
+    artist: '',
+    album: '',
+    duration: 0,
+    metaLoaded: false
+  };
+}
+
+const AUDIO_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...Object.keys(formats.NATIVE_AUDIO)];
+
+function toTracks(files) {
+  return (files || [])
+    .filter((f) => formats.isAudioExt(formats.extOf(f.name)))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    .map(makeTrack);
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function readHead(uri, length) {
+  const r = await Sampl.readHead({ uri, length });
+  return { bytes: b64ToBytes(r.data || ''), size: r.size || 0 };
+}
+
+function bytesToDataUrl(bytes, mime) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:${mime || 'image/jpeg'};base64,${btoa(bin)}`;
+}
+
+async function readMeta(uri, withCover) {
+  try {
+    const ext = formats.extOf(decodeURIComponent(uri));
+    const kind = formats.trackKind(ext);
+    if (kind.type === 'module') return formats.moduleHeader((await readHead(uri, 1084)).bytes, ext);
+    if (kind.type === 'chip') return formats.chipHeader((await readHead(uri, 256)).bytes, ext);
+    const { bytes, size } = await readHead(uri, HEAD_BYTES);
+    const meta = await parseBuffer(
+      bytes,
+      { mimeType: formats.NATIVE_AUDIO[ext], size },
+      { skipCovers: !withCover, skipPostHeaders: true, duration: false }
+    );
+    const c = meta.common;
+    const f = meta.format;
+    let cover = null;
+    if (withCover && c.picture && c.picture.length) {
+      const pic = selectCover(c.picture) || c.picture[0];
+      cover = bytesToDataUrl(pic.data, pic.format);
+    }
+    return {
+      ok: true,
+      title: c.title || null,
+      artist: c.artist || (c.artists && c.artists.join(', ')) || null,
+      album: c.album || null,
+      year: c.year || null,
+      duration: f.duration || 0,
+      codec: f.codec || f.container || null,
+      container: f.container || null,
+      bitrate: f.bitrate ? Math.round(f.bitrate / 1000) : null,
+      sampleRate: f.sampleRate || null,
+      bitsPerSample: f.bitsPerSample || null,
+      channels: f.numberOfChannels || null,
+      lossless: typeof f.lossless === 'boolean' ? f.lossless : null,
+      cover
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Online archives: downloads are cached in filesDir/archive-cache (native plugin)
+// ---------------------------------------------------------------------------
+function bytesToB64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// Short stable folder name for a URL (FNV-1a)
+function urlKey(url) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < url.length; i++) h = Math.imul(h ^ url.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+const safeName = (s) => String(s || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 120) || 'file';
+
+async function archiveGet(id, entry) {
+  try {
+    const url = entry && entry.url;
+    if (!archives.allowed(id, url)) return { ok: false, error: 'not allowed' };
+    let urlName = '';
+    try {
+      urlName = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+    } catch {
+      /* keep the entry name */
+    }
+    const name = safeName(entry.fileName || urlName || entry.name);
+    const dir = `${safeName(id)}/${urlKey(url)}`;
+    const cached = await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
+    if (cached.files && cached.files.length) return { ok: true, tracks: toTracks(cached.files) };
+    const ext = formats.extOf(name);
+    if (['lha', 'lzh', 'zip'].includes(ext)) {
+      const res = await CapacitorHttp.get({ url, headers: { 'User-Agent': UA }, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 60000 });
+      if (res.status < 200 || res.status >= 300) return { ok: false, error: `HTTP ${res.status}` };
+      const bytes = typeof res.data === 'string' ? b64ToBytes(res.data) : new Uint8Array(res.data);
+      const music = await unpackMusic(name, bytes);
+      if (!music) return { ok: false, error: 'unsupported' };
+      if (!music.length) return { ok: false, error: 'no-music' };
+      const files = [];
+      for (const f of music) files.push(await Sampl.archiveWrite({ path: `${dir}/${safeName(f.name)}`, data: bytesToB64(f.data) }));
+      return { ok: true, tracks: toTracks(files) };
+    }
+    const playName = formats.isAudioExt(ext) ? name : playableName(name);
+    if (!playName) return { ok: false, error: 'unsupported' };
+    const file = await Sampl.archiveDownload({ url, path: `${dir}/${safeName(playName)}` });
+    return { ok: true, tracks: toTracks([file]) };
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    return { ok: false, error: /too-large/.test(msg) ? 'too-large' : msg };
+  }
+}
+
+let proxyPromise = null;
+function proxyInfo() {
+  proxyPromise ||= Sampl.proxy().catch(() => null);
+  return proxyPromise;
+}
+
+// ---------------------------------------------------------------------------
+// Media notification / lock screen (native foreground service)
+// ---------------------------------------------------------------------------
+const mediaListeners = new Set();
+Sampl.addListener('media', (e) => {
+  for (const cb of mediaListeners) cb(e.action);
+});
+let notifAsked = false;
+
+async function mediaUpdate(s) {
+  if (s.playing && !notifAsked) {
+    notifAsked = true;
+    try {
+      await Sampl.requestPermissions();
+    } catch {
+      /* notification permission is optional */
+    }
+  }
+  try {
+    await Sampl.session({
+      active: !!s.active,
+      playing: !!s.playing,
+      title: s.title || '',
+      artist: s.artist || '',
+      album: s.album || '',
+      duration: Number(s.duration) || 0,
+      position: Number(s.position) || 0
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+// ---------------------------------------------------------------------------
+// window.api
+// ---------------------------------------------------------------------------
+window.api = {
+  platform: 'android',
+  mobile: true,
+  openFiles: async () => toTracks((await Sampl.pickFiles({ exts: AUDIO_EXTS })).files),
+  openFolder: async () => toTracks((await Sampl.pickFolder({ exts: AUDIO_EXTS })).files),
+  scanPaths: async () => [],
+  pathForFile: () => '',
+  readMeta,
+  mediaUrl: (track) => Capacitor.convertFileSrc(track.uri || track.path),
+  // Streams go through the native loopback proxy so they carry CORS headers: the WebView
+  // would otherwise pause them in the background (and the analyzer could not read them)
+  resolveStream: async (url) => {
+    if (typeof url !== 'string') return url;
+    let target = url;
+    if (/\.(pls|m3u|asx|xspf)$/i.test(url.split(/[?#]/)[0])) {
+      try {
+        target = formats.parsePlaylistText(await radioCtx.fetchText(url)) || url;
+      } catch {
+        /* keep the original URL */
+      }
+    }
+    if (!/^https?:\/\//i.test(target) || /\.m3u8($|\?)/i.test(target)) return target; // HLS: hls.js fetches itself
+    const p = await proxyInfo();
+    return p ? `http://127.0.0.1:${p.port}/p/${p.token}?url=${encodeURIComponent(target)}` : target;
+  },
+  radioList: async () => radios.list(),
+  archiveList: async () => archives.list(),
+  archiveBrowse: (id, path, page) => archives.browse(id, path, page),
+  archiveSearch: (id, query, page) => archives.search(id, query, page),
+  archiveGet,
+  radioInfo: (radioId, channelId) => radios.info(radioId, channelId),
+  loadState: async () => {
+    try {
+      return JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+    } catch {
+      return null;
+    }
+  },
+  saveState: async (s) => {
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(s));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  showItem: async () => {},
+  openExternal: async (url) => {
+    if (/^https?:\/\//i.test(url)) window.open(url, '_blank');
+  },
+  appInfo: async () => {
+    const i = await Sampl.info().catch(() => ({}));
+    const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';
+    return { version: i.version || '', electron: '', chrome, platform: `Android ${i.android || ''}`.trim(), arch: i.abi || '', userData: '' };
+  },
+  companions: async () => [],
+  setStrings: async () => {},
+  setMini: async () => {},
+  setAlwaysOnTop: async () => {},
+  toggleMaximize: async () => {},
+  onWindowState: () => () => {},
+  mediaUpdate,
+  onMediaAction: (cb) => {
+    mediaListeners.add(cb);
+    return () => mediaListeners.delete(cb);
+  }
+};

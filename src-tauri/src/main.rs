@@ -1,0 +1,447 @@
+// ModMelo desktop shell (Tauri). The UI is the same web app as before; this file only does
+// what a webview cannot do on its own:
+//   * a loopback HTTP server: local files with byte ranges (seeking) and CD-DA .bin images
+//     as WAV, and internet radio streams; both with CORS headers so the analyzer may read them
+//   * fast file helpers (folder scan, file heads) for the playlist
+// Everything else (radio and archive providers, tags, state) runs in the web layer,
+// see src/tauri/tauri-api.js.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use percent_encoding::percent_decode_str;
+use std::cmp::Ordering;
+use std::fs;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::thread;
+use std::time::Duration;
+use tauri::Manager;
+
+const USER_AGENT: &str = concat!("ModMelo/", env!("CARGO_PKG_VERSION"));
+const MAX_SCAN_FILES: usize = 20_000;
+
+// ---------------------------------------------------------------------------
+// Local files over the loopback server (see below): byte ranges for seeking, CD-DA .bin
+// images as WAV. WebKit does not allow CORS reads from custom URL schemes, so local media
+// goes over http://127.0.0.1 like the radio streams; that keeps the analyzer working.
+// ---------------------------------------------------------------------------
+fn mime_for(ext: &str) -> &'static str {
+    match ext {
+        "mp3" => "audio/mpeg",
+        "m4a" | "mp4" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "webm" | "weba" => "audio/webm",
+        _ => "application/octet-stream",
+    }
+}
+
+// A raw CD-DA image (44.1 kHz, 16-bit, stereo, little endian) is played as a WAV file
+fn wav_header(data: u64) -> [u8; 44] {
+    let mut h = [0u8; 44];
+    let d = data.min(u32::MAX as u64) as u32;
+    h[0..4].copy_from_slice(b"RIFF");
+    h[4..8].copy_from_slice(&d.saturating_add(36).to_le_bytes());
+    h[8..16].copy_from_slice(b"WAVEfmt ");
+    h[16..20].copy_from_slice(&16u32.to_le_bytes());
+    h[20..22].copy_from_slice(&1u16.to_le_bytes());
+    h[22..24].copy_from_slice(&2u16.to_le_bytes());
+    h[24..28].copy_from_slice(&44100u32.to_le_bytes());
+    h[28..32].copy_from_slice(&(44100u32 * 4).to_le_bytes());
+    h[32..34].copy_from_slice(&4u16.to_le_bytes());
+    h[34..36].copy_from_slice(&16u16.to_le_bytes());
+    h[36..40].copy_from_slice(b"data");
+    h[40..44].copy_from_slice(&d.to_le_bytes());
+    h
+}
+
+enum Range {
+    None,
+    Bytes(u64, Option<u64>),
+    Suffix(u64),
+}
+
+fn parse_range(v: Option<&str>) -> Range {
+    let Some(v) = v.and_then(|v| v.trim().strip_prefix("bytes=")) else { return Range::None };
+    let first = v.split(',').next().unwrap_or("");
+    let (a, b) = first.split_once('-').unwrap_or((first, ""));
+    match (a.trim().parse::<u64>().ok(), b.trim().parse::<u64>().ok()) {
+        (Some(s), e) => Range::Bytes(s, e),
+        (None, Some(n)) => Range::Suffix(n),
+        _ => Range::None,
+    }
+}
+
+fn query_param<'a>(query: &'a str, name: &str) -> Option<String> {
+    query.split('&').find_map(|kv| {
+        let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+        (k == name).then(|| percent_decode_str(&v.replace('+', " ")).decode_utf8_lossy().into_owned())
+    })
+}
+
+fn serve_file(s: &mut TcpStream, query: &str, range: Option<&str>, head_only: bool) -> io::Result<()> {
+    let path = PathBuf::from(query_param(query, "path").unwrap_or_default());
+    let cdda = query_param(query, "cdda").as_deref() == Some("1");
+    let meta = match fs::metadata(&path) {
+        Ok(m) if path.is_absolute() && m.is_file() => m,
+        _ => {
+            write!(s, "HTTP/1.1 404 Not Found\r\n{CORS}Content-Length: 0\r\nConnection: close\r\n\r\n")?;
+            return Ok(());
+        }
+    };
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let head: u64 = if cdda { 44 } else { 0 };
+    let size = meta.len() + head;
+    let (start, end, partial) = match parse_range(range) {
+        _ if size == 0 => (0, 0, false),
+        Range::Bytes(a, _) if a >= size => {
+            write!(s, "HTTP/1.1 416 Range Not Satisfiable\r\n{CORS}Content-Range: bytes */{size}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
+            return Ok(());
+        }
+        Range::Bytes(a, b) => (a, b.unwrap_or(size - 1).min(size - 1).max(a), true),
+        Range::Suffix(n) => (size.saturating_sub(n.max(1)), size - 1, true),
+        Range::None => (0, size.saturating_sub(1), false),
+    };
+    let len = if size == 0 { 0 } else { end - start + 1 };
+    let mut out = format!(
+        "HTTP/1.1 {}\r\n{CORS}Content-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {len}\r\nConnection: close\r\n",
+        if partial { "206 Partial Content" } else { "200 OK" },
+        if cdda { "audio/wav" } else { mime_for(&ext) }
+    );
+    if partial {
+        out.push_str(&format!("Content-Range: bytes {start}-{end}/{size}\r\n"));
+    }
+    out.push_str("\r\n");
+    s.write_all(out.as_bytes())?;
+    if head_only || len == 0 {
+        return Ok(());
+    }
+    if start < head {
+        let h = wav_header(meta.len());
+        s.write_all(&h[start as usize..=(end.min(head - 1)) as usize])?;
+    }
+    if end >= head {
+        let mut f = fs::File::open(&path)?;
+        f.seek(SeekFrom::Start(start.max(head) - head))?;
+        io::copy(&mut f.take(end + 1 - start.max(head)), s)?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Loopback HTTP server on 127.0.0.1 (random port, secret token):
+//   /f/<token>?path=<file>[&cdda=1]   local media
+//   /p/<token>?url=<http(s) url>      internet streams, passed through with CORS headers
+// ---------------------------------------------------------------------------
+struct Local {
+    port: u16,
+    token: String,
+}
+static LOCAL: OnceLock<Option<Local>> = OnceLock::new();
+
+fn local() -> Option<&'static Local> {
+    LOCAL
+        .get_or_init(|| {
+            let listener = TcpListener::bind("127.0.0.1:0").ok()?;
+            let port = listener.local_addr().ok()?.port();
+            let mut raw = [0u8; 16];
+            getrandom::getrandom(&mut raw).ok()?;
+            let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+            let t = token.clone();
+            thread::spawn(move || {
+                for conn in listener.incoming().flatten() {
+                    let t = t.clone();
+                    thread::spawn(move || {
+                        let _ = serve(conn, &t);
+                    });
+                }
+            });
+            Some(Local { port, token })
+        })
+        .as_ref()
+}
+
+fn read_head_lines(s: &mut TcpStream) -> io::Result<String> {
+    let mut buf = Vec::new();
+    let mut byte = [0u8; 1];
+    while buf.len() < 16 * 1024 {
+        if s.read(&mut byte)? == 0 {
+            break;
+        }
+        buf.push(byte[0]);
+        if buf.ends_with(b"\r\n\r\n") {
+            break;
+        }
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Expose-Headers: *\r\n";
+
+fn serve(mut s: TcpStream, token: &str) -> io::Result<()> {
+    s.set_read_timeout(Some(Duration::from_secs(15)))?;
+    let head = read_head_lines(&mut s)?;
+    let mut lines = head.split("\r\n");
+    let first = lines.next().unwrap_or("");
+    let mut parts = first.split(' ');
+    let method = parts.next().unwrap_or("");
+    let target = parts.next().unwrap_or("");
+    if method == "OPTIONS" {
+        write!(s, "HTTP/1.1 204 No Content\r\n{CORS}Access-Control-Allow-Methods: GET, HEAD\r\nAccess-Control-Max-Age: 86400\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
+        return Ok(());
+    }
+    let range = lines.find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        k.trim().eq_ignore_ascii_case("range").then(|| v.trim().to_string())
+    });
+    let (route, query) = target.split_once('?').unwrap_or((target, ""));
+    if route == format!("/f/{token}") {
+        return serve_file(&mut s, query, range.as_deref(), method == "HEAD");
+    }
+    if route == format!("/p/{token}") {
+        return proxy_stream(&mut s, query, range.as_deref());
+    }
+    write!(s, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+}
+
+fn proxy_stream(s: &mut TcpStream, query: &str, range: Option<&str>) -> io::Result<()> {
+    let url = query_param(query, "url").unwrap_or_default();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        write!(s, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
+        return Ok(());
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(30))
+        .redirects(8)
+        .build();
+    let mut req = agent.get(&url).set("User-Agent", USER_AGENT);
+    if let Some(r) = range {
+        req = req.set("Range", r);
+    }
+    let resp = match req.call() {
+        Ok(r) => r,
+        Err(ureq::Error::Status(_, r)) => r,
+        Err(_) => {
+            write!(s, "HTTP/1.1 502 Bad Gateway\r\n{CORS}Content-Length: 0\r\nConnection: close\r\n\r\n")?;
+            return Ok(());
+        }
+    };
+    let mut out = format!("HTTP/1.1 {} {}\r\n{CORS}Cache-Control: no-cache\r\nConnection: close\r\n", resp.status(), resp.status_text());
+    for name in ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"] {
+        if let Some(v) = resp.header(name) {
+            out.push_str(&format!("{name}: {v}\r\n"));
+        }
+    }
+    out.push_str("\r\n");
+    s.write_all(out.as_bytes())?;
+    io::copy(&mut resp.into_reader(), s)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn local_server() -> Option<serde_json::Value> {
+    local().map(|p| serde_json::json!({ "port": p.port, "token": p.token }))
+}
+
+// ---------------------------------------------------------------------------
+// File helpers
+// ---------------------------------------------------------------------------
+#[tauri::command]
+fn read_head(path: String, len: u64) -> Result<tauri::ipc::Response, String> {
+    let mut buf = Vec::new();
+    fs::File::open(&path)
+        .and_then(|f| f.take(len).read_to_end(&mut buf))
+        .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(buf))
+}
+
+#[tauri::command]
+fn read_file_bytes(path: String, max: Option<u64>) -> Result<tauri::ipc::Response, String> {
+    let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
+    if let Some(m) = max {
+        if meta.len() > m {
+            return Err("too-large".into());
+        }
+    }
+    fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn file_size(path: String) -> u64 {
+    fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+}
+
+// "track2" before "track10", case-insensitive, like localeCompare(..., { numeric: true })
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (x.peek().copied(), y.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, _) => return Ordering::Less,
+            (_, None) => return Ordering::Greater,
+            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
+                let mut n1 = String::new();
+                while let Some(c) = x.peek().copied().filter(|c| c.is_ascii_digit()) {
+                    n1.push(c);
+                    x.next();
+                }
+                let mut n2 = String::new();
+                while let Some(d) = y.peek().copied().filter(|d| d.is_ascii_digit()) {
+                    n2.push(d);
+                    y.next();
+                }
+                let (t1, t2) = (n1.trim_start_matches('0'), n2.trim_start_matches('0'));
+                let o = t1.len().cmp(&t2.len()).then_with(|| t1.cmp(t2));
+                if o != Ordering::Equal {
+                    return o;
+                }
+            }
+            (Some(c), Some(d)) => {
+                let o = c.to_lowercase().cmp(d.to_lowercase());
+                if o != Ordering::Equal {
+                    return o;
+                }
+                x.next();
+                y.next();
+            }
+        }
+    }
+}
+
+fn walk(p: &Path, depth: usize, exts: &[String], out: &mut Vec<String>) {
+    if out.len() >= MAX_SCAN_FILES || depth > 25 {
+        return;
+    }
+    let Ok(meta) = fs::metadata(p) else { return };
+    if meta.is_dir() {
+        let Ok(rd) = fs::read_dir(p) else { return };
+        let mut names: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort_by(|a, b| natural_cmp(a, b));
+        for n in names {
+            if !n.starts_with('.') {
+                walk(&p.join(&n), depth + 1, exts, out);
+            }
+        }
+    } else if meta.is_file() {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        if exts.iter().any(|e| *e == ext) {
+            out.push(p.to_string_lossy().into_owned());
+        }
+    }
+}
+
+// All files with one of the given extensions in the given files and folders (recursive)
+#[tauri::command]
+async fn scan_files(paths: Vec<String>, exts: Vec<String>) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let exts: Vec<String> = exts.into_iter().map(|e| e.trim_start_matches('.').to_ascii_lowercase()).collect();
+        let mut out = Vec::new();
+        for p in paths {
+            walk(Path::new(&p), 0, &exts, &mut out);
+        }
+        out
+    })
+    .await
+    .unwrap_or_default()
+}
+
+// Names of the files in a folder (for AdLib companion files)
+#[tauri::command]
+fn list_dir(path: String) -> Vec<String> {
+    fs::read_dir(path)
+        .map(|rd| rd.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default()
+}
+
+// ---------------------------------------------------------------------------
+// macOS: hide the traffic lights in the mini player (they would cover it)
+// ---------------------------------------------------------------------------
+#[tauri::command]
+fn set_window_buttons(window: tauri::WebviewWindow, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSWindow, NSWindowButton};
+        let w = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(ptr) = w.ns_window() {
+                let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+                for kind in [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
+                    if let Some(btn) = ns.standardWindowButton(kind) {
+                        btn.setHidden(!visible);
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, visible);
+    }
+}
+
+// Development only: MODMELO_EVAL=<file.js> runs a test script in the window after start-up;
+// it reports back through test_log (printed to stdout)
+// MODMELO_USER_DIR=<folder> keeps a test run away from the real playlists and settings
+#[tauri::command]
+fn user_dir_override() -> Option<String> {
+    std::env::var("MODMELO_USER_DIR").ok().filter(|s| !s.is_empty())
+}
+
+#[tauri::command]
+fn test_log(msg: String) {
+    println!("[test] {msg}");
+}
+
+fn main() {
+    let init = match local() {
+        Some(l) => format!("window.__MODMELO_LOCAL__={{port:{},token:\"{}\"}};", l.port, l.token),
+        None => String::new(),
+    };
+    let mut builder = tauri::Builder::default();
+    // One running copy; a second start focuses it. A test run with its own data folder
+    // (MODMELO_USER_DIR) may run next to the installed app.
+    if std::env::var_os("MODMELO_USER_DIR").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }));
+    }
+    builder
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("modmelo-local").js_init_script(init).build())
+        .setup(|_app| {
+            #[cfg(debug_assertions)]
+            if let Ok(file) = std::env::var("MODMELO_EVAL") {
+                if let (Some(w), Ok(script)) = (_app.get_webview_window("main"), fs::read_to_string(file)) {
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_secs(3));
+                        let _ = w.eval(&script);
+                    });
+                }
+            }
+            Ok(())
+        })
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            local_server,
+            read_head,
+            read_file_bytes,
+            file_size,
+            scan_files,
+            list_dir,
+            set_window_buttons,
+            test_log,
+            user_dir_override
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running ModMelo");
+}

@@ -1,0 +1,91 @@
+name: Build
+
+# Desktop installers with Tauri. Runs for tags v* or by hand (Actions → Build → Run workflow).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Which systems to build'
+        type: choice
+        default: all
+        options: [all, windows-linux, macos, windows, linux]
+
+jobs:
+  # The build matrix, narrowed to the systems picked when run by hand
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        shell: bash
+        run: |
+          P="${{ inputs.platforms || 'all' }}"
+          all='[
+            {"os":"macos-latest","target":"aarch64-apple-darwin","arch":"arm64","sys":"macos"},
+            {"os":"macos-latest","target":"x86_64-apple-darwin","arch":"x64","sys":"macos"},
+            {"os":"windows-latest","target":"x86_64-pc-windows-msvc","arch":"x64","sys":"windows"},
+            {"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","arch":"x64","sys":"linux"},
+            {"os":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","arch":"arm64","sys":"linux"}
+          ]'
+          case "$P" in
+            all) f='.' ;;
+            windows-linux) f='map(select(.sys != "macos"))' ;;
+            *) f="map(select(.sys == \"$P\"))" ;;
+          esac
+          echo "matrix=$(echo "$all" | jq -c "{include: ($f)}")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - run: npm ci
+
+      - name: Build
+        run: npx tauri build --target ${{ matrix.target }}
+
+      # Same file names as on the download page: ModMelo-<version>-<arch>.<ext>
+      - name: Collect packages
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          B=src-tauri/target/${{ matrix.target }}/release
+          mkdir -p out
+          for f in $B/bundle/dmg/*.dmg; do [ -f "$f" ] && cp "$f" "out/ModMelo-$V-${{ matrix.arch }}.dmg"; done
+          for f in $B/bundle/nsis/*.exe; do [ -f "$f" ] && cp "$f" "out/ModMelo-Setup-$V.exe"; done
+          [ -f "$B/modmelo.exe" ] && cp "$B/modmelo.exe" "out/ModMelo-$V-portable.exe"
+          for f in $B/bundle/appimage/*.AppImage; do [ -f "$f" ] && cp "$f" "out/ModMelo-$V-$([ '${{ matrix.arch }}' = x64 ] && echo x86_64 || echo arm64).AppImage"; done
+          for f in $B/bundle/deb/*.deb; do [ -f "$f" ] && cp "$f" "out/ModMelo-$V-$([ '${{ matrix.arch }}' = x64 ] && echo amd64 || echo arm64).deb"; done
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modmelo-${{ runner.os }}-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error

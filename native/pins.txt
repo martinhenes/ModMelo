@@ -1,0 +1,14 @@
+# name            repository                                        ref (tag or commit, all >= 2 weeks old when pinned on 2026-12-01)
+game-music-emu    https://github.com/libgme/game-music-emu.git      0.6.5
+libsidplayfp      https://github.com/libsidplayfp/libsidplayfp.git  v3.1.2
+adplug            https://github.com/adplug/adplug.git              adplug-2.4
+libbinio          https://github.com/adplug/libbinio.git            libbinio-1.5
+hivelytracker     https://github.com/pete-gordon/hivelytracker.git  V1_9
+StSound           https://github.com/arnaud-carre/StSound.git       a27c29339bed5076cd3342cae8270d2e813b914c
+psgplay           https://github.com/frno7/psgplay.git              v1.0.1
+minimp3           https://github.com/lieff/minimp3.git              a2ad968c94819fb98589cca8026e0a57958c963c
+WavPack           https://github.com/dbry/WavPack.git               5.9.0
+speex             https://github.com/xiph/speex.git                 Speex-1.2.1
+ogg               https://github.com/xiph/ogg.git                   v1.3.6
+qoa               https://github.com/phoboslab/qoa.git              93b0680030d1312e7a2829e53272353cc1de6ece
+libresidfp        https://github.com/libsidplayfp/libresidfp.git   v1.3.0

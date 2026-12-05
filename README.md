@@ -1,0 +1,201 @@
+# ModMelo
+
+A cross-platform music player with a graphical interface for **macOS, Linux and Windows**.
+It plays local music as well as music from the internet (streams, internet radio).
+
+Built on [Tauri 2](https://tauri.app/): the interface is a web app running in the operating system's
+webview (WebKit on macOS and Linux, WebView2 on Windows), so the installers are a few MB instead of
+~100 MB with Electron. The same code runs on every system and plays the same formats.
+
+## Support
+
+ModMelo is free and made in my spare time. If you like it, you can support its development with a
+small contribution – thank you to everyone who supports the project! ♥
+
+- ☕ [Buy Me a Coffee](https://buymeacoffee.com/htwi9repxy)
+- 💳 [PayPal](https://paypal.me/MartinHenes)
+
+## Features
+
+- **Formats following [Open Cubic Player](https://github.com/mywave82/opencubicplayer)** – see the table below
+- **Local music**: add files, whole folders (recursively) or drag and drop them onto the window
+- **Metadata**: title, artist, album, year, cover art and technical details (sample rate, bit depth, bitrate, channels)
+- **Internet**: direct audio URLs, Icecast/Shoutcast streams, `.pls` / `.m3u` playlists, `.m3u8` HLS streams
+- **Radio**: demoscene and game music radios – SceneSat, Nectarine, CVGM, ArcadeRadio, Rainwave (6 channels), RPGamers,
+  Radio PARALAX, Ericade Radio (2 channels) and Hyperadio.
+  Each shows the track now playing, history, what's up next and the request list (where the radio publishes it)
+- **10 interface languages**: English (default), German, French, Italian, Spanish, Portuguese,
+  Czech, Polish, Hungarian and Greek – Settings → General → Language
+- **System controls**: media keys, macOS Control Center, Windows SMTC, Linux MPRIS
+
+## Supported formats
+
+The same format families as Open Cubic Player and, where possible, the same libraries – the original source code
+compiled to WebAssembly (see [native/](native/)).
+
+| Family | Extensions | Player |
+| --- | --- | --- |
+| Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm | libopenmpt 0.8.10 (pattern view) |
+| Commodore 64 | sid psid rsid | libsidplayfp 3.1.2 + libresidfp 1.3.0 (reSIDfp) |
+| Consoles and 8-bit computers | nsf nsfe gbs gym hes kss sap spc vgm vgz ay | Game Music Emu 0.6.5 |
+| AdLib / OPL2 / OPL3 | a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm (+ OPL `.vgm`) | AdPlug 2.4 (Nuked OPL3) |
+| Atari ST | ym | StSound (Leonard) |
+| Atari ST | sndh | psgplay 1.0.1 (68000 + YM2149 emulation) |
+| Amiga | hvl ahx | HivelyTracker replayer 1.9 |
+| Audio | mp3 ogg opus flac wav m4a aac | built into the webview |
+| Audio | mp1 mp2 · wv · spx · qoa | minimp3 · WavPack 5.9 · Speex 1.2.1 · QOA |
+| CD images | cue toc (+ .bin CD-DA, .wav/.flac/.mp3) | own parser, BIN is played as WAV |
+
+Notes:
+- Formats without a known length (often SID, NSF, AY, KSS…) play up to the limit set in Settings (default 3:00) and then fade out.
+- Files with several subsongs (SID, NSF, GBS, SNDH, KSS, HES, ADL…) are switched with the arrows on the Now Playing screen
+  or with the `,` and `.` keys; optionally the next subsong plays when one ends.
+- `.CDA` (reading a physical CD) is supported by OCP on Linux only; it is not available here.
+- Some AdLib formats (ROL, KSM, SCI, Adlib Tracker SNG, IMS/MUS) need instrument files from the same folder
+  (`standard.bnk`, `insts.dat`, `patch.003`, `.ins`, `.snd`, `.tim`, `.bnk`) – the app picks them up automatically.
+
+## Interface
+
+| Screen | What it shows |
+| --- | --- |
+| **Now Playing** | large cover art, format (FLAC/MP3…), technical details, signal path (source → decoder → volume → output), oscilloscope and the "Up next" queue |
+| **Playlist** | rows with cover thumbnails, search, drag-to-reorder, multi-select (Ctrl/Cmd/Shift or selection mode) with a *Play · Play next · Remove* bar |
+| **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it |
+| **Radio** | list of radios, channels, stream quality, the track now playing with cover and progress, Next / History / Requests tabs |
+| **Analyzer** | level and peak in dBFS, dominant pitch, stereo width, spectrum (20 Hz–20 kHz, log), L/R oscilloscope, VU meters |
+| **Settings** | smooth pause, always on top, mini player, accent colour (5 colours), display density, VU meter in the control bar |
+
+### Saving space
+
+- The window has no system title bar; the window controls live in the app's 36 px top bar.
+- The default size is 880 × 560, the minimum 340 × 132. Window size and position are remembered.
+- Below 900 px width the sidebar collapses to an icon bar; below 520 px it hides (open it with the button at the top left).
+- Content adapts to the width (3 → 2 → 1 columns), and below ~240 px height the window turns into the **mini player**.
+- The mini player button (or Ctrl/Cmd+M) shrinks the window to 380 × 148 and back; together with *Always on top* it makes a small floating player.
+
+## Running for development
+
+You need [Node.js](https://nodejs.org/) 20 or newer and [Rust](https://rustup.rs/) (stable).
+On Linux you also need the WebKitGTK packages (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `patchelf`) and GStreamer
+for MP3/AAC playback (`gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`, `gstreamer1.0-libav`).
+
+```bash
+npm install
+npm start          # tauri dev
+```
+
+## Building installers
+
+```bash
+npm run dist:mac     # .dmg for Apple Silicon and Intel (on macOS)
+npm run dist         # packages for the system it runs on (Windows: .exe installer, Linux: .AppImage + .deb)
+```
+
+The results are in `src-tauri/target/<target>/release/bundle/`. Tauri builds each system only on that system,
+so the included GitHub Actions workflow (`.github/workflows/build.yml`) builds the packages for macOS, Windows
+and Linux (x64 and ARM64) at once after a `v*` tag is pushed (or when started manually), and names them as on
+the download page. Android is built separately (`npm run android:apk`).
+
+> The packages are not signed with a developer certificate. The macOS app is only ad-hoc signed
+> (`bundle.macOS.signingIdentity: "-"`) so that macOS does not report it as damaged. On first launch macOS says
+> it cannot verify the app: Done → System Settings → Privacy & Security → Open Anyway.
+> On Windows: SmartScreen → More info → Run anyway.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Play / pause |
+| ← / → | Seek by 5 s |
+| Ctrl/Cmd + ← / → | Previous / next track |
+| ↑ / ↓ | Volume |
+| 1 – 6 | Now Playing · Playlist · Patterns · Radio · Analyzer · Settings |
+| Enter | Play the selected track |
+| Delete | Remove the selected tracks |
+| Ctrl/Cmd + A | Select all in the playlist |
+| Ctrl/Cmd + F | Search |
+| Ctrl/Cmd + O / U | Add files / URL |
+| Ctrl/Cmd + M | Mini player |
+| M / S / R | Mute / shuffle / repeat |
+
+Double-click a track to play it; right-click shows it in the file manager.
+
+## Project structure
+
+```
+src-tauri/           native part (Rust): window, local HTTP server for files and streams,
+                     folder scanning, file reading; tauri.conf.json, permissions in capabilities/
+src/
+  tauri/tauri-api.js window.api for desktop: dialogs, metadata, radios, archives, state, window and mini mode
+  mobile/            window.api for Android (Capacitor)
+  renderer/
+    index.html       interface
+    styles.css       styling
+    renderer.js      player logic, playlist, pattern view, SceneSat, analyzer (Web Audio), settings
+    tracker.worklet.js  AudioWorklet with libopenmpt: module playback, position, channel VU, pattern text
+    i18n.js          translations (I18N.T, plurals via Intl.PluralRules)
+    locales/*.js     interface strings per language (en.js is the reference; missing keys fall back to English)
+scripts/build-tauri.mjs  builds the web part into www-tauri/ (Tauri runs it itself)
+build/icon.png       app icon
+```
+
+The app state is stored in `state.json` in the app's user folder
+(macOS `~/Library/Application Support/ModMelo`, Windows `%APPDATA%\ModMelo`, Linux `~/.config/ModMelo`),
+the same place as in the earlier Electron versions, so playlists and settings carry over.
+
+### How the analyzer works
+
+Local files and internet streams go through a small HTTP server in the native part on `127.0.0.1`
+(random port and a secret token, Range request support for seeking). It adds CORS headers,
+so the analyzer is allowed to read the audio (WebKit's WKWebView does not allow CORS reads from custom
+schemes such as `tauri://`).
+- On Windows (WebView2/Chromium) the analyzer reads a copy of the audio via `captureStream()`.
+- WebKit (macOS, Linux) has no `captureStream()`, so files are played through Web Audio
+  (`createMediaElementSource`). Live streams have their own audio element playing straight to the
+  speakers, because WebKit would mute them through Web Audio; the analyzer is empty for them.
+- Modules and chiptunes play directly in Web Audio (AudioWorklet), so the analyzer works for them everywhere.
+
+### Tracker modules
+
+Modules are played by `src/renderer/tracker.worklet.js` – an AudioWorklet that loads libopenmpt
+(`node_modules/chiptune3/libopenmpt.worklet.js`, pinned to 0.8.10) and ~60 times a second sends the
+position (order/pattern/row), speed/tempo and per-channel VU. The pattern text is formatted by libopenmpt itself,
+including which character is a note, instrument, volume or effect. The module length is filled in on first playback.
+That is why the CSP allows `'wasm-unsafe-eval'` (WebAssembly compilation only, not JavaScript `eval`).
+
+### Native players (native/)
+
+Chiptune formats are played by the original libraries compiled to WebAssembly with Emscripten. Each library has
+a thin wrapper with a common interface, [native/common/engine.h](native/common/engine.h) (open, subsongs, render,
+seek, metadata), and the result is a single self-contained file `src/renderer/engines/<engine>.js`, loaded only
+when a format first plays. It runs in a Worker (`src/renderer/chip.worker.js`) and sends audio to an
+AudioWorklet (`src/renderer/pcm.worklet.js`).
+
+The built files are part of the repository, so you only need Emscripten to rebuild them:
+
+```bash
+brew install emscripten          # or emsdk
+native/fetch.sh                  # downloads the sources at the pinned versions (native/pins.txt)
+for b in native/engines/*/build.sh; do "$b"; done
+node native/test/render.mjs sidplayfp tune.sid 10   # quick test without the app
+```
+
+Licences: libsidplayfp and psgplay are GPL-2.0, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0, the rest
+(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt) BSD/MIT/CC0. A distributed build of the app with these
+players is therefore subject to the GPL.
+
+### Radios (src/radio/)
+
+Each radio has a module in `src/radio/providers/` with a common interface (described in
+[src/radio/README-provider.md](src/radio/README-provider.md)). The providers fetch metadata from public APIs (over the Rust side, so without CORS limits)
+(read-only – it never votes or sends requests) and cached briefly: Rainwave at most once every 30 s, SceneSat every 20 s,
+the others every 10 s.
+
+| Radio | Data source | History | Next | Requests |
+| --- | --- | --- | --- | --- |
+| SceneSat (Main, Compo Backgrounds) | player API + history and queue pages | 20 | 2 | – (none) |
+| Nectarine | Demovibes XML (`/xml/queue/`, `/xml/song/`) | 20 | queue | yes, with names |
+| CVGM | Demovibes XML | 20 | queue | yes, with names |
+| ArcadeRadio | Centova Cast + Icecast | 19 | – | – (not public) |
+| Rainwave (All, Game, OC ReMix, Covers, Chiptune, Chill) | API v4 (anonymous) | 5 | elections | yes |
+| RPGamers | radio pages + Icecast | 20 | – | yes (without names) |

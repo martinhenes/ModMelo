@@ -1,0 +1,70 @@
+'use strict';
+const { decode, text, maxPage } = require('../html');
+
+const SITE = 'https://modarchive.org/index.php?';
+const CHARTS = [
+  ['chart/tophits', 'Most downloaded', 'ar.cat.tophits'],
+  ['chart/topscore', 'Top rated', 'ar.cat.topscore'],
+  ['chart/featured', 'Featured', 'ar.cat.featured'],
+  ['genres', 'Genres', 'ar.cat.genres']
+];
+
+// Modules on a result/chart page, in page order, with titles where the page has them
+function modules(html) {
+  const titles = new Map();
+  for (const m of html.matchAll(/href="module\.php\?(\d+)"[^>]*>([^<]+)<\/a>/g)) if (!titles.has(m[1])) titles.set(m[1], text(m[2]));
+  const out = [];
+  const seen = new Set();
+  for (const m of html.matchAll(/https:\/\/api\.modarchive\.org\/downloads\.php\?moduleid=(\d+)#([^"]+)"/g)) {
+    if (seen.has(m[1])) continue;
+    seen.add(m[1]);
+    const file = decode(m[2]);
+    const title = titles.get(m[1]);
+    out.push({
+      kind: 'file',
+      name: file,
+      url: `https://api.modarchive.org/downloads.php?moduleid=${m[1]}`,
+      fileName: file,
+      title: title && title !== file ? title : '',
+      info: title && title !== file ? title : `#${m[1]}`
+    });
+  }
+  return out;
+}
+
+module.exports = {
+  id: 'modarchive',
+  name: 'Modarchive.org',
+  tagline: 'The Mod Archive: charts, genres and search',
+  homepage: 'https://modarchive.org/',
+  mark: 'MA',
+  color: '#4d7c0f',
+  hosts: ['api.modarchive.org'],
+  canSearch: true,
+
+  async list(ctx, path = '', page = 1) {
+    if (!path) return { entries: CHARTS.map(([p, name, key]) => ({ kind: 'dir', name, key, path: p })), page: 1, pages: 1 };
+    if (path === 'genres') {
+      const html = await ctx.fetchText(`${SITE}request=view_genres`);
+      const entries = [];
+      const seen = new Set();
+      for (const m of html.matchAll(/query=(\d+)&amp;request=search&amp;search_type=genre">([^<]+)</g)) {
+        if (seen.has(m[1])) continue;
+        seen.add(m[1]);
+        entries.push({ kind: 'dir', name: text(m[2]), path: `genre/${m[1]}` });
+      }
+      return { entries, page: 1, pages: 1 };
+    }
+    let url;
+    if (path.startsWith('chart/')) url = `${SITE}request=view_chart&query=${encodeURIComponent(path.slice(6))}&page=${page}`;
+    else if (path.startsWith('genre/')) url = `${SITE}query=${encodeURIComponent(path.slice(6))}&request=search&search_type=genre&page=${page}`;
+    else return { entries: [], page: 1, pages: 1 };
+    const html = await ctx.fetchText(url);
+    return { entries: modules(html), page, pages: Math.max(maxPage(html, /[?&;]page=(\d+)/g), maxPage(html, /<option value="(\d+)"/g)) };
+  },
+
+  async search(ctx, query, page = 1) {
+    const html = await ctx.fetchText(`${SITE}request=search&query=${encodeURIComponent(query)}&submit=Find&search_type=filename_or_songtitle&page=${page}`);
+    return { entries: modules(html), page, pages: Math.max(maxPage(html, /[?&;]page=(\d+)/g), maxPage(html, /<option value="(\d+)"/g)) };
+  }
+};

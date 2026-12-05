@@ -1,0 +1,38 @@
+// Assembles the Android web bundle (mobile/www) from the desktop renderer:
+// copies src/renderer, the vendor scripts, bundles src/mobile/android-api.js
+// (window.api for Android) and wires it into index.html. Then: npx cap sync android
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const www = path.join(root, 'mobile', 'www');
+
+fs.rmSync(www, { recursive: true, force: true });
+fs.mkdirSync(path.join(www, 'vendor'), { recursive: true });
+fs.cpSync(path.join(root, 'src', 'renderer'), www, { recursive: true });
+fs.copyFileSync(path.join(root, 'node_modules/hls.js/dist/hls.min.js'), path.join(www, 'vendor/hls.min.js'));
+fs.copyFileSync(path.join(root, 'node_modules/chiptune3/libopenmpt.worklet.js'), path.join(www, 'vendor/libopenmpt.worklet.js'));
+
+await build({
+  entryPoints: [path.join(root, 'src/mobile/android-api.js')],
+  outfile: path.join(www, 'mobile-api.js'),
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'chrome120',
+  minify: true,
+  legalComments: 'none',
+  logLevel: 'warning'
+});
+
+let html = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
+if (!/name="viewport"/.test(html)) {
+  html = html.replace('<meta charset="utf-8" />', '<meta charset="utf-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />');
+}
+html = html.replace('<script src="vendor/hls.min.js"></script>', '<script src="mobile-api.js"></script>\n  <script src="vendor/hls.min.js"></script>');
+fs.writeFileSync(path.join(www, 'index.html'), html);
+
+const size = (p) => (fs.statSync(path.join(www, p)).size / 1024).toFixed(0) + ' KB';
+console.log(`mobile/www ready · mobile-api.js ${size('mobile-api.js')} · engines ${fs.readdirSync(path.join(www, 'engines')).length - 1} files`);

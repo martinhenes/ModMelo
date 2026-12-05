@@ -1,0 +1,114 @@
+'use strict';
+/*
+  Online music archives shown on the Archives screen. Each provider in ./providers
+  lists folders/files of one site (see README-provider.md); listings are fetched by
+  the main process (Android: native HTTP), so there are no CORS limits, and cached
+  for a few minutes. Downloading and unpacking happen in tauri-api.js / android-api.js.
+*/
+// Static requires so the Android build can bundle the providers (esbuild)
+const PROVIDERS = [
+  () => require('./providers/modarchive.js'),
+  () => require('./providers/modland.js'),
+  () => require('./providers/aminet.js'),
+  () => require('./providers/sceneorg.js'),
+  () => require('./providers/amigaremix.js'),
+  () => require('./providers/kwed.js'),
+  () => require('./providers/hvsc.js')
+];
+const formats = require('../shared/formats');
+const { playableName } = require('./unpack');
+
+const CACHE_MS = 5 * 60 * 1000;
+const PACKAGES = new Set(['lha', 'lzh', 'zip']);
+const CACHE_MAX = 200;
+
+// ctx = { fetchText(url), fetchJson(url) }
+function createArchives(ctx) {
+  const providers = [];
+  for (const load of PROVIDERS) {
+    try {
+      const p = load();
+      if (p && p.id && typeof p.list === 'function') providers.push(p);
+    } catch (err) {
+      console.warn(`[archives] provider not available: ${err.message}`);
+    }
+  }
+  const byId = (id) => providers.find((p) => p.id === id);
+  const cache = new Map();
+
+  async function cached(key, fn) {
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+    const data = await fn();
+    cache.set(key, { at: Date.now(), data });
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+    return data;
+  }
+
+  const clean = (res, p) => ({
+    ok: true,
+    archiveId: p.id,
+    page: Math.max(1, Number(res.page) || 1),
+    pages: Math.max(1, Number(res.pages) || 1),
+    entries: (res.entries || [])
+      .filter((e) => e && e.name && (e.kind === 'dir' ? typeof e.path === 'string' : /^https:\/\//.test(e.url || '')))
+      .map((e) => {
+        if (e.kind === 'dir') return e;
+        // What the player can do with the file: play it, or unpack the music inside
+        const fname = e.fileName || e.name;
+        const ext = formats.extOf(fname);
+        const pack = PACKAGES.has(ext);
+        return { ...e, ext, pack, playable: pack || !!playableName(fname) };
+      })
+  });
+
+  return {
+    list() {
+      return providers.map((p) => ({
+        id: p.id,
+        name: p.name,
+        tagline: p.tagline || '',
+        homepage: p.homepage || '',
+        mark: p.mark || p.name.slice(0, 2),
+        color: p.color || '#334155',
+        canSearch: typeof p.search === 'function' && !!p.canSearch
+      }));
+    },
+
+    async browse(id, path = '', page = 1) {
+      const p = byId(id);
+      if (!p) return { ok: false, error: 'unknown archive' };
+      try {
+        return clean(await cached(`${id}|${path}|${page}`, () => p.list(ctx, String(path || ''), Number(page) || 1)), p);
+      } catch (err) {
+        return { ok: false, archiveId: id, error: String((err && err.message) || err) };
+      }
+    },
+
+    async search(id, query, page = 1) {
+      const p = byId(id);
+      if (!p || typeof p.search !== 'function') return { ok: false, error: 'search not available' };
+      const q = String(query || '').trim().slice(0, 100);
+      if (!q) return { ok: true, archiveId: id, page: 1, pages: 1, entries: [] };
+      try {
+        return clean(await cached(`${id}|?${q}|${page}`, () => p.search(ctx, q, Number(page) || 1)), p);
+      } catch (err) {
+        return { ok: false, archiveId: id, error: String((err && err.message) || err) };
+      }
+    },
+
+    // Downloads are only allowed from the hosts an archive declares
+    allowed(id, url) {
+      const p = byId(id);
+      if (!p || typeof url !== 'string') return false;
+      try {
+        const u = new URL(url);
+        return u.protocol === 'https:' && (p.hosts || []).includes(u.hostname);
+      } catch {
+        return false;
+      }
+    }
+  };
+}
+
+module.exports = createArchives;

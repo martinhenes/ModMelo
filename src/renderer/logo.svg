@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="170" height="170" viewBox="100 100 824 824">
+<!-- ModMelo icon: waveform bars on a dark tile -->
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a2c"/><stop offset="1" stop-color="#0b1113"/></linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#2bb894" stop-opacity=".28"/><stop offset="1" stop-color="#2bb894" stop-opacity="0"/></radialGradient>
+  <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cf0cf"/><stop offset=".5" stop-color="#2bb894"/><stop offset="1" stop-color="#1a8f72"/></linearGradient>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="4"/>
+<circle cx="512" cy="512" r="380" fill="url(#glow)"/>
+<g fill="url(#bar)"><rect x="184" y="484" width="32" height="56" rx="16"/><rect x="236" y="437" width="32" height="150" rx="16"/><rect x="288" y="387" width="32" height="250" rx="16"/><rect x="340" y="424" width="32" height="176" rx="16"/><rect x="392" y="347" width="32" height="330" rx="16"/><rect x="444" y="394" width="32" height="236" rx="16"/><rect x="496" y="287" width="32" height="450" rx="16"/><rect x="548" y="394" width="32" height="236" rx="16"/><rect x="600" y="347" width="32" height="330" rx="16"/><rect x="652" y="424" width="32" height="176" rx="16"/><rect x="704" y="387" width="32" height="250" rx="16"/><rect x="756" y="437" width="32" height="150" rx="16"/><rect x="808" y="484" width="32" height="56" rx="16"/></g>
+</svg>

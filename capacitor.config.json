@@ -1,0 +1,19 @@
+{
+  "appId": "cz.sampl.modmelo",
+  "appName": "ModMelo",
+  "webDir": "mobile/www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0d0e12"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    },
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}
