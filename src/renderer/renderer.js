@@ -127,6 +127,7 @@ class TrackerEngine extends EventTarget {
     const res = await fetch(url);
     if (!res.ok) throw new Error(T('err.load', { status: res.status }));
     const buf = await res.arrayBuffer();
+    this.url = url; // kept for Export WAV, which renders its own copy
     return new Promise((resolve, reject) => {
       this._load = { resolve, reject };
       this.post('load', { buf }, [buf]);
@@ -1193,6 +1194,78 @@ async function loadSource(src, isStream, { cors = true } = {}) {
   }
   vizAttach();
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Export WAV (pattern view): renders the playing module with the channels muted
+// in the pattern view left out, in a worker with its own libopenmpt instance
+// ---------------------------------------------------------------------------
+let wavExport = null;
+
+// "Space Debris (ch 1,2,4).wav": the channels that are heard, numbered from 1
+function wavFileName(base, channels, muted) {
+  const clean = String(base || 'module').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim() || 'module';
+  if (!muted.length) return `${clean}.wav`;
+  const heard = [];
+  for (let c = 0; c < channels; c++) if (!muted.includes(c)) heard.push(c + 1);
+  const list = heard.join(',');
+  return `${clean} (${list.length <= 40 ? `ch ${list}` : `${heard.length} of ${channels} ch`}).wav`;
+}
+
+function renderWav(buf, muted, onProgress) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker('tracker-render.worker.js', { type: 'module' });
+    const done = (fn, v) => {
+      w.terminate();
+      fn(v);
+    };
+    w.onmessage = (e) => {
+      const d = e.data;
+      if (d.cmd === 'progress') onProgress(d.p);
+      else if (d.cmd === 'done') done(resolve, d);
+      else if (d.cmd === 'err') done(reject, new Error(d.val));
+    };
+    w.onerror = (e) => done(reject, new Error(e.message || 'Worker error'));
+    w.postMessage({ buf, sampleRate: 48000, stereo: state.settings.modStereo, muted }, [buf]);
+  });
+}
+
+async function exportModuleWav() {
+  if (wavExport || !api.saveDialog || media !== tracker || !tracker.meta || !tracker.url) return;
+  const meta = tracker.meta;
+  const t = currentTrack();
+  const muted = meta.canMute ? [...patternView.muted].sort((a, b) => a - b) : [];
+  if (muted.length >= meta.channels.length) {
+    toast(T('pv.exportAllMuted'), 'error');
+    return;
+  }
+  const name = wavFileName((meta.title && meta.title.trim()) || (t && t.title), meta.channels.length, muted);
+  const path = await api.saveDialog(name);
+  if (!path) return;
+  const btn = $('#pvExport');
+  const label = $('#pvExportLabel');
+  wavExport = { path };
+  btn.disabled = true;
+  btn.classList.add('busy');
+  const showP = (p) => {
+    label.textContent = T('pv.exporting', { p: Math.round(p * 100) });
+  };
+  showP(0);
+  try {
+    const res = await fetch(tracker.url);
+    if (!res.ok) throw new Error(T('err.load', { status: res.status }));
+    const { wav } = await renderWav(await res.arrayBuffer(), muted, showP);
+    showP(1);
+    await api.writeBytes(path, new Uint8Array(wav));
+    toast(T('pv.exported', { name: path.split(/[\\/]/).pop() }), 'ok');
+  } catch (err) {
+    toast(T('pv.exportFail', { err: (err && err.message) || String(err) }), 'error');
+  } finally {
+    wavExport = null;
+    btn.disabled = false;
+    btn.classList.remove('busy');
+    label.textContent = T('pv.export');
+  }
 }
 
 async function loadModule(track) {
@@ -3062,6 +3135,8 @@ const patternView = {
       this.follow = e.target.checked;
       this.kick();
     });
+    $('#pvExport').classList.toggle('hidden', !api.saveDialog);
+    $('#pvExport').addEventListener('click', exportModuleWav);
     $('#pvCompact').addEventListener('change', (e) => {
       setSetting('pvCompact', e.target.checked);
       this.layout();

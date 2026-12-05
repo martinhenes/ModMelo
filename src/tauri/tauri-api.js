@@ -7,8 +7,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize, LogicalPosition, availableMonitors } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { configDir } from '@tauri-apps/api/path';
-import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { configDir, audioDir } from '@tauri-apps/api/path';
+import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { fetch as tfetch } from '@tauri-apps/plugin-http';
 import { readTextFile, writeTextFile, writeFile, mkdir, rename, remove, exists } from '@tauri-apps/plugin-fs';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
@@ -643,6 +643,13 @@ window.api = {
   archiveBrowse: (id, path, page) => archives.browse(id, path || '', Number(page) || 1),
   archiveSearch: (id, query, page) => archives.search(id, query || '', Number(page) || 1),
   archiveGet,
+  // Export WAV: ask where to save (starting in the Music folder), then write the bytes
+  saveDialog: async (name) => {
+    const dir = await audioDir().catch(() => '');
+    const path = await saveDialog({ defaultPath: dir ? join(dir, name) : name, filters: [{ name: 'WAV', extensions: ['wav'] }] });
+    return path || null;
+  },
+  writeBytes: (path, bytes) => writeFile(path, bytes),
   loadState: () => readJson('state.json'),
   saveState: async (s) => {
     try {

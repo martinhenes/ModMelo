@@ -17,6 +17,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-set-min-size",
     "dialog:allow-open",
+    "dialog:allow-save",
     "opener:allow-open-url",
     "opener:allow-reveal-item-in-dir",
     {
