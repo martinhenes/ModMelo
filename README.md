@@ -7,6 +7,8 @@ Built on [Tauri 2](https://tauri.app/): the interface is a web app running in th
 webview (WebKit on macOS and Linux, WebView2 on Windows), so the installers are a few MB instead of
 ~100 MB with Electron. The same code runs on every system and plays the same formats.
 
+What's new: see [CHANGELOG.md](CHANGELOG.md).
+
 ## Support
 
 ModMelo is free and made in my spare time. If you like it, you can support its development with a

@@ -1,0 +1,44 @@
+# Changelog
+
+## 1.2.0 – 5 December 2026
+
+### New
+
+- **Favorites.** A heart in the player bar (or the **L** key) marks the track that is playing; it glows
+  red for favorites. All favorites are in the new **♥ Favorites** entry of the playlist picker.
+- **Google sync (desktop, optional).** Sign in with a Google account in *Settings → Account* to keep
+  favorites, saved playlists and settings the same on every computer, and to get them back after
+  reinstalling. The data stays in ModMelo's own hidden folder on your Google Drive; ModMelo cannot see
+  your other files. See [PRIVACY.md](PRIVACY.md).
+- **Search several archives at once.** The filter button next to the archive search lets you tick
+  the archives to search; results come in one list, grouped by archive.
+- **Search by composer only.** Finds the music an artist wrote – their own folders and credits on
+  Modarchive, Modland, HVSC, Scene.org and Aminet, and on Amiga Remix and KWED remixes *of* their
+  tunes – and leaves out the remixes the artist made of other people's music.
+- **Export WAV from the pattern view.** Renders the playing tracker module to a 48 kHz, 16-bit WAV
+  without the channels you muted, so you can save single instruments or stems. Playback continues
+  while it renders.
+- **All tags on the Now Playing screen.** Every tag of the file: all ID3v2 frames (comments, lyrics,
+  ratings, pictures), ID3v1, APEv2, Vorbis comments, MP4 atoms and RIFF INFO, plus the file's format
+  details.
+- **Live pattern view for ordinary audio (experimental).** While an MP3, FLAC or radio stream plays,
+  the pattern view writes tracker-style rows from the music: melody and bass notes per channel and
+  drum hits, with 4, 8, 16 or 32 channels.
+
+### Improved
+
+- **Analyzer for internet radio on macOS and Linux.** Spectrum, oscilloscope and meters now follow
+  MP3 and AAC radio streams too (before, they stayed empty there). Other stream formats show a hint.
+- **Radio PARALAX** shows the song that is playing and how long it has been playing, instead of an
+  endless "Loading…". Radios that tell nothing about their songs now say so.
+- All new texts in the 10 interface languages.
+
+### Fixed
+
+- Links did not open in the desktop app (website and support links, and Google sign-in).
+- Radio info could not be loaded from servers on a non-standard port.
+
+### Other
+
+- ModMelo is open source under the GPL-2.0-or-later licence:
+  <https://github.com/martinhenes/ModMelo>
