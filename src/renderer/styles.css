@@ -14,6 +14,8 @@
   --text-2: #a3a8b4;
   --text-3: #6b7080;
   --danger: #ff5c6c;
+  --heart: #ff2d55;
+  --heart-glow: rgba(255, 45, 85, .65);
   --ok: #2fd58f;
   --warn: #f5c542;
 
@@ -1338,6 +1340,13 @@ kbd {
 .no-bar-vu .bar-vu { display: none; }
 #volumeBar { width: 96px; flex: 0 1 96px; min-width: 50px; }
 .mini-exit { display: none; }
+.fav-btn { color: var(--text-3); transition: color .15s, filter .2s; }
+.fav-btn svg { transition: fill .15s; }
+.fav-btn:disabled { opacity: .35; }
+.fav-btn.on, .fav-btn.on:hover { color: var(--heart); filter: drop-shadow(0 0 5px var(--heart-glow)); }
+.fav-btn.on svg { fill: currentColor; }
+.fav-btn.pop svg { animation: fav-pop .35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes fav-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 
 /* Subsong buttons (shown only for multi-subsong files) */
 .sub-btn svg { width: 16px; height: 16px; stroke-width: 2.4; }

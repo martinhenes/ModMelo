@@ -59,7 +59,7 @@ Notes:
 | Screen | What it shows |
 | --- | --- |
 | **Now Playing** | large cover art, format (FLAC/MP3…), technical details, signal path (source → decoder → volume → output), oscilloscope and the "Up next" queue |
-| **Playlist** | rows with cover thumbnails, search, drag-to-reorder, multi-select (Ctrl/Cmd/Shift or selection mode) with a *Play · Play next · Remove* bar |
+| **Playlist** | rows with cover thumbnails, search, drag-to-reorder, saved playlists plus a built-in **♥ Favorites** list (filled with the heart in the player bar), multi-select (Ctrl/Cmd/Shift or selection mode) with a *Play · Play next · Remove* bar |
 | **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it |
 | **Radio** | list of radios, channels, stream quality, the track now playing with cover and progress, Next / History / Requests tabs |
 | **Analyzer** | level and peak in dBFS, dominant pitch, stereo width, spectrum (20 Hz–20 kHz, log), L/R oscilloscope, VU meters |
@@ -117,6 +117,7 @@ the download page. Android is built separately (`npm run android:apk`).
 | Ctrl/Cmd + O / U | Add files / URL |
 | Ctrl/Cmd + M | Mini player |
 | M / S / R | Mute / shuffle / repeat |
+| L | Add to / remove from favorites |
 
 Double-click a track to play it; right-click shows it in the file manager.
 

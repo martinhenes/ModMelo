@@ -22,6 +22,7 @@ const state = {
   filter: '',
   history: [],
   playlists: [], // saved playlists: { id, name, tracks }
+  favorites: [], // track snapshots marked with the heart; shown as the Favorites playlist
   activePlaylist: null, // id of the saved playlist currently loaded (null = unsaved)
   mini: false,
   alwaysOnTop: false,
@@ -735,6 +736,7 @@ function scheduleSave() {
       currentId: state.currentId,
       playlists: state.playlists,
       activePlaylist: state.activePlaylist,
+      favorites: state.favorites,
       shuffle: state.shuffle,
       repeat: state.repeat,
       volume: state.volume,
@@ -753,7 +755,9 @@ async function loadState() {
   state.playlists = Array.isArray(s.playlists)
     ? s.playlists.filter((p) => p && p.id && typeof p.name === 'string' && Array.isArray(p.tracks))
     : [];
-  state.activePlaylist = state.playlists.some((p) => p.id === s.activePlaylist) ? s.activePlaylist : null;
+  state.favorites = Array.isArray(s.favorites) ? s.favorites.filter((t) => t && typeof t === 'object') : [];
+  state.activePlaylist =
+    s.activePlaylist === PL_FAV || state.playlists.some((p) => p.id === s.activePlaylist) ? s.activePlaylist : null;
   state.shuffle = !!s.shuffle;
   state.repeat = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
   state.volume = typeof s.volume === 'number' ? s.volume : 0.8;
@@ -830,8 +834,13 @@ function clearPlaylist() {
 // Saved playlists
 // ---------------------------------------------------------------------------
 const PL_NEW = '__new__';
+const PL_FAV = '__fav__';
+
+// Favorites behave like a saved playlist that always exists and cannot be deleted
+const favPlaylist = () => ({ id: PL_FAV, name: T('fav.name'), tracks: state.favorites });
 
 function activeSaved() {
+  if (state.activePlaylist === PL_FAV) return favPlaylist();
   return state.playlists.find((p) => p.id === state.activePlaylist) || null;
 }
 
@@ -853,6 +862,8 @@ function renderPlaylistPicker() {
   const dirty = playlistDirty();
   const opts = [];
   if (!active) opts.push(`<option value="">${esc(T('pls.unsaved'))}</option>`);
+  const favMark = state.activePlaylist === PL_FAV && dirty ? ' •' : '';
+  opts.push(`<option value="${PL_FAV}">♥ ${esc(T('fav.name'))}${favMark} (${esc(T('pls.count', { n: state.favorites.length }))})</option>`);
   const sorted = [...state.playlists].sort((a, b) => a.name.localeCompare(b.name, I18N.lang, { sensitivity: 'base' }));
   for (const p of sorted) {
     const mark = p.id === state.activePlaylist && dirty ? ' •' : '';
@@ -862,7 +873,7 @@ function renderPlaylistPicker() {
   opts.push(`<option value="${PL_NEW}">${esc(T('pls.new'))}</option>`);
   sel.innerHTML = opts.join('');
   sel.value = active ? active.id : '';
-  $('#plDelete').disabled = !active;
+  $('#plDelete').disabled = !active || active.id === PL_FAV;
 }
 
 function openSavePlaylistDialog() {
@@ -880,6 +891,14 @@ function openSavePlaylistDialog() {
 function savePlaylistAs(name) {
   name = name.trim();
   if (!name) return false;
+  if (state.activePlaylist === PL_FAV && name.toLowerCase() === T('fav.name').toLowerCase()) {
+    state.favorites = trackSnapshot(state.playlist);
+    renderPlaylistPicker();
+    updateFavButton();
+    scheduleSave();
+    toast(T('pls.saved', { name: T('fav.name') }), 'ok');
+    return true;
+  }
   let target = state.playlists.find((p) => p.name.toLowerCase() === name.toLowerCase());
   if (target && target.id !== state.activePlaylist && !confirm(T('pls.confirmOverwrite', { name: target.name }))) return false;
   if (!target) {
@@ -897,7 +916,7 @@ function savePlaylistAs(name) {
 }
 
 function loadSavedPlaylist(id) {
-  const target = id === PL_NEW ? null : state.playlists.find((p) => p.id === id);
+  const target = id === PL_NEW ? null : id === PL_FAV ? favPlaylist() : state.playlists.find((p) => p.id === id);
   if (id !== PL_NEW && !target) return;
   if (target && target.id === state.activePlaylist && !playlistDirty()) return;
   if (playlistDirty() && !confirm(T('pls.confirmDiscard'))) {
@@ -921,9 +940,52 @@ function loadSavedPlaylist(id) {
   toast(target ? T('pls.loaded', { name: target.name }) : T('pls.newToast'), 'ok');
 }
 
+// ---------------------------------------------------------------------------
+// Favorites (heart in the player bar)
+// ---------------------------------------------------------------------------
+function isFavorite(t) {
+  if (!t) return false;
+  const k = trackKey(t);
+  return state.favorites.some((f) => trackKey(f) === k);
+}
+
+// Radio stations played from the Radio screen are not tracks, so they cannot be favorites
+const favTarget = () => (currentStation ? null : currentTrack());
+
+function updateFavButton() {
+  const btn = $('#btnFav');
+  if (!btn) return;
+  const t = favTarget();
+  const on = isFavorite(t);
+  btn.disabled = !t;
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.title = T(on ? 'fav.remove' : 'tip.fav');
+}
+
+function toggleFavorite() {
+  const t = favTarget();
+  if (!t) return;
+  const k = trackKey(t);
+  if (isFavorite(t)) {
+    state.favorites = state.favorites.filter((f) => trackKey(f) !== k);
+    toast(T('fav.removed', { title: t.title }));
+  } else {
+    state.favorites.push(...trackSnapshot([t]));
+    toast(T('fav.added', { title: t.title }), 'ok');
+    const btn = $('#btnFav');
+    btn.classList.remove('pop');
+    void btn.offsetWidth; // restart the animation
+    btn.classList.add('pop');
+  }
+  updateFavButton();
+  renderPlaylistPicker();
+  scheduleSave();
+}
+
 function deleteSavedPlaylist() {
   const active = activeSaved();
-  if (!active) return;
+  if (!active || active.id === PL_FAV) return;
   if (!confirm(T('pls.confirmDelete', { name: active.name }))) return;
   state.playlists = state.playlists.filter((p) => p.id !== active.id);
   state.activePlaylist = null;
@@ -1632,6 +1694,7 @@ function nowInfo() {
 
 function updateNowPlaying() {
   updateSubsongControls();
+  updateFavButton();
   syncMediaSession();
   const t = currentTrack();
   const info = nowInfo();
@@ -4350,6 +4413,7 @@ function bindEvents() {
   $('#btnShuffle').addEventListener('click', toggleShuffle);
   $('#btnRepeat').addEventListener('click', cycleRepeat);
   $('#btnMute').addEventListener('click', toggleMute);
+  $('#btnFav').addEventListener('click', toggleFavorite);
 
   const vol = $('#volumeBar');
   vol.addEventListener('input', () => setVolume(vol.value / 100));
@@ -4722,6 +4786,7 @@ function bindEvents() {
     } else if (!mod && key === 'm') toggleMute();
     else if (!mod && key === 's') toggleShuffle();
     else if (!mod && key === 'r') cycleRepeat();
+    else if (!mod && key === 'l') toggleFavorite();
   });
 
   // Android notification / lock screen / headset buttons
