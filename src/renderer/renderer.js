@@ -35,6 +35,8 @@ const state = {
     pvScroll: 'smooth', // pattern view while following: smooth | row | page | ease
     pvCompact: false, // pattern view shows only the note of each cell (fits many more channels)
     pvLiveCh: 8, // channels of the live analysis of ordinary audio: 4 | 8 | 16 | 32
+    arScope: [], // archives ticked for searching (empty: the open archive)
+    arComposer: false, // archive search by composer only
     modStereo: 100,
     chipLength: 180,
     specType: 0,
@@ -4323,8 +4325,35 @@ const archivesView = {
     this.renderList();
   },
 
-  archive() {
-    return this.list && this.list.find((a) => a.id === this.sel);
+  archive(id = this.sel) {
+    return this.list && this.list.find((a) => a.id === id);
+  },
+
+  // Archives a search goes to: the ones ticked in the scope menu, or the open one
+  scope() {
+    const ids = (state.settings.arScope || []).filter((id) => { const a = this.archive(id); return a && a.canSearch; });
+    return ids.length ? ids : this.sel ? [this.sel] : [];
+  },
+
+  renderScope() {
+    const ids = this.scope();
+    const ticked = new Set(ids);
+    $('#arScopeList').innerHTML = (this.list || [])
+      .filter((a) => a.canSearch)
+      .map((a) => `<label class="ar-scope-opt"><input type="checkbox" data-scope="${esc(a.id)}"${ticked.has(a.id) ? ' checked' : ''} /> <span>${esc(a.name)}</span></label>`)
+      .join('');
+    $('#arComposer').checked = !!state.settings.arComposer;
+    const n = ids.length;
+    $('#arScopeN').textContent = String(n);
+    $('#arScopeN').classList.toggle('hidden', n < 2);
+    $('#arScopeBtn').classList.toggle('on', n > 1 || !!state.settings.arComposer);
+    $('#arQuery').placeholder = n > 1 ? T('ar.searchN', { n }) : state.settings.arComposer ? T('ar.searchComposer') : T('ar.searchPh');
+  },
+
+  toggleScopeMenu(open = $('#arScope').classList.contains('hidden')) {
+    if (open) this.renderScope();
+    $('#arScope').classList.toggle('hidden', !open);
+    $('#arScopeBtn').setAttribute('aria-expanded', String(open));
   },
 
   select(id) {
@@ -4352,7 +4381,9 @@ const archivesView = {
     $('#arName').textContent = a.name;
     $('#arTag').textContent = trOr(`ar.tag.${a.id}`, a.tagline);
     $('#arHome').href = a.homepage;
-    $('#arSearch').classList.toggle('hidden', !a.canSearch);
+    // The search box stays while other archives are ticked for searching
+    $('#arSearch').classList.toggle('hidden', !a.canSearch && this.scope().length < 2);
+    this.renderScope();
   },
 
   go(next, push = true) {
@@ -4369,17 +4400,19 @@ const archivesView = {
   },
 
   async load() {
-    const a = this.archive();
+    if (this.cur.multi) return this.loadMulti();
+    const a = this.archive(this.cur.archiveId || this.sel);
     if (!a) return;
     const token = ++this.loadToken;
-    const { path, page, query } = this.cur;
+    const { path, page, query, composer } = this.cur;
     $('#arStatus').textContent = T('ar.loading');
     $('#arEntries').innerHTML = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
     this.renderBar();
-    const res = query ? await api.archiveSearch(a.id, query, page) : await api.archiveBrowse(a.id, path, page);
+    const res = query ? await api.archiveSearch(a.id, query, page, { composer: !!composer }) : await api.archiveBrowse(a.id, path, page);
     if (token !== this.loadToken) return;
+    if (res && res.ok) for (const e of res.entries) e.archiveId ||= a.id;
     this.data = res;
     if (!res || !res.ok) {
       $('#arStatus').textContent = T('ar.error', { error: (res && res.error) || '?' });
@@ -4390,11 +4423,43 @@ const archivesView = {
     $('#arEntries').scrollTop = 0;
   },
 
+  // One search in several archives at once: each archive's first page, in groups that
+  // fill in as the answers come (archives with a file index may first download it)
+  async loadMulti() {
+    const token = ++this.loadToken;
+    const { query, composer, multi } = this.cur;
+    $('#arStatus').textContent = '';
+    $('#arPager').classList.add('hidden');
+    $('#arAddAll').classList.add('hidden');
+    this.renderBar();
+    const groups = multi.map((id) => ({ id, res: null }));
+    const publish = () => {
+      if (token !== this.loadToken) return;
+      const entries = [];
+      for (const g of groups) if (g.res && g.res.ok) for (const e of g.res.entries) entries.push({ ...e, archiveId: g.id });
+      this.data = { ok: true, multi: true, groups, entries, page: 1, pages: 1 };
+      this.renderEntries();
+    };
+    publish();
+    $('#arEntries').scrollTop = 0;
+    await Promise.all(
+      groups.map(async (g) => {
+        g.res = (await api.archiveSearch(g.id, query, 1, { composer: !!composer }).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
+        publish();
+      })
+    );
+  },
+
   // Breadcrumb: every level above the current one is a link back to it (stack index);
   // the archive's name stands for the top level.
   renderBar() {
     const a = this.archive();
-    const name = (s) => (s.query ? `${T('ar.results')}: “${s.query}”` : s.label);
+    const name = (s) => {
+      if (!s.query) return s.label;
+      // A search opened from combined results names its archive
+      const where = !s.multi && s.archiveId && (s.fromMulti || s.archiveId !== this.sel) ? ` · ${(this.archive(s.archiveId) || {}).name || ''}` : '';
+      return `${T(s.composer ? 'ar.resultsComposer' : 'ar.results')}: “${s.query}”${where}`;
+    };
     const levels = [
       { label: a ? a.name : '', at: 0 },
       ...this.stack.slice(1).map((s, i) => ({ label: name(s), at: i + 1 }))
@@ -4422,22 +4487,8 @@ const archivesView = {
   renderEntries() {
     const res = this.data;
     if (!res || !res.ok) return;
-    $('#arEntries').innerHTML = res.entries
-      .map((e, i) => {
-        if (e.kind === 'dir') {
-          return `<li class="ar-row dir" data-i="${i}"><svg><use href="#i-folder"/></svg>
-            <span class="ar-text"><span class="ar-name">${esc(trOr(e.key, e.name))}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span><span></span><span></span></li>`;
-        }
-        const off = !e.playable;
-        const busy = this.busy.has(e.url);
-        return `<li class="ar-row file${off ? ' off' : ''}${busy ? ' busy' : ''}" data-i="${i}" title="${esc(off ? T('ar.unsupported') : T('ar.playTip'))}">
-          <svg><use href="#${busy ? 'i-repeat' : 'i-music'}"/></svg>
-          <span class="ar-text"><span class="ar-name">${esc(e.name)}${e.pack ? `<span class="ar-pack">${esc(e.ext.toUpperCase())}</span>` : ''}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span>
-          <span class="ar-size">${esc(fmtBytes(e.size))}</span>
-          ${off ? '<span></span>' : `<button class="icon-btn ar-add" data-add="${i}" title="${esc(T('ar.addTip'))}"><svg><use href="#i-plus"/></svg></button>`}
-        </li>`;
-      })
-      .join('');
+    if (res.multi) return this.renderGroups();
+    $('#arEntries').innerHTML = res.entries.map((e, i) => this.rowHtml(e, i)).join('');
     const many = res.pages > 1;
     $('#arPager').classList.toggle('hidden', !many);
     $('#arPage').textContent = T('ar.page', { page: res.page, pages: res.pages });
@@ -4446,10 +4497,46 @@ const archivesView = {
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
   },
 
+  renderGroups() {
+    const res = this.data;
+    let i = 0;
+    $('#arEntries').innerHTML = res.groups
+      .map((g) => {
+        const a = this.archive(g.id) || { name: g.id, mark: '?', color: '#334155' };
+        const r = g.res;
+        const files = r && r.ok ? r.entries.filter((e) => e.kind === 'file').length : 0;
+        const count = !r ? T('ar.loading') : !r.ok ? '' : r.pages > 1 ? T('ar.countMore', { n: files }) : T('ar.count', { n: files });
+        const more = r && r.ok && r.pages > 1 ? `<button class="link-btn" data-open="${esc(g.id)}">${esc(T('ar.openAll'))} ›</button>` : '';
+        const head = `<li class="ar-group"><span class="rl-logo txt" style="background:${esc(a.color)};color:#fff">${esc(a.mark)}</span>${esc(a.name)}<span class="ar-group-n">${esc(count)}</span>${more}</li>`;
+        let body = '';
+        if (r && !r.ok) body = `<li class="ar-group-msg">${esc(T('ar.error', { error: r.error || '?' }))}</li>`;
+        else if (r && !r.entries.length) body = `<li class="ar-group-msg">${esc(T('ar.empty'))}</li>`;
+        else if (r) body = r.entries.map(() => this.rowHtml(res.entries[i], i++)).join('');
+        return head + body;
+      })
+      .join('');
+    $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
+  },
+
+  rowHtml(e, i) {
+    if (e.kind === 'dir') {
+      return `<li class="ar-row dir" data-i="${i}"><svg><use href="#i-folder"/></svg>
+        <span class="ar-text"><span class="ar-name">${esc(trOr(e.key, e.name))}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span><span></span><span></span></li>`;
+    }
+    const off = !e.playable;
+    const busy = this.busy.has(e.url);
+    return `<li class="ar-row file${off ? ' off' : ''}${busy ? ' busy' : ''}" data-i="${i}" title="${esc(off ? T('ar.unsupported') : T('ar.playTip'))}">
+      <svg><use href="#${busy ? 'i-repeat' : 'i-music'}"/></svg>
+      <span class="ar-text"><span class="ar-name">${esc(e.name)}${e.pack ? `<span class="ar-pack">${esc(e.ext.toUpperCase())}</span>` : ''}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span>
+      <span class="ar-size">${esc(fmtBytes(e.size))}</span>
+      ${off ? '<span></span>' : `<button class="icon-btn ar-add" data-add="${i}" title="${esc(T('ar.addTip'))}"><svg><use href="#i-plus"/></svg></button>`}
+    </li>`;
+  },
+
   // Download (cached by the main process), then play or just add
   async get(e, play) {
     if (!e || !e.playable || this.busy.has(e.url)) return [];
-    const a = this.archive();
+    const a = this.archive(e.archiveId || this.cur.archiveId || this.sel);
     this.busy.add(e.url);
     this.renderEntries();
     try {
@@ -4490,10 +4577,22 @@ const archivesView = {
     $('#arEntries').addEventListener('click', (ev) => {
       const add = ev.target.closest('[data-add]');
       const row = ev.target.closest('[data-i]');
+      const open = ev.target.closest('[data-open]');
+      if (open && this.cur.query) {
+        this.go({ query: this.cur.query, label: this.cur.query, composer: this.cur.composer, archiveId: open.dataset.open, fromMulti: true });
+        return;
+      }
       if (!row || !this.data) return;
       const e = this.data.entries[Number(row.dataset.i)];
       if (!e) return;
-      if (e.kind === 'dir') this.go({ path: e.path, label: trOr(e.key, e.name) });
+      if (e.kind === 'dir') {
+        // A folder found in another archive's results opens in that archive
+        if (e.archiveId && e.archiveId !== this.sel) {
+          this.sel = e.archiveId;
+          this.renderList();
+        }
+        this.go({ path: e.path, label: trOr(e.key, e.name) });
+      }
       else this.get(e, !add);
     });
     $('#arBack').addEventListener('click', () => this.back());
@@ -4506,8 +4605,30 @@ const archivesView = {
     $('#arAddAll').addEventListener('click', () => this.addAll());
     $('#arSearch').addEventListener('submit', (ev) => {
       ev.preventDefault();
+      this.toggleScopeMenu(false);
       const q = $('#arQuery').value.trim();
-      if (q) this.go({ query: q, label: q });
+      if (!q) return;
+      const ids = this.scope();
+      const composer = !!state.settings.arComposer;
+      if (ids.length > 1) this.go({ query: q, label: q, composer, multi: ids });
+      else if (ids.length) this.go({ query: q, label: q, composer, archiveId: ids[0] });
+    });
+    $('#arScopeBtn').addEventListener('click', () => this.toggleScopeMenu());
+    $('#arScope').addEventListener('change', (ev) => {
+      const t = ev.target;
+      if (t.id === 'arComposer') setSetting('arComposer', t.checked);
+      else if (t.dataset.scope) {
+        const ids = [...$$('#arScopeList [data-scope]')].filter((x) => x.checked).map((x) => x.dataset.scope);
+        setSetting('arScope', ids);
+      }
+      this.renderScope();
+      this.renderList();
+    });
+    document.addEventListener('click', (ev) => {
+      if (!$('#arScope').classList.contains('hidden') && !ev.target.closest('.ar-search')) this.toggleScopeMenu(false);
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && !$('#arScope').classList.contains('hidden')) this.toggleScopeMenu(false);
     });
   }
 };

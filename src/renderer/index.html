@@ -46,6 +46,7 @@
     <symbol id="i-subprev" viewBox="0 0 24 24"><path d="m12 17-5-5 5-5M19 17l-5-5 5-5"/></symbol>
     <symbol id="i-subnext" viewBox="0 0 24 24"><path d="m5 17 5-5-5-5M12 17l5-5-5-5"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M13 4v16M3 9h18M3 14h18"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.3C1.4 8.2 3.3 4.5 6.9 4.5c2.1 0 3.6 1.2 5.1 3 1.5-1.8 3-3 5.1-3 3.6 0 5.5 3.7 4.3 6.7-1.9 4.7-9.4 9.3-9.4 9.3z"/></symbol>
     <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
   </svg>
@@ -290,6 +291,13 @@
               <div class="ar-crumb ellip mono" id="arCrumb"></div>
               <form class="ar-search" id="arSearch">
                 <input type="search" id="arQuery" placeholder="Search…" data-i18n-placeholder="ar.searchPh" />
+                <button type="button" class="icon-btn ar-scope-btn" id="arScopeBtn" title="Where to search" data-i18n-title="ar.scopeTip" aria-expanded="false"><svg><use href="#i-filter"/></svg><span class="ar-scope-n mono hidden" id="arScopeN"></span></button>
+                <div class="ar-scope hidden" id="arScope">
+                  <div class="label-sm"><span data-i18n="ar.searchIn">Search in</span></div>
+                  <div class="ar-scope-list" id="arScopeList"></div>
+                  <div class="ar-scope-sep"></div>
+                  <label class="ar-scope-opt"><input type="checkbox" id="arComposer" /> <span><span data-i18n="ar.composer">Composer only</span><span class="ar-scope-hint" data-i18n="ar.composerHint">Music written by the artist, not remixes the artist made of others</span></span></label>
+                </div>
               </form>
               <button class="btn" id="arAddAll"><svg><use href="#i-plus"/></svg><span data-i18n="ar.addAll">Add all</span></button>
             </div>

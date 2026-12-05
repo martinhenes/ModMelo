@@ -89,6 +89,8 @@ const prettyPath = (p) => p.replace(/_/g, ' ').split('/').filter(Boolean).join('
     opts.dirs   -> also offer matching folders (as browsable entries)
     opts.dirPath(dir) -> the browse path of a folder (default: encoded path + '/')
     opts.keep(name) -> false to leave a file out (e.g. not music)
+    opts.field(rec) -> the text the query must match (default: path and text); e.g. only the
+                       artist folder when searching by composer
 */
 async function searchIndex(ctx, spec, query, page, parse, opts) {
   if (typeof ctx.indexText !== 'function') throw new Error('search is not available here');
@@ -102,7 +104,7 @@ async function searchIndex(ctx, spec, query, page, parse, opts) {
   for await (const line of lines(ctx.indexText(spec))) {
     const rec = parse(line);
     if (!rec || !rec.path) continue;
-    if (!m.test(rec.path + (rec.text ? ' ' + rec.text : ''))) continue;
+    if (!m.test(opts.field ? opts.field(rec) || '' : rec.path + (rec.text ? ' ' + rec.text : ''))) continue;
     const slash = rec.path.lastIndexOf('/');
     const name = rec.path.slice(slash + 1);
     const dir = slash > 0 ? rec.path.slice(0, slash) : '';

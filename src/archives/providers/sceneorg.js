@@ -28,12 +28,15 @@ module.exports = {
   ...dirIndex({ bases: [BASE] }),
 
   canSearch: true,
-  search(ctx, query, page = 1) {
+  canComposer: true,
+  // By composer: only files in an artist's folder (artists/<name>/…) whose name matches
+  search(ctx, query, page = 1, { composer = false } = {}) {
     return searchIndex(ctx, INDEX, query, page, (line) => (line.startsWith(PREFIX) ? { path: line.slice(PREFIX.length) } : null), {
       base: BASE,
       dirs: true,
       // Music and packages only, not the .nfo, .txt and .exe files around them
-      keep: (name) => PACKAGES.has(formats.extOf(name)) || !!playableName(name)
+      keep: (name) => PACKAGES.has(formats.extOf(name)) || !!playableName(name),
+      field: composer ? (rec) => (rec.path.startsWith('artists/') ? rec.path.split('/')[1] : '') : null
     });
   }
 };

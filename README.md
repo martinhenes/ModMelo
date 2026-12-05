@@ -24,6 +24,10 @@ small contribution – thank you to everyone who supports the project! ♥
 - **Radio**: demoscene and game music radios – SceneSat, Nectarine, CVGM, ArcadeRadio, Rainwave (6 channels), RPGamers,
   Radio PARALAX, Ericade Radio (2 channels) and Hyperadio.
   Each shows the track now playing, history, what's up next and the request list (where the radio publishes it)
+- **Online archives**: browse and play Modarchive, Modland, Aminet, Scene.org, Amiga Remix, KWED Remix and HVSC.
+  Search one archive or several at once (tick them in the search options), optionally **by composer only**:
+  music the artist wrote (artist folders and credits), and on the remix sites remixes *of* the artist's tunes,
+  not the remixes the artist made of others
 - **10 interface languages**: English (default), German, French, Italian, Spanish, Portuguese,
   Czech, Polish, Hungarian and Greek – Settings → General → Language
 - **System controls**: media keys, macOS Control Center, Windows SMTC, Linux MPRIS

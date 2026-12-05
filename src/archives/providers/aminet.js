@@ -46,13 +46,20 @@ module.exports = {
   },
 
   canSearch: true,
-  // Matches the package name, its section (mods/<artist or style>) and its description
-  search(ctx, query, page = 1) {
+  canComposer: true,
+  // Matches the package name, its section (mods/<artist or style>) and its description;
+  // by composer only the section, which is the artist's own for most musicians
+  search(ctx, query, page = 1, { composer = false } = {}) {
     return searchIndex(ctx, INDEX, query, page, (line) => {
       const m = ROW.exec(line);
       if (!m) return null;
       const desc = m[4].replace(/\s+/g, ' ').trim();
       return { path: `${m[2]}/${m[1]}`, text: desc, size: parseSize(m[3]), info: [m[2].slice(5), desc].filter(Boolean).join(' · ') };
-    }, { base: BASE, dirs: true, dirPath: (d) => (d.startsWith('mods/') ? d : null) });
+    }, {
+      base: BASE,
+      dirs: true,
+      dirPath: (d) => (d.startsWith('mods/') ? d : null),
+      field: composer ? (rec) => rec.path.split('/')[1] : null
+    });
   }
 };

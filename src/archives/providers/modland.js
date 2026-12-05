@@ -17,13 +17,15 @@ module.exports = {
   ...dirIndex({ bases: [BASE] }),
 
   canSearch: true,
-  // Folder names are "<format>/<artist>/[<collection>/]<file>", so a search finds artists and formats too
-  search(ctx, query, page = 1) {
+  canComposer: true,
+  // Folder names are "<format>/<artist>/[<collection>/]<file>", so a search finds artists and formats too;
+  // by composer only the artist folder counts
+  search(ctx, query, page = 1, { composer = false } = {}) {
     return searchIndex(ctx, INDEX, query, page, (line) => {
       const tab = line.indexOf('\t');
       if (tab < 1) return null;
       const size = parseInt(line.slice(0, tab), 10);
       return { path: line.slice(tab + 1), size: Number.isFinite(size) ? size : null };
-    }, { base: BASE, dirs: true });
+    }, { base: BASE, dirs: true, field: composer ? (rec) => rec.path.split('/')[1] : null });
   }
 };

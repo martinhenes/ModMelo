@@ -41,6 +41,7 @@ module.exports = {
   color: '#4d7c0f',
   hosts: ['api.modarchive.org'],
   canSearch: true,
+  canComposer: true,
 
   async list(ctx, path = '', page = 1) {
     if (!path) return { entries: CHARTS.map(([p, name, key]) => ({ kind: 'dir', name, key, path: p })), page: 1, pages: 1 };
@@ -63,8 +64,31 @@ module.exports = {
     return { entries: modules(html), page, pages: Math.max(maxPage(html, /[?&;]page=(\d+)/g), maxPage(html, /<option value="(\d+)"/g)) };
   },
 
-  async search(ctx, query, page = 1) {
+  async search(ctx, query, page = 1, { composer = false } = {}) {
+    if (composer) return this.searchArtists(ctx, query, page);
     const html = await ctx.fetchText(`${SITE}request=search&query=${encodeURIComponent(query)}&submit=Find&search_type=filename_or_songtitle&page=${page}`);
     return { entries: modules(html), page, pages: Math.max(maxPage(html, /[?&;]page=(\d+)/g), maxPage(html, /<option value="(\d+)"/g)) };
+  },
+
+  // By composer: the artists whose name matches, then the modules credited to them
+  // (up to MAX_ARTISTS artists; page N is page N of each artist's list)
+  async searchArtists(ctx, query, page) {
+    const MAX_ARTISTS = 4;
+    const html = await ctx.fetchText(`${SITE}request=search&query=${encodeURIComponent(query)}&submit=Find&search_type=search_artist`);
+    const artists = [];
+    for (const m of html.matchAll(/<a href="member\.php\?(\d+)" class='search-result-link'>([^<]+)/g)) {
+      if (!artists.some((a) => a.id === m[1])) artists.push({ id: m[1], name: text(m[2]) });
+    }
+    const lists = await Promise.all(
+      artists.slice(0, MAX_ARTISTS).map(async (a) => {
+        try {
+          const h = await ctx.fetchText(`${SITE}request=view_artist_modules&query=${a.id}&page=${page}`);
+          return { entries: modules(h).map((e) => ({ ...e, info: [a.name, e.info].filter(Boolean).join(' · ') })), pages: maxPage(h, /[?&;]page=(\d+)/g) };
+        } catch {
+          return { entries: [], pages: 1 };
+        }
+      })
+    );
+    return { entries: lists.flatMap((l) => l.entries), page, pages: Math.max(1, ...lists.map((l) => l.pages)) };
   }
 };

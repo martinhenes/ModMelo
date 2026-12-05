@@ -18,9 +18,13 @@ module.exports = {
   },
 
   canSearch: true,
+  // By composer: remixes of the composer's tunes ("Original by …"), not remixes the composer made
+  canComposer: true,
   // The site's own search (title, artist and the original tune), same page layout
-  search(ctx, query, page = 1) {
-    return this.parse(ctx, `${BASE}/?q=${encodeURIComponent(query)}&p=${page}`, page);
+  async search(ctx, query, page = 1, { composer = false, matches } = {}) {
+    const res = await this.parse(ctx, `${BASE}/?q=${encodeURIComponent(query)}&p=${page}`, page);
+    if (composer && matches) res.entries = res.entries.filter((e) => matches(e.info.replace(/^Original by\s*/i, '')));
+    return res;
   },
 
   async parse(ctx, url, page) {

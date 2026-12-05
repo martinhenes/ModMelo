@@ -17,6 +17,7 @@ const PROVIDERS = [
 ];
 const formats = require('../shared/formats');
 const { playableName } = require('./unpack');
+const { matcher } = require('./textindex');
 
 const CACHE_MS = 5 * 60 * 1000;
 const PACKAGES = new Set(['lha', 'lzh', 'zip']);
@@ -71,7 +72,8 @@ function createArchives(ctx) {
         homepage: p.homepage || '',
         mark: p.mark || p.name.slice(0, 2),
         color: p.color || '#334155',
-        canSearch: typeof p.search === 'function' && !!p.canSearch
+        canSearch: typeof p.search === 'function' && !!p.canSearch,
+        canComposer: typeof p.search === 'function' && !!p.canComposer
       }));
     },
 
@@ -85,13 +87,16 @@ function createArchives(ctx) {
       }
     },
 
-    async search(id, query, page = 1) {
+    // opts.composer: only music by a composer whose name matches (providers with canComposer)
+    async search(id, query, page = 1, opts = {}) {
       const p = byId(id);
       if (!p || typeof p.search !== 'function') return { ok: false, error: 'search not available' };
       const q = String(query || '').trim().slice(0, 100);
       if (!q) return { ok: true, archiveId: id, page: 1, pages: 1, entries: [] };
+      const composer = !!(opts && opts.composer) && !!p.canComposer;
+      const sopts = composer ? { composer, matches: matcher(q).test } : {};
       try {
-        return clean(await cached(`${id}|?${q}|${page}`, () => p.search(ctx, q, Number(page) || 1)), p);
+        return clean(await cached(`${id}|?${q}|${composer ? 'c' : ''}|${page}`, () => p.search(ctx, q, Number(page) || 1, sopts)), p);
       } catch (err) {
         return { ok: false, archiveId: id, error: String((err && err.message) || err) };
       }

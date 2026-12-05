@@ -1590,6 +1590,22 @@ dialog input:focus { border-color: var(--accent); }
   font-size: 12.5px;
 }
 .ar-search input:focus { border-color: var(--accent); }
+.ar-search { position: relative; display: flex; align-items: center; gap: 2px; }
+.ar-scope-btn { position: relative; }
+.ar-scope-btn.on { color: var(--accent); }
+.ar-scope-n { position: absolute; top: 1px; right: 0; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; }
+.ar-scope { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 270px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 6px; }
+.ar-scope-list { display: flex; flex-direction: column; gap: 2px; }
+.ar-scope-opt { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; padding: 3px 2px; border-radius: 6px; cursor: pointer; }
+.ar-scope-opt:hover { background: var(--hover); }
+.ar-scope-opt input { accent-color: var(--accent); margin: 2px 0 0; flex: none; }
+.ar-scope-hint { display: block; color: var(--text-3); font-size: 11px; margin-top: 1px; }
+.ar-scope-sep { height: 1px; background: var(--line-2); margin: 2px 0; }
+.ar-group { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px; font-size: 12px; font-weight: 650; color: var(--text-2); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.ar-group .rl-logo { width: 20px; height: 20px; border-radius: 5px; font-size: 8.5px; flex: none; }
+.ar-group .ar-group-n { font-weight: 400; color: var(--text-3); }
+.ar-group .link-btn { margin-left: auto; font-weight: 500; }
+.ar-group-msg { padding: 2px 8px 8px 36px; font-size: 12px; color: var(--text-3); }
 .ar-entries { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
 .ar-row {
   display: grid;

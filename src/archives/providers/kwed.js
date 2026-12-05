@@ -13,6 +13,7 @@ function parse(html, page) {
     const arranger = cells[2] || '';
     const composer = cells[3] || '';
     entries.push({
+      composer,
       kind: 'file',
       name: arranger ? `${arranger} – ${title}` : title,
       url: BASE + a[2],
@@ -34,12 +35,16 @@ module.exports = {
   color: '#0284c7',
   hosts: ['remix.kwed.org'],
   canSearch: true,
+  // By composer: remixes of the composer's tunes, not remixes the composer made
+  canComposer: true,
 
   async list(ctx, _path = '', page = 1) {
     return parse(await ctx.fetchText(`${BASE}/?page=${page}`), page);
   },
 
-  async search(ctx, query, page = 1) {
-    return parse(await ctx.fetchText(`${BASE}/?page=${page}&chart=&view=date&search=${encodeURIComponent(query)}`), page);
+  async search(ctx, query, page = 1, { composer = false, matches } = {}) {
+    const res = parse(await ctx.fetchText(`${BASE}/?page=${page}&chart=&view=date&search=${encodeURIComponent(query)}`), page);
+    if (composer && matches) res.entries = res.entries.filter((e) => matches(e.composer));
+    return res;
   }
 };

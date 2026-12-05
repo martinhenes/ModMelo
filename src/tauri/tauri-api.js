@@ -643,7 +643,7 @@ window.api = {
   radioInfo: (radioId, channelId) => radios.info(radioId, channelId || ''),
   archiveList: async () => archives.list(),
   archiveBrowse: (id, path, page) => archives.browse(id, path || '', Number(page) || 1),
-  archiveSearch: (id, query, page) => archives.search(id, query || '', Number(page) || 1),
+  archiveSearch: (id, query, page, opts) => archives.search(id, query || '', Number(page) || 1, opts || {}),
   archiveGet,
   // Export WAV: ask where to save (starting in the Music folder), then write the bytes
   saveDialog: async (name) => {

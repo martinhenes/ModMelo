@@ -31,7 +31,9 @@ module.exports = {
   ...dirIndex({ bases: MIRRORS, fileFilter: (name) => /\.sid$/i.test(name) }),
 
   canSearch: true,
-  search(ctx, query, page = 1) {
+  canComposer: true,
+  // By composer: only tunes in a musician's folder (MUSICIANS/<letter>/<Name>/…)
+  search(ctx, query, page = 1, { composer = false } = {}) {
     let last = null; // the entry of the tune whose length line comes next
     return searchIndex(ctx, INDEX, query, page, (line) => {
       if (line.startsWith('; /')) {
@@ -51,6 +53,10 @@ module.exports = {
         last = null;
       }
       return null;
-    }, { base: MIRRORS[0], dirs: true });
+    }, {
+      base: MIRRORS[0],
+      dirs: true,
+      field: composer ? (rec) => (rec.path.startsWith('MUSICIANS/') ? rec.path.split('/')[2] : '') : null
+    });
   }
 };
