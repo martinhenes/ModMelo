@@ -37,7 +37,7 @@ const state = {
     pvLiveCh: 8, // channels of the live analysis of ordinary audio: 4 | 8 | 16 | 32
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
-    tagsOpen: false, // Now Playing: the All tags list is expanded
+    tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     modStereo: 100,
     chipLength: 180,
     specType: 0,
@@ -1827,7 +1827,7 @@ const tagView = {
   toggle() {
     const open = !this.open();
     $('#tagBox').classList.toggle('collapsed', !open);
-    setSetting('tagsOpen', open);
+    setSetting('tagsCollapsed', !open);
     this.update();
   },
 
@@ -5118,7 +5118,7 @@ function bindEvents() {
   $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));
   $('#tagToggle').addEventListener('click', () => tagView.toggle());
-  $('#tagBox').classList.toggle('collapsed', !state.settings.tagsOpen);
+  $('#tagBox').classList.toggle('collapsed', !!state.settings.tagsCollapsed);
   $('#npPatternLink').addEventListener('click', () => showView('pattern'));
   patternView.bind();
   liveSrc.bind();

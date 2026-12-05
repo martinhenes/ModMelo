@@ -155,6 +155,15 @@
             </div>
             <dl class="tech" id="npTech"></dl>
 
+            <div class="signal tagbox hidden" id="tagBox">
+              <button class="signal-head" id="tagToggle">
+                <svg class="chev"><use href="#i-chev"/></svg>
+                <span><span data-i18n="now.tags">All tags</span></span>
+                <span class="pill tag-pill hidden" id="tagPill"></span>
+              </button>
+              <div class="tag-body" id="tagBody"></div>
+            </div>
+
             <div class="signal" id="signalBox">
               <button class="signal-head" id="signalToggle">
                 <svg class="chev"><use href="#i-chev"/></svg>
@@ -162,15 +171,6 @@
                 <span class="pill" id="signalPill">Bit-perfect</span>
               </button>
               <ol class="signal-path" id="signalPath"></ol>
-            </div>
-
-            <div class="signal tagbox collapsed hidden" id="tagBox">
-              <button class="signal-head" id="tagToggle">
-                <svg class="chev"><use href="#i-chev"/></svg>
-                <span><span data-i18n="now.tags">All tags</span></span>
-                <span class="pill tag-pill hidden" id="tagPill"></span>
-              </button>
-              <div class="tag-body" id="tagBody"></div>
             </div>
           </div>
 
