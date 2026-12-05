@@ -14,6 +14,7 @@ import { readTextFile, writeTextFile, writeFile, mkdir, rename, remove, exists }
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { parseBuffer, selectCover } from 'music-metadata';
 import formats from '../shared/formats.js';
+import { allTags } from '../shared/tags.js';
 import createRegistry from '../radio/index.js';
 import createArchives from '../archives/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
@@ -304,6 +305,23 @@ async function readMeta(path, withCover) {
       lossless: typeof f.lossless === 'boolean' ? f.lossless : null,
       cover
     };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+// Every tag of a file, for the "All tags" list. Files up to TAGS_MAX_BYTES are read
+// whole, so tags at the end (ID3v1, APEv2) are found too; larger ones only from the start.
+const TAGS_MAX_BYTES = 96 * 1024 * 1024;
+async function readTags(path) {
+  try {
+    const ext = formats.extOf(path);
+    if (formats.trackKind(ext).type !== 'local') return { ok: false, error: 'not an audio file' };
+    const size = await invoke('file_size', { path });
+    const whole = size <= TAGS_MAX_BYTES;
+    const bytes = await readBytes(path, whole ? size : COVER_BYTES);
+    const meta = await parseBuffer(bytes, { mimeType: formats.NATIVE_AUDIO[ext], size }, { skipPostHeaders: !whole, duration: false });
+    return { ok: true, partial: !whole, ...allTags(meta) };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }
@@ -636,6 +654,7 @@ window.api = {
     return () => dropListeners.delete(cb);
   },
   readMeta,
+  readTags,
   mediaUrl: (track) => (LOCAL ? localUrl('f', track.cdda ? { path: track.path, cdda: 1 } : { path: track.path }) : ''),
   resolveStream,
   tapUrl: LOCAL ? (id) => localUrl('t', { id }) : null,

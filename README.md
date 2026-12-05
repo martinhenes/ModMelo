@@ -62,7 +62,7 @@ Notes:
 
 | Screen | What it shows |
 | --- | --- |
-| **Now Playing** | large cover art, format (FLAC/MP3…), technical details, signal path (source → decoder → volume → output), oscilloscope and the "Up next" queue |
+| **Now Playing** | large cover art, format (FLAC/MP3…), technical details, signal path (source → decoder → volume → output), **All tags** (every tag in the file: ID3v2 frames, ID3v1, APEv2, Vorbis comments, MP4 atoms, RIFF INFO, with comments, lyrics and pictures), oscilloscope and the "Up next" queue |
 | **Playlist** | rows with cover thumbnails, search, drag-to-reorder, saved playlists plus a built-in **♥ Favorites** list (filled with the heart in the player bar), multi-select (Ctrl/Cmd/Shift or selection mode) with a *Play · Play next · Remove* bar |
 | **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it; click a channel header to mute it, and **Export WAV** saves the module (48 kHz, 16-bit) without the muted channels, e.g. as stems |
 | **Radio** | list of radios, channels, stream quality, the track now playing with cover and progress, Next / History / Requests tabs |

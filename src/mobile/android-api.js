@@ -7,6 +7,7 @@
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { parseBuffer, selectCover } from 'music-metadata';
 import formats from '../shared/formats.js';
+import { allTags } from '../shared/tags.js';
 import createRegistry from '../radio/index.js';
 import { createWebIndexStore } from './indexstore-web.js';
 import createArchives from '../archives/index.js';
@@ -117,6 +118,22 @@ function bytesToDataUrl(bytes, mime) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return `data:${mime || 'image/jpeg'};base64,${btoa(bin)}`;
+}
+
+// Every tag, for the "All tags" list. The bridge carries base64, so only files up to
+// TAGS_MAX_BYTES are read whole (tags at the end found too); larger ones from the start.
+const TAGS_MAX_BYTES = 24 * 1024 * 1024;
+async function readTags(uri) {
+  try {
+    const ext = formats.extOf(decodeURIComponent(uri));
+    if (formats.trackKind(ext).type !== 'local') return { ok: false, error: 'not an audio file' };
+    const { bytes, size } = await readHead(uri, TAGS_MAX_BYTES);
+    const whole = !size || bytes.length >= size;
+    const meta = await parseBuffer(bytes, { mimeType: formats.NATIVE_AUDIO[ext], size: size || bytes.length }, { skipPostHeaders: !whole, duration: false });
+    return { ok: true, partial: !whole, ...allTags(meta) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
 }
 
 async function readMeta(uri, withCover) {
@@ -263,6 +280,7 @@ window.api = {
   scanPaths: async () => [],
   pathForFile: () => '',
   readMeta,
+  readTags,
   mediaUrl: (track) => Capacitor.convertFileSrc(track.uri || track.path),
   // Streams go through the native loopback proxy so they carry CORS headers: the WebView
   // would otherwise pause them in the background (and the analyzer could not read them)

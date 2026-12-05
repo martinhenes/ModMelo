@@ -37,6 +37,7 @@ const state = {
     pvLiveCh: 8, // channels of the live analysis of ordinary audio: 4 | 8 | 16 | 32
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
+    tagsOpen: false, // Now Playing: the All tags list is expanded
     modStereo: 100,
     chipLength: 180,
     specType: 0,
@@ -1778,6 +1779,7 @@ function nowInfo() {
 function updateNowPlaying() {
   updateSubsongControls();
   updateFavButton();
+  tagView.update();
   syncMediaSession();
   const t = currentTrack();
   const info = nowInfo();
@@ -1803,6 +1805,81 @@ function updateNowPlaying() {
   }
   renderNow();
 }
+
+// ---------------------------------------------------------------------------
+// All tags (Now Playing): every tag of the file (ID3v2/ID3v1/APE/Vorbis/MP4…),
+// read on demand when the list is open
+// ---------------------------------------------------------------------------
+const tagView = {
+  key: null, // path of the track the data belongs to
+  data: null,
+  loading: false,
+
+  track() {
+    const t = currentStation ? null : currentTrack();
+    return t && t.type === 'local' && t.path && !t.cdda && api.readTags ? t : null;
+  },
+
+  open() {
+    return !$('#tagBox').classList.contains('collapsed');
+  },
+
+  toggle() {
+    const open = !this.open();
+    $('#tagBox').classList.toggle('collapsed', !open);
+    setSetting('tagsOpen', open);
+    this.update();
+  },
+
+  update() {
+    const t = this.track();
+    $('#tagBox').classList.toggle('hidden', !t);
+    if (!t) return;
+    if (t.path !== this.key) {
+      this.key = t.path;
+      this.data = null;
+      this.loading = false;
+    }
+    if (this.open() && !this.data && !this.loading) this.load(t.path);
+    else this.render();
+  },
+
+  async load(path) {
+    this.loading = true;
+    this.render();
+    const res = await api.readTags(path).catch((err) => ({ ok: false, error: String(err) }));
+    if (this.key !== path) return;
+    this.loading = false;
+    this.data = res || { ok: false, error: '?' };
+    this.render();
+  },
+
+  render() {
+    const d = this.data;
+    const pill = $('#tagPill');
+    const n = d && d.ok ? d.groups.reduce((s, g) => s + g.rows.length, 0) : 0;
+    pill.textContent = String(n);
+    pill.classList.toggle('hidden', !n);
+    const body = $('#tagBody');
+    if (this.loading || !d) {
+      body.innerHTML = `<div class="tag-note">${esc(T('now.tagsLoading'))}</div>`;
+      return;
+    }
+    if (!d.ok) {
+      body.innerHTML = `<div class="tag-note">${esc(T('now.tagsError', { error: d.error || '?' }))}</div>`;
+      return;
+    }
+    const list = (rows) =>
+      `<dl class="tag-list">${rows
+        .map((r) => `<div><dt title="${esc(r.id || r.name)}">${esc(r.name || r.id)}${r.name && r.id ? `<span class="tag-id">${esc(r.id)}</span>` : ''}</dt><dd>${esc(r.value)}</dd></div>`)
+        .join('')}</dl>`;
+    body.innerHTML = [
+      ...(d.groups.length ? d.groups.map((g) => `<div class="tag-group"><div class="label-sm">${esc(g.format)}</div>${list(g.rows)}</div>`) : [`<div class="tag-note">${esc(T('now.tagsNone'))}</div>`]),
+      d.format.length ? `<div class="tag-group"><div class="label-sm">${esc(T('now.tagsFile'))}</div>${list(d.format)}</div>` : '',
+      d.partial ? `<div class="tag-note">${esc(T('now.tagsPartial'))}</div>` : ''
+    ].join('');
+  }
+};
 
 // Writing the same text again still invalidates layout, so skip unchanged values
 function setText(el, text) {
@@ -5040,6 +5117,8 @@ function bindEvents() {
   $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));
   $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));
+  $('#tagToggle').addEventListener('click', () => tagView.toggle());
+  $('#tagBox').classList.toggle('collapsed', !state.settings.tagsOpen);
   $('#npPatternLink').addEventListener('click', () => showView('pattern'));
   patternView.bind();
   liveSrc.bind();
