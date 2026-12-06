@@ -375,7 +375,10 @@ public class SamplPlugin extends Plugin {
         i.putExtra("duration", (long) (call.getDouble("duration", 0.0) * 1000));
         i.putExtra("position", (long) (call.getDouble("position", 0.0) * 1000));
         try {
-            ContextCompat.startForegroundService(getContext(), i);
+            // A running service takes plain startService(); only a new one needs the
+            // foreground variant (which Android refuses from the background)
+            if (PlaybackService.isRunning()) getContext().startService(i);
+            else ContextCompat.startForegroundService(getContext(), i);
             call.resolve();
         } catch (Exception e) {
             call.reject("Media notification failed: " + e.getMessage());

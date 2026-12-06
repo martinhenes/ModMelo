@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
@@ -39,6 +41,19 @@ public class PlaybackService extends Service {
     private String title = "";
     private String artist = "";
     private String album = "";
+    // Whether the service currently holds foreground status. While it does, updates only
+    // refresh the notification; Android 12+ refuses startForeground() from the background
+    // (ForegroundServiceStartNotAllowedException), so the status is never given up and asked
+    // for again on short pauses (buffering, next track, a radio changing songs).
+    private boolean foreground = false;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    // A real pause: let the notification be swiped away only after this long
+    private static final long DETACH_AFTER_PAUSE_MS = 60_000;
+    private final Runnable detach = () -> {
+        if (playing || !foreground) return;
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH);
+        foreground = false;
+    };
 
     static boolean isRunning() {
         return running;
@@ -102,15 +117,28 @@ public class PlaybackService extends Service {
             else if (wakeLock.isHeld()) wakeLock.release();
         }
         Notification n = buildNotification();
-        int type = Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0;
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type);
-        if (!playing) {
-            // Paused: the notification may be swiped away, but the controls stay available
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH);
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.notify(NOTIFICATION_ID, n);
+        handler.removeCallbacks(detach);
+        if (!foreground) {
+            // startForegroundService() promises startForeground(); it may still be refused when
+            // the app is in the background – then just show the notification without it
+            try {
+                int type = Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0;
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type);
+                foreground = true;
+            } catch (RuntimeException e) {
+                notifyOnly(n);
+            }
+        } else {
+            notifyOnly(n);
         }
+        // Paused: after a while the notification may be swiped away; the controls stay
+        if (!playing && foreground) handler.postDelayed(detach, DETACH_AFTER_PAUSE_MS);
         return START_NOT_STICKY;
+    }
+
+    private void notifyOnly(Notification n) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(NOTIFICATION_ID, n);
     }
 
     private PendingIntent action(String a, int code) {
@@ -144,8 +172,10 @@ public class PlaybackService extends Service {
     }
 
     private void stopEverything() {
+        handler.removeCallbacks(detach);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        foreground = false;
         stopSelf();
     }
 
@@ -159,6 +189,7 @@ public class PlaybackService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        handler.removeCallbacks(detach);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (session != null) {
             session.setActive(false);
