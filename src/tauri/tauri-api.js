@@ -533,6 +533,22 @@ async function setBounds(b) {
 
 const setButtons = (visible) => (PLATFORM === 'darwin' ? invoke('set_window_buttons', { visible }).catch(() => {}) : null);
 
+// Taller than this the window is not the mini player any more (the app's mini layout is
+// for windows up to 240 px high)
+const MINI_MAX_HEIGHT = 300;
+
+// The mini player was made big by dragging its edge (not with the mini button): leave the
+// mini state, so the macOS window buttons come back and the next mini toggle shrinks again
+async function leaveMiniIfBig() {
+  if (!winState.mini) return;
+  const b = await currentBounds().catch(() => null);
+  if (!b || b.height <= MINI_MAX_HEIGHT) return;
+  winState.mini = false;
+  setButtons(true);
+  emitState();
+  saveWindowState();
+}
+
 async function setMini(on) {
   on = !!on;
   if (!on && !winState.mini) {
@@ -573,7 +589,8 @@ async function initWindow() {
       await setBounds(saved.bounds);
     }
     if (saved) {
-      winState.mini = !!saved.mini;
+      // A window saved big while flagged mini (enlarged by hand) is a normal window
+      winState.mini = !!saved.mini && !(saved.bounds && saved.bounds.height > MINI_MAX_HEIGHT);
       winState.normalBounds = saved.normalBounds || null;
       if (saved.alwaysOnTop) {
         winState.alwaysOnTop = true;
@@ -586,7 +603,10 @@ async function initWindow() {
     await win.setFocus().catch(() => {});
     emitState();
   }
-  win.onResized(queueSave);
+  win.onResized(() => {
+    queueSave();
+    leaveMiniIfBig();
+  });
   win.onMoved(queueSave);
   win.onCloseRequested(async () => {
     clearTimeout(saveTimer);
