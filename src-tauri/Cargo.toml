@@ -1,6 +1,6 @@
 [package]
 name = "modmelo"
-version = "1.2.0"
+version = "1.2.1"
 description = "ModMelo – retro music player"
 authors = ["SampL"]
 edition = "2021"

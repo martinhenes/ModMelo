@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 – 6 December 2026
+
+Android only; the desktop apps stay at 1.2.0.
+
+### Fixed
+
+- **Android: the app no longer closes while playing in the background.** When an internet radio
+  changed songs (or playback paused for a moment) with the app in the background, Android refused
+  to keep the player notification in the foreground and closed ModMelo.
+
 ## 1.2.0 – 5 December 2026
 
 ### New
