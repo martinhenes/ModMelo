@@ -100,7 +100,7 @@ final class StreamProxy {
             c.setConnectTimeout(10000);
             c.setReadTimeout(30000);
             c.setRequestMethod("HEAD".equals(method) ? "HEAD" : "GET");
-            c.setRequestProperty("User-Agent", "ModMelo/1.3.0 (Android)");
+            c.setRequestProperty("User-Agent", "ModMelo/1.3.1 (Android)");
             c.setRequestProperty("Icy-MetaData", "0");
             if (headers.containsKey("range")) c.setRequestProperty("Range", headers.get("range"));
             int code = c.getResponseCode();
