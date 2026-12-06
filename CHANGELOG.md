@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Archives keep their place.** Playing a song from a long list no longer jumps back to the top; each
+  folder remembers where it was scrolled, also after *Back*, the breadcrumb or a visit to another screen.
+  Large folders (thousands of files) also react faster, as only the clicked row is redrawn.
+
 ## 1.3.0 – 6 December 2026
 
 ### New

@@ -4723,6 +4723,33 @@ const archivesView = {
       if (!this.sel && this.list.length) this.select(this.list[0].id);
     }
     this.renderList();
+    // A list that was hidden (another screen) has lost its scroll: put it back
+    if (this.data && this.data.ok) this.restoreScroll();
+  },
+
+  // Scroll position of the open level (each level keeps its own, see go/back)
+  restoreScroll() {
+    const box = $('#arEntries');
+    const want = this.cur.scroll || 0;
+    this.restoring = true;
+    requestAnimationFrame(() => {
+      box.scrollTop = want;
+      requestAnimationFrame(() => {
+        this.restoring = false;
+      });
+    });
+  },
+
+  // Redraw only the rows of one file (download indicator), not the whole list: keeps the
+  // scroll and stays fast in folders with thousands of entries
+  refreshRows(url) {
+    const res = this.data;
+    if (!res || !res.ok) return;
+    res.entries.forEach((e, i) => {
+      if (e.url !== url) return;
+      const row = $(`#arEntries [data-i="${i}"]`);
+      if (row) row.outerHTML = this.rowHtml(e, i);
+    });
   },
 
   archive(id = this.sel) {
@@ -4787,6 +4814,8 @@ const archivesView = {
   },
 
   go(next, push = true) {
+    // The level we leave keeps exactly where the list was (also if its scroll event is pending)
+    if (push && !this.restoring && this.data && this.data.ok) this.cur.scroll = $('#arEntries').scrollTop;
     if (push) this.stack.push(this.cur);
     this.cur = { path: '', page: 1, query: '', label: '', ...next };
     this.load();
@@ -4806,6 +4835,7 @@ const archivesView = {
     const token = ++this.loadToken;
     const { path, page, query, composer } = this.cur;
     $('#arStatus').textContent = T('ar.loading');
+    this.restoring = true; // clearing the list scrolls it to the top: not the user's doing
     $('#arEntries').innerHTML = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
@@ -4817,11 +4847,12 @@ const archivesView = {
     this.data = res;
     if (!res || !res.ok) {
       $('#arStatus').textContent = T('ar.error', { error: (res && res.error) || '?' });
+      this.restoring = false;
       return;
     }
     $('#arStatus').textContent = res.entries.length ? '' : T('ar.empty');
     this.renderEntries();
-    $('#arEntries').scrollTop = 0;
+    this.restoreScroll();
   },
 
   // One search in several archives at once: each archive's first page, in groups that
@@ -4842,14 +4873,15 @@ const archivesView = {
       this.data = { ok: true, multi: true, groups, entries, page: 1, pages: 1 };
       this.renderEntries();
     };
+    this.restoring = true;
     publish();
-    $('#arEntries').scrollTop = 0;
     await Promise.all(
       groups.map(async (g) => {
         g.res = (await api.archiveSearch(g.id, query, 1, { composer: !!composer }).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
         publish();
       })
     );
+    if (token === this.loadToken) this.restoreScroll();
   },
 
   // Breadcrumb: every level above the current one is a link back to it (stack index);
@@ -4890,7 +4922,10 @@ const archivesView = {
     const res = this.data;
     if (!res || !res.ok) return;
     if (res.multi) return this.renderGroups();
-    $('#arEntries').innerHTML = res.entries.map((e, i) => this.rowHtml(e, i)).join('');
+    const box = $('#arEntries');
+    const keep = box.scrollTop;
+    box.innerHTML = res.entries.map((e, i) => this.rowHtml(e, i)).join('');
+    box.scrollTop = keep;
     const many = res.pages > 1;
     $('#arPager').classList.toggle('hidden', !many);
     $('#arPage').textContent = T('ar.page', { page: res.page, pages: res.pages });
@@ -4903,7 +4938,9 @@ const archivesView = {
   renderGroups() {
     const res = this.data;
     let i = 0;
-    $('#arEntries').innerHTML = res.groups
+    const box = $('#arEntries');
+    const keep = box.scrollTop;
+    box.innerHTML = res.groups
       .map((g) => {
         const a = this.archive(g.id) || { name: g.id, mark: '?', color: '#334155' };
         const r = g.res;
@@ -4918,6 +4955,7 @@ const archivesView = {
         return head + body;
       })
       .join('');
+    box.scrollTop = keep;
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
   },
 
@@ -4941,7 +4979,7 @@ const archivesView = {
     if (!e || !e.playable || this.busy.has(e.url)) return [];
     const a = this.archive(e.archiveId || this.cur.archiveId || this.sel);
     this.busy.add(e.url);
-    this.renderEntries();
+    this.refreshRows(e.url);
     try {
       const res = await api.archiveGet(a.id, { url: e.url, name: e.name, fileName: e.fileName || '' });
       if (!res || !res.ok) {
@@ -4959,7 +4997,7 @@ const archivesView = {
       return tracks;
     } finally {
       this.busy.delete(e.url);
-      this.renderEntries();
+      this.refreshRows(e.url);
     }
   },
 
@@ -5031,6 +5069,9 @@ const archivesView = {
       else this.get(e, !add);
     });
     $('#arBack').addEventListener('click', () => this.back());
+    $('#arEntries').addEventListener('scroll', () => {
+      if (!this.restoring && state.view === 'archives') this.cur.scroll = $('#arEntries').scrollTop;
+    }, { passive: true });
     $('#arCrumb').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-level]');
       if (b) this.jump(Number(b.dataset.level));
