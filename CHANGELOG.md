@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 – 6 December 2026
 
 ### New
 
@@ -14,6 +14,13 @@
   replay with Amiga 1200 Paula sound. The choice is remembered (and synced); changing it while a MOD plays
   continues from the same spot. Pattern view, channel muting and Export WAV work with it; other formats and
   MODs with more than 4 channels keep playing with libopenmpt.
+
+### Fixed
+
+- **macOS: the window buttons are back** (close, minimise, zoom) after the mini player was made big by
+  dragging its edge instead of using the mini button.
+- **Archive search options:** the checkboxes had grown huge and pushed the archive names out of view.
+- **Android: no crash** when the player notification updates in the background (from 1.2.1).
 
 ## 1.2.1 – 6 December 2026
 
