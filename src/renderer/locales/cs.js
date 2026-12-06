@@ -260,6 +260,8 @@ I18N.add('cs', {
   'set.onTopHint': 'Okno zůstane nad ostatními aplikacemi',
   'set.stereo': 'Stereo separace modulů',
   'set.stereoHint': 'Amiga má kanály tvrdě vlevo/vpravo; ve sluchátkách bývá příjemnější menší separace',
+  'set.modEngine': 'Přehrávač souborů .MOD',
+  'set.modEngineHint': 'ProTracker 2.3D je pt2-clone od 8bitbubsyho: původní přehrávání ProTrackeru se zvukem Amigy 1200. Ostatní formáty hrají vždy přes libopenmpt.',
   'set.chipLen': 'Délka skladeb bez konce',
   'set.chipLenHint': 'SID, NSF, AY a další formáty často nemají známou délku – po tomto čase se zeslabí a přejde se dál',
   'set.autoSub': 'Přehrát všechny subsongy',

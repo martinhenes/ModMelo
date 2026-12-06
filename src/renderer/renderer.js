@@ -41,6 +41,7 @@ const state = {
     arComposer: false, // archive search by composer only
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     modStereo: 100,
+    modEngine: 'openmpt', // .mod files: 'openmpt' (libopenmpt) or 'pt2' (pt2-clone, ProTracker 2.3D)
     chipLength: 180,
     specType: 0,
     scopeType: 0,
@@ -126,7 +127,7 @@ class TrackerEngine extends EventTarget {
     this.dispatchEvent(new Event(type));
   }
 
-  async load(url) {
+  async load(url, engine = 'openmpt') {
     await this.init();
     this.stop();
     const res = await fetch(url);
@@ -135,7 +136,7 @@ class TrackerEngine extends EventTarget {
     this.url = url; // kept for Export WAV, which renders its own copy
     return new Promise((resolve, reject) => {
       this._load = { resolve, reject };
-      this.post('load', { buf }, [buf]);
+      this.post('load', { buf, engine }, [buf]);
     });
   }
 
@@ -964,7 +965,7 @@ function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'chipLength', 'specType', 'scopeType', 'autoSubsong', 'lang', 'radio'];
+  'modStereo', 'modEngine', 'chipLength', 'specType', 'scopeType', 'autoSubsong', 'lang', 'radio'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -1462,7 +1463,7 @@ function renderWav(buf, muted, onProgress) {
       else if (d.cmd === 'err') done(reject, new Error(d.val));
     };
     w.onerror = (e) => done(reject, new Error(e.message || 'Worker error'));
-    w.postMessage({ buf, sampleRate: 48000, stereo: state.settings.modStereo, muted }, [buf]);
+    w.postMessage({ buf, sampleRate: 48000, stereo: state.settings.modStereo, muted, engine: (tracker.meta && tracker.meta.engine) || 'openmpt' }, [buf]);
   });
 }
 
@@ -1504,13 +1505,38 @@ async function exportModuleWav() {
   }
 }
 
+// .mod files play with the engine picked in the settings; every other module with libopenmpt
+// (pt2-clone only knows ProTracker MODs and hands anything else back to libopenmpt)
+function isProTrackerMod(track) {
+  const name = String(track.fileName || fileNameOf(track) || track.path || '').toLowerCase();
+  return name.endsWith('.mod') || name.startsWith('mod.');
+}
+
+function modEngineFor(track) {
+  return state.settings.modEngine === 'pt2' && isProTrackerMod(track) ? 'pt2' : 'openmpt';
+}
+
+// The engine setting changed while a .mod plays: reload it with the other one, same spot
+async function switchModEngine() {
+  const t = currentTrack();
+  if (!t || t.type !== 'module' || media !== tracker || !isProTrackerMod(t) || !tracker.meta) return;
+  if (tracker.meta.engine === modEngineFor(t)) return;
+  const at = tracker.currentTime;
+  const wasPlaying = !tracker.paused;
+  await playTrack(t.id, { fromHistory: true });
+  if (media === tracker && tracker.loaded) {
+    tracker.currentTime = at;
+    if (!wasPlaying) pausePlayback();
+  }
+}
+
 async function loadModule(track) {
   const token = ++loadToken;
   switchEngine(tracker);
   corsFallback = false;
   setLoading(true);
   try {
-    const meta = await tracker.load(mediaUrl(track));
+    const meta = await tracker.load(mediaUrl(track), modEngineFor(track));
     if (token !== loadToken) return false;
     applyModuleMeta(track, meta);
     tracker.muted = state.muted;
@@ -2307,7 +2333,7 @@ function renderSignalPath() {
     const mm = media === tracker ? tracker.meta : null;
     const steps = [
       { name: T('sp.source'), desc: `${codecName(t)} · ${T('fmt.channels', { n: t.channels || 0 })}`, sub: t.samples ? T('sp.namedSamples', { n: t.samples }) : '' },
-      { name: T('sp.player'), desc: `libopenmpt ${mm ? mm.library : ''} · WebAssembly`, sub: T('sp.amiga', { pct: state.settings.modStereo }) },
+      { name: T('sp.player'), desc: `${mm && mm.engine === 'pt2' ? 'ProTracker 2.3D · pt2-clone 1.94' : `libopenmpt ${mm ? mm.library : ''}`} · WebAssembly`, sub: T('sp.amiga', { pct: state.settings.modStereo }) },
       { name: T('sp.volume'), desc: volumeDesc(), sub: state.settings.fade ? T('sp.fade') : '' },
       { name: T('sp.output'), desc: outputDesc(outRate), sub: T('sp.direct') }
     ];
@@ -5105,6 +5131,7 @@ function applySettings() {
   });
   $('#setFade').checked = s.fade;
   $$('#stereoSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.stereo) === s.modStereo));
+  $$('#modEngineSeg button').forEach((b) => b.classList.toggle('active', b.dataset.engine === (s.modEngine === 'pt2' ? 'pt2' : 'openmpt')));
   $$('#chipLenSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.len) === s.chipLength));
   $('#setAutoSub').checked = s.autoSubsong;
   $('#setBarVu').checked = s.barVu;
@@ -5515,6 +5542,10 @@ function bindEvents() {
   $('#btnSubPrev').addEventListener('click', () => changeSubsong(-1));
   $('#btnSubNext').addEventListener('click', () => changeSubsong(1));
   $('#npSubNext').addEventListener('click', () => changeSubsong(1));
+  $$('#modEngineSeg button').forEach((b) => b.addEventListener('click', () => {
+    setSetting('modEngine', b.dataset.engine);
+    switchModEngine();
+  }));
   $$('#stereoSeg button').forEach((b) => b.addEventListener('click', () => {
     setSetting('modStereo', Number(b.dataset.stereo));
     tracker.setStereo(state.settings.modStereo);

@@ -1,12 +1,16 @@
 /*
-  Tracker module player (MOD, XM, S3M, IT, …) running libopenmpt (WebAssembly,
-  from the chiptune3 package) inside an AudioWorklet.
+  Tracker module player (MOD, XM, S3M, IT, …) inside an AudioWorklet, with two engines
+  behind the same interface:
+    - libopenmpt (WebAssembly, from the chiptune3 package): every module format
+    - pt2-clone (8bitbubsy's ProTracker 2.3D replayer, native/engines/pt2): ProTracker
+      MODs only, chosen in the settings; other files fall back to libopenmpt
 
-  Messages in:  load {buf}, play, pause, stop, seek {t}, orderRow {o, r},
-                pattern {idx}, stereo {val}, mute {ch, on}
+  Messages in:  load {buf, engine}, play, pause, stop, seek {t}, orderRow {o, r},
+                pattern {idx}, stereo {val}, mute {ch, on}, posRate {val}
   Messages out: meta, pos, pattern, end, err
 */
 import libopenmptPromise from './vendor/libopenmpt.worklet.js';
+import createPt2 from './engines/pt2.js';
 
 let lib = null;
 // libopenmpt's "interactive" extension (channel mute…) is a struct of function
@@ -35,6 +39,10 @@ const ready = libopenmptPromise().then((m) => {
   WebAssembly.Instance = OrigInstance;
   WebAssembly.instantiate = origInstantiate;
 });
+
+// pt2 is created on first use (after libopenmpt, whose table hook must not see it)
+let pt2Promise = null;
+const pt2Ready = () => (pt2Promise ||= ready.then(() => createPt2()));
 
 // openmpt_module_ext_interface_interactive: set_channel_mute_status is entry 10
 const IFACE_SET_CHANNEL_MUTE = 10;
@@ -67,67 +75,32 @@ function withStr(s, fn) {
   }
 }
 
-class TrackerProcessor extends AudioWorkletProcessor {
-  constructor() {
-    super();
+// ---------------------------------------------------------------------------
+// Engine: libopenmpt
+// ---------------------------------------------------------------------------
+class OpenMptEngine {
+  constructor(bytes, stereo) {
     this.mod = 0;
     this.ext = 0;
-    this.setMute = null;
-    this.left = 0;
-    this.right = 0;
-    this.paused = true;
-    this.tick = 0;
-    this.posEvery = 6;
-    this.channels = 0;
-    this.stereo = 100;
-    // Song time at which the current row started (for smooth pattern scrolling)
-    this.rowKey = -1;
-    this.rowT = 0;
-    this.lastT = 0;
-    this.port.onmessage = (e) => {
-      ready.then(() => this.onMessage(e.data)).catch((err) => this.port.postMessage({ cmd: 'err', val: String(err) }));
-    };
+    const filePtr = lib._malloc(bytes.byteLength);
+    lib.HEAPU8.set(bytes, filePtr);
+    this.ext = lib._openmpt_module_ext_create_from_memory(filePtr, bytes.byteLength, 0, 0, 0, 0, 0, 0, 0);
+    this.mod = this.ext ? lib._openmpt_module_ext_get_module(this.ext) : 0;
+    lib._free(filePtr);
+    this.setMute = this.ext ? this.interactiveFn(IFACE_SET_CHANNEL_MUTE) : null;
+    if (!this.mod) return;
+    this.left = lib._malloc(4 * BLOCK);
+    this.right = lib._malloc(4 * BLOCK);
+    // Play once: repeating is handled by the app's playlist
+    lib._openmpt_module_set_repeat_count(this.mod, 0);
+    lib._openmpt_module_set_render_param(this.mod, RENDER_STEREOSEPARATION, stereo);
+    lib._openmpt_module_set_render_param(this.mod, RENDER_INTERPOLATIONFILTER, 0);
+    withStr('render.resampler.emulate_amiga', (k) => withStr('1', (v) => lib._openmpt_module_ctl_set(this.mod, k, v)));
+    this.channels = lib._openmpt_module_get_num_channels(this.mod);
   }
 
-  onMessage(msg) {
-    switch (msg.cmd) {
-      case 'load':
-        this.load(msg.buf);
-        break;
-      case 'play':
-        if (this.mod) this.paused = false;
-        break;
-      case 'pause':
-        this.paused = true;
-        break;
-      case 'stop':
-        this.destroy();
-        break;
-      case 'seek':
-        if (this.mod) lib._openmpt_module_set_position_seconds(this.mod, msg.t);
-        this.markRow(true);
-        this.postPos();
-        break;
-      case 'orderRow':
-        if (this.mod) lib._openmpt_module_set_position_order_row(this.mod, msg.o, msg.r);
-        this.markRow(true);
-        this.postPos();
-        break;
-      case 'pattern':
-        this.sendPattern(msg.idx);
-        break;
-      case 'mute':
-        if (this.setMute && msg.ch >= 0 && msg.ch < this.channels) this.setMute(this.ext, msg.ch, msg.on ? 1 : 0);
-        break;
-      case 'posRate':
-        this.posEvery = Math.max(1, msg.val | 0);
-        break;
-      case 'stereo':
-        this.stereo = msg.val;
-        if (this.mod) lib._openmpt_module_set_render_param(this.mod, RENDER_STEREOSEPARATION, msg.val);
-        break;
-      default:
-    }
+  get ok() {
+    return !!this.mod;
   }
 
   interactiveFn(index) {
@@ -148,49 +121,13 @@ class TrackerProcessor extends AudioWorkletProcessor {
     }
   }
 
-  destroy() {
-    this.paused = true;
-    if (this.ext) lib._openmpt_module_ext_destroy(this.ext);
-    else if (this.mod) lib._openmpt_module_destroy(this.mod);
-    this.ext = 0;
-    this.setMute = null;
-    if (this.left) lib._free(this.left);
-    if (this.right) lib._free(this.right);
-    this.mod = this.left = this.right = 0;
-  }
-
-  load(buf) {
-    this.destroy();
-    const bytes = new Uint8Array(buf);
-    const filePtr = lib._malloc(bytes.byteLength);
-    lib.HEAPU8.set(bytes, filePtr);
-    this.ext = lib._openmpt_module_ext_create_from_memory(filePtr, bytes.byteLength, 0, 0, 0, 0, 0, 0, 0);
-    this.mod = this.ext ? lib._openmpt_module_ext_get_module(this.ext) : 0;
-    lib._free(filePtr);
-    this.setMute = this.ext ? this.interactiveFn(IFACE_SET_CHANNEL_MUTE) : null;
-    if (!this.mod) {
-      this.port.postMessage({ cmd: 'err', val: 'Not a supported tracker module' });
-      return;
-    }
-    this.left = lib._malloc(4 * BLOCK);
-    this.right = lib._malloc(4 * BLOCK);
-    // Play once: repeating is handled by the app's playlist
-    lib._openmpt_module_set_repeat_count(this.mod, 0);
-    lib._openmpt_module_set_render_param(this.mod, RENDER_STEREOSEPARATION, this.stereo);
-    lib._openmpt_module_set_render_param(this.mod, RENDER_INTERPOLATIONFILTER, 0);
-    withStr('render.resampler.emulate_amiga', (k) => withStr('1', (v) => lib._openmpt_module_ctl_set(this.mod, k, v)));
-    this.channels = lib._openmpt_module_get_num_channels(this.mod);
-    this.port.postMessage({ cmd: 'meta', meta: this.meta() });
-    this.markRow(true);
-    this.postPos();
-  }
-
   meta() {
     const m = this.mod;
     const get = (key) => withStr(key, (k) => takeStr(lib._openmpt_module_get_metadata(m, k)));
     const names = (count, fn) => Array.from({ length: count }, (_, i) => takeStr(fn(m, i)));
     const numPatterns = lib._openmpt_module_get_num_patterns(m);
     return {
+      engine: 'openmpt',
       duration: lib._openmpt_module_get_duration_seconds(m),
       title: get('title'),
       artist: get('artist'),
@@ -211,8 +148,49 @@ class TrackerProcessor extends AudioWorkletProcessor {
     };
   }
 
-  sendPattern(idx) {
-    if (!this.mod) return;
+  // Up to n frames into l / r; returns the frames written (0 = end of song)
+  read(l, r, n) {
+    const got = lib._openmpt_module_read_float_stereo(this.mod, sampleRate, n, this.left, this.right);
+    if (!got) return 0;
+    const heap = lib.HEAPF32;
+    l.set(heap.subarray(this.left >> 2, (this.left >> 2) + got));
+    r.set(heap.subarray(this.right >> 2, (this.right >> 2) + got));
+    return got;
+  }
+
+  time() {
+    return lib._openmpt_module_get_position_seconds(this.mod);
+  }
+
+  pos() {
+    const m = this.mod;
+    return {
+      order: lib._openmpt_module_get_current_order(m),
+      pattern: lib._openmpt_module_get_current_pattern(m),
+      row: lib._openmpt_module_get_current_row(m),
+      speed: lib._openmpt_module_get_current_speed(m),
+      tempo: lib._openmpt_module_get_current_tempo(m),
+      bpm: lib._openmpt_module_get_current_estimated_bpm(m),
+      voices: lib._openmpt_module_get_current_playing_channels(m)
+    };
+  }
+
+  vu(out) {
+    for (let c = 0; c < this.channels; c++) {
+      out[c * 2] = lib._openmpt_module_get_current_channel_vu_left(this.mod, c);
+      out[c * 2 + 1] = lib._openmpt_module_get_current_channel_vu_right(this.mod, c);
+    }
+  }
+
+  seek(t) {
+    lib._openmpt_module_set_position_seconds(this.mod, t);
+  }
+
+  orderRow(o, r) {
+    lib._openmpt_module_set_position_order_row(this.mod, o, r);
+  }
+
+  patternRows(idx) {
     const m = this.mod;
     const rows = lib._openmpt_module_get_pattern_num_rows(m, idx);
     const out = [];
@@ -226,16 +204,238 @@ class TrackerProcessor extends AudioWorkletProcessor {
       }
       out.push(row);
     }
-    this.port.postMessage({ cmd: 'pattern', idx, rows: out });
+    return out;
+  }
+
+  mute(ch, on) {
+    if (this.setMute && ch >= 0 && ch < this.channels) this.setMute(this.ext, ch, on ? 1 : 0);
+  }
+
+  stereo(val) {
+    lib._openmpt_module_set_render_param(this.mod, RENDER_STEREOSEPARATION, val);
+  }
+
+  destroy() {
+    if (this.ext) lib._openmpt_module_ext_destroy(this.ext);
+    else if (this.mod) lib._openmpt_module_destroy(this.mod);
+    if (this.left) lib._free(this.left);
+    if (this.right) lib._free(this.right);
+    this.mod = this.ext = this.left = this.right = 0;
+    this.setMute = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Engine: pt2-clone (ProTracker 2.3D), 4-channel ProTracker MODs
+// ---------------------------------------------------------------------------
+class Pt2Engine {
+  constructor(pt, bytes, stereo) {
+    this.pt = pt;
+    this.channels = 4;
+    const p = pt._malloc(bytes.byteLength);
+    pt.HEAPU8.set(bytes, p);
+    this.loaded = pt._pt2_open(p, bytes.byteLength, sampleRate) === 0;
+    pt._free(p);
+    if (!this.loaded) return;
+    pt._pt2_stereo(stereo);
+    this.left = pt._malloc(4 * BLOCK);
+    this.right = pt._malloc(4 * BLOCK);
+    this.info = JSON.parse(pt.UTF8ToString(pt._pt2_info()));
+    this.duration = pt._pt2_duration();
+  }
+
+  get ok() {
+    return this.loaded;
+  }
+
+  meta() {
+    const info = this.info;
+    return {
+      engine: 'pt2',
+      duration: this.duration,
+      title: (info.title || '').trim(),
+      artist: '',
+      type: 'mod',
+      typeLong: 'ProTracker MOD',
+      container: '',
+      tracker: 'ProTracker 2.3D',
+      message: '',
+      channels: ['', '', '', ''],
+      samples: info.samples,
+      instruments: [],
+      orders: info.orders,
+      patternRows: Array.from({ length: info.patterns }, () => 64),
+      rowsPerBeat: 4,
+      rowsPerMeasure: 16,
+      library: 'pt2-clone 1.94',
+      canMute: true
+    };
+  }
+
+  read(l, r, n) {
+    const pt = this.pt;
+    const got = pt._pt2_render(this.left, this.right, n);
+    if (!got) return 0;
+    const heap = pt.HEAPF32;
+    l.set(heap.subarray(this.left >> 2, (this.left >> 2) + got));
+    r.set(heap.subarray(this.right >> 2, (this.right >> 2) + got));
+    return got;
+  }
+
+  time() {
+    return this.pt._pt2_position();
+  }
+
+  pos() {
+    const pt = this.pt;
+    let voices = 0;
+    for (let c = 0; c < 4; c++) if (pt._pt2_vu(c) > 0.01) voices++;
+    const bpm = pt._pt2_bpm();
+    return { order: pt._pt2_order(), pattern: pt._pt2_pattern(), row: pt._pt2_row(), speed: pt._pt2_speed(), tempo: bpm, bpm, voices };
+  }
+
+  vu(out) {
+    // ProTracker pans channels 1 and 4 left, 2 and 3 right
+    for (let c = 0; c < 4; c++) {
+      const v = this.pt._pt2_vu(c);
+      const left = c === 0 || c === 3;
+      out[c * 2] = left ? v : v * 0.5;
+      out[c * 2 + 1] = left ? v * 0.5 : v;
+    }
+  }
+
+  seek(t) {
+    this.pt._pt2_seek(t);
+  }
+
+  orderRow(o, r) {
+    this.pt._pt2_set_order_row(o, r);
+  }
+
+  patternRows(idx) {
+    const pt = this.pt;
+    const out = [];
+    for (let r = 0; r < 64; r++) {
+      const row = [];
+      for (let c = 0; c < 4; c++) row.push([pt.UTF8ToString(pt._pt2_cell(idx, r, c, 0)), pt.UTF8ToString(pt._pt2_cell(idx, r, c, 1))]);
+      out.push(row);
+    }
+    return out;
+  }
+
+  mute(ch, on) {
+    this.pt._pt2_mute(ch, on ? 1 : 0);
+  }
+
+  stereo(val) {
+    this.pt._pt2_stereo(val);
+  }
+
+  destroy() {
+    const pt = this.pt;
+    if (this.loaded) pt._pt2_close();
+    if (this.left) pt._free(this.left);
+    if (this.right) pt._free(this.right);
+    this.left = this.right = 0;
+    this.loaded = false;
+  }
+}
+
+class TrackerProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.eng = null;
+    this.paused = true;
+    this.tick = 0;
+    this.posEvery = 6;
+    this.stereo = 100;
+    // Song time at which the current row started (for smooth pattern scrolling)
+    this.rowKey = -1;
+    this.rowT = 0;
+    this.lastT = 0;
+    this.port.onmessage = (e) => {
+      const msg = e.data;
+      const go = msg.cmd === 'load' && msg.engine === 'pt2' ? pt2Ready() : ready;
+      go.then(() => this.onMessage(msg)).catch((err) => this.port.postMessage({ cmd: 'err', val: String(err) }));
+    };
+  }
+
+  onMessage(msg) {
+    switch (msg.cmd) {
+      case 'load':
+        this.load(msg.buf, msg.engine);
+        break;
+      case 'play':
+        if (this.eng) this.paused = false;
+        break;
+      case 'pause':
+        this.paused = true;
+        break;
+      case 'stop':
+        this.destroy();
+        break;
+      case 'seek':
+        if (this.eng) this.eng.seek(msg.t);
+        this.markRow(true);
+        this.postPos();
+        break;
+      case 'orderRow':
+        if (this.eng) this.eng.orderRow(msg.o, msg.r);
+        this.markRow(true);
+        this.postPos();
+        break;
+      case 'pattern':
+        if (this.eng) this.port.postMessage({ cmd: 'pattern', idx: msg.idx, rows: this.eng.patternRows(msg.idx) });
+        break;
+      case 'mute':
+        if (this.eng) this.eng.mute(msg.ch, msg.on);
+        break;
+      case 'posRate':
+        this.posEvery = Math.max(1, msg.val | 0);
+        break;
+      case 'stereo':
+        this.stereo = msg.val;
+        if (this.eng) this.eng.stereo(msg.val);
+        break;
+      default:
+    }
+  }
+
+  destroy() {
+    this.paused = true;
+    if (this.eng) this.eng.destroy();
+    this.eng = null;
+  }
+
+  async load(buf, engine) {
+    this.destroy();
+    const bytes = new Uint8Array(buf);
+    let eng = null;
+    if (engine === 'pt2') {
+      // ProTracker MODs only (4 channels); anything pt2-clone cannot load goes to libopenmpt
+      const pt = await pt2Ready();
+      eng = new Pt2Engine(pt, bytes, this.stereo);
+      if (!eng.ok) eng = null;
+    }
+    if (!eng) eng = new OpenMptEngine(bytes, this.stereo);
+    if (!eng.ok) {
+      eng.destroy();
+      this.port.postMessage({ cmd: 'err', val: 'Not a supported tracker module' });
+      return;
+    }
+    this.eng = eng;
+    this.port.postMessage({ cmd: 'meta', meta: eng.meta() });
+    this.markRow(true);
+    this.postPos();
   }
 
   // Called after each rendered block: when the row changed inside the block, it started
   // somewhere between the previous block's end and this one's (±1.3 ms at 48 kHz).
   markRow(jump = false) {
-    const m = this.mod;
-    if (!m) return;
-    const t = lib._openmpt_module_get_position_seconds(m);
-    const key = lib._openmpt_module_get_current_order(m) * 4096 + lib._openmpt_module_get_current_row(m);
+    if (!this.eng) return;
+    const t = this.eng.time();
+    const p = this.eng.pos();
+    const key = p.order * 4096 + p.row;
     if (jump) {
       this.rowT = t;
     } else if (key !== this.rowKey) {
@@ -246,23 +446,14 @@ class TrackerProcessor extends AudioWorkletProcessor {
   }
 
   postPos() {
-    if (!this.mod) return;
-    const m = this.mod;
-    const vu = new Float32Array(this.channels * 2);
-    for (let c = 0; c < this.channels; c++) {
-      vu[c * 2] = lib._openmpt_module_get_current_channel_vu_left(m, c);
-      vu[c * 2 + 1] = lib._openmpt_module_get_current_channel_vu_right(m, c);
-    }
+    if (!this.eng) return;
+    const eng = this.eng;
+    const vu = new Float32Array(eng.channels * 2);
+    eng.vu(vu);
     this.port.postMessage({
       cmd: 'pos',
-      t: lib._openmpt_module_get_position_seconds(m),
-      order: lib._openmpt_module_get_current_order(m),
-      pattern: lib._openmpt_module_get_current_pattern(m),
-      row: lib._openmpt_module_get_current_row(m),
-      speed: lib._openmpt_module_get_current_speed(m),
-      tempo: lib._openmpt_module_get_current_tempo(m),
-      bpm: lib._openmpt_module_get_current_estimated_bpm(m),
-      voices: lib._openmpt_module_get_current_playing_channels(m),
+      t: eng.time(),
+      ...eng.pos(),
       rowT: this.rowT,
       // AudioContext time at which the song reaches `t` (end of the block just rendered)
       ct: currentTime + BLOCK / sampleRate,
@@ -271,18 +462,15 @@ class TrackerProcessor extends AudioWorkletProcessor {
   }
 
   process(_inputs, outputs) {
-    if (!this.mod || this.paused) return true;
+    if (!this.eng || this.paused) return true;
     const [l, r] = outputs[0];
-    const n = lib._openmpt_module_read_float_stereo(this.mod, sampleRate, l.length, this.left, this.right);
+    const n = this.eng.read(l, r, l.length);
     if (n === 0) {
       this.paused = true;
       this.postPos();
       this.port.postMessage({ cmd: 'end' });
       return true;
     }
-    const heap = lib.HEAPF32;
-    l.set(heap.subarray(this.left >> 2, (this.left >> 2) + n));
-    r.set(heap.subarray(this.right >> 2, (this.right >> 2) + n));
     this.markRow();
     // Position updates: every 6 blocks (~60/s at 48 kHz) while the pattern view is open,
     // less often otherwise (set by the UI with 'posRate')

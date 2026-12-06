@@ -271,6 +271,8 @@ I18N.add('hu', {
   'set.onTopHint': 'Az ablak a többi alkalmazás fölött marad',
   'set.stereo': 'Modulok sztereó szétválasztása',
   'set.stereoHint': 'Az Amiga a csatornákat teljesen balra és jobbra keveri; kisebb szétválasztás fejhallgatón gyakran kellemesebb',
+  'set.modEngine': '.MOD fájlok lejátszója',
+  'set.modEngineHint': 'A ProTracker 2.3D 8bitbubsy pt2-clone-ja: az eredeti ProTracker-lejátszás az Amiga 1200 hangjával. A többi formátumot mindig a libopenmpt játssza.',
   'set.chipLen': 'Végtelen számok hossza',
   'set.chipLenHint': 'A SID, NSF, AY és más formátumok hossza gyakran ismeretlen – ennyi idő után elhalkulnak, és a következő szám indul',
   'set.autoSub': 'Minden subsong lejátszása',

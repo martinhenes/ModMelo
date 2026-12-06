@@ -271,6 +271,8 @@ I18N.add('pt', {
   'set.onTopHint': 'A janela fica por cima das outras aplicações',
   'set.stereo': 'Separação estéreo dos módulos',
   'set.stereoHint': 'O Amiga coloca os canais totalmente à esquerda e à direita; menos separação é muitas vezes mais confortável com auscultadores',
+  'set.modEngine': 'Leitor de ficheiros .MOD',
+  'set.modEngineHint': 'ProTracker 2.3D é o pt2-clone de 8bitbubsy: a reprodução original do ProTracker com o som do Amiga 1200. Os outros formatos tocam sempre com libopenmpt.',
   'set.chipLen': 'Duração de faixas sem fim',
   'set.chipLenHint': 'SID, NSF, AY e outros formatos muitas vezes não têm duração conhecida – após este tempo diminuem de volume e começa a faixa seguinte',
   'set.autoSub': 'Reproduzir todos os subsongs',

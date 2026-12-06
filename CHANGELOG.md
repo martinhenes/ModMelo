@@ -9,6 +9,11 @@
   (39 of the 100 most voted songs on Nectarine Demoscene Radio, played from Modland, HVSC and Scene.org).
   *Open as playlist* loads it at once as a saved playlist; each song downloads when it plays and the
   next one is fetched ahead, so playback goes on without waiting.
+- **ProTracker 2.3D for .MOD files.** *Settings → Player for .MOD files* switches ProTracker MODs from
+  libopenmpt to [pt2-clone](https://github.com/8bitbubsy/pt2-clone) by 8bitbubsy: the original ProTracker 2.3D
+  replay with Amiga 1200 Paula sound. The choice is remembered (and synced); changing it while a MOD plays
+  continues from the same spot. Pattern view, channel muting and Export WAV work with it; other formats and
+  MODs with more than 4 channels keep playing with libopenmpt.
 
 ## 1.2.1 – 6 December 2026
 

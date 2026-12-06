@@ -435,6 +435,13 @@
               </div>
             </div>
             <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.modEngine">Player for .MOD files</span></div><div class="set-hint"><span data-i18n="set.modEngineHint">ProTracker 2.3D is 8bitbubsy's pt2-clone: the original ProTracker replay with Amiga 1200 sound. Other formats always play with libopenmpt.</span></div></div>
+              <div class="segmented" id="modEngineSeg">
+                <button data-engine="openmpt">libopenmpt</button>
+                <button data-engine="pt2">ProTracker 2.3D</button>
+              </div>
+            </div>
+            <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.chipLen">Length of endless tracks</span></div><div class="set-hint"><span data-i18n="set.chipLenHint">SID, NSF, AY and other formats often have no known length – after this time they fade out and the next track starts</span></div></div>
               <div class="segmented" id="chipLenSeg">
                 <button data-len="120">2:00</button>

@@ -271,6 +271,8 @@ I18N.add('pl', {
   'set.onTopHint': 'Okno pozostaje nad innymi aplikacjami',
   'set.stereo': 'Separacja stereo modułów',
   'set.stereoHint': 'Amiga rozmieszcza kanały skrajnie w lewo i w prawo; mniejsza separacja jest często wygodniejsza na słuchawkach',
+  'set.modEngine': 'Odtwarzacz plików .MOD',
+  'set.modEngineHint': 'ProTracker 2.3D to pt2-clone autorstwa 8bitbubsy: oryginalne odtwarzanie ProTrackera z brzmieniem Amigi 1200. Pozostałe formaty zawsze gra libopenmpt.',
   'set.chipLen': 'Długość niekończących się utworów',
   'set.chipLenHint': 'SID, NSF, AY i inne formaty często nie mają znanej długości – po tym czasie wyciszają się i zaczyna się następny utwór',
   'set.autoSub': 'Odtwarzaj wszystkie subsongi',

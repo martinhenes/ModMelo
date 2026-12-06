@@ -257,6 +257,8 @@ I18N.add('fr', {
   'set.onTopHint': 'La fenêtre reste au-dessus des autres applications',
   'set.stereo': 'Séparation stéréo des modules',
   'set.stereoHint': 'L’Amiga place les canaux complètement à gauche et à droite ; une séparation moindre est souvent plus agréable au casque',
+  'set.modEngine': 'Lecteur des fichiers .MOD',
+  'set.modEngineHint': 'ProTracker 2.3D est pt2-clone de 8bitbubsy : la lecture d’origine de ProTracker avec le son de l’Amiga 1200. Les autres formats sont toujours lus par libopenmpt.',
   'set.chipLen': 'Durée des pistes sans fin',
   'set.chipLenHint': 'SID, NSF, AY et d’autres formats n’ont souvent pas de durée connue – passé ce délai, ils s’estompent et la piste suivante démarre',
   'set.autoSub': 'Lire tous les subsongs',

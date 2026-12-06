@@ -48,6 +48,7 @@ compiled to WebAssembly (see [native/](native/)).
 | Family | Extensions | Player |
 | --- | --- | --- |
 | Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm | libopenmpt 0.8.10 (pattern view) |
+| ProTracker MOD (optional) | mod | pt2-clone 1.94 by 8bitbubsy: ProTracker 2.3D replay, Paula (BLEP) and Amiga 1200 filters – Settings → Player for .MOD files |
 | Commodore 64 | sid psid rsid | libsidplayfp 3.1.2 + libresidfp 1.3.0 (reSIDfp) |
 | Consoles and 8-bit computers | nsf nsfe gbs gym hes kss sap spc vgm vgz ay | Game Music Emu 0.6.5 |
 | AdLib / OPL2 / OPL3 | a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm (+ OPL `.vgm`) | AdPlug 2.4 (Nuked OPL3) |
@@ -197,7 +198,7 @@ node native/test/render.mjs sidplayfp tune.sid 10   # quick test without the app
 ```
 
 Licences: libsidplayfp and psgplay are GPL-2.0, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0, the rest
-(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt) BSD/MIT/CC0. A distributed build of the app with these
+(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
 
 ### Online playlists
@@ -207,6 +208,15 @@ players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later 
 (`{ title, description, source, updated, tracks: [{ rank, title, artist, group, votes, archive, url, fileName, size }] }`).
 `archive` names the archive the file is downloaded through (`modland`, `hvsc`, `sceneorg`…), so the URL must be one
 of that archive's hosts. In the app such a song is a *remote* track until it plays.
+
+### ProTracker 2.3D (native/engines/pt2)
+
+For `.mod` files the user can pick [pt2-clone](https://github.com/8bitbubsy/pt2-clone) instead of libopenmpt.
+Its playback core (replayer, Paula emulation with BLEP, Amiga filters, MOD/PowerPacker/XPK loaders) is built
+unchanged; the tracker's GUI and SDL are replaced by stubs (`shim/`, `pt2_shim.c`), and `pt2_engine.c` offers
+the interface the tracker worklet needs (render, position, patterns formatted like libopenmpt's, per-channel VU
+and mute, seek). It runs in the same AudioWorklet as libopenmpt, so the pattern view, channel muting and Export
+WAV work with both. Files pt2-clone cannot load (e.g. 6- or 8-channel MODs) play with libopenmpt.
 
 ### Radios (src/radio/)
 

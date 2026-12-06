@@ -275,6 +275,8 @@ I18N.add('en', {
   'set.onTopHint': 'The window stays above other applications',
   'set.stereo': 'Module stereo separation',
   'set.stereoHint': 'The Amiga pans channels hard left and right; less separation is often more comfortable on headphones',
+  'set.modEngine': 'Player for .MOD files',
+  'set.modEngineHint': 'ProTracker 2.3D is 8bitbubsy\'s pt2-clone: the original ProTracker replay with Amiga 1200 sound. Other formats always play with libopenmpt.',
   'set.chipLen': 'Length of endless tracks',
   'set.chipLenHint': 'SID, NSF, AY and other formats often have no known length – after this time they fade out and the next track starts',
   'set.autoSub': 'Play all subsongs',

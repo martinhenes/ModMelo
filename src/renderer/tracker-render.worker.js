@@ -1,13 +1,15 @@
 /*
-  Renders a tracker module to a 16-bit stereo WAV with libopenmpt, off the audio thread.
-  Uses its own module instance, so the module that is playing is not disturbed.
+  Renders a tracker module to a 16-bit stereo WAV with libopenmpt (or pt2-clone for a .mod
+  that plays with it), off the audio thread. Uses its own module instance, so the module
+  that is playing is not disturbed.
 
-  Message in:   { buf, sampleRate, stereo, muted: [channel indexes] }
+  Message in:   { buf, sampleRate, stereo, muted: [channel indexes], engine: 'openmpt' | 'pt2' }
   Messages out: { cmd: 'progress', p }  (0…1)
                 { cmd: 'done', wav, seconds }  (wav: ArrayBuffer, transferred)
                 { cmd: 'err', val }
 */
 import libopenmptPromise from './vendor/libopenmpt.worklet.js';
+import createPt2 from './engines/pt2.js';
 
 // Same as tracker.worklet.js: channel muting goes through libopenmpt's "interactive"
 // extension, whose function pointers need the wasm table the build does not export.
@@ -151,10 +153,59 @@ function render({ buf, sampleRate = 48000, stereo = 100, muted = [] }) {
   }
 }
 
+// pt2-clone (ProTracker 2.3D): the same replay as playback with that engine
+async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [] }) {
+  const pt = await createPt2();
+  const bytes = new Uint8Array(buf);
+  const p = pt._malloc(bytes.byteLength);
+  pt.HEAPU8.set(bytes, p);
+  const ok = pt._pt2_open(p, bytes.byteLength, sampleRate) === 0;
+  pt._free(p);
+  if (!ok) return null; // not a ProTracker MOD: libopenmpt renders it
+  pt._pt2_stereo(stereo);
+  for (const c of muted) pt._pt2_mute(c, 1);
+  const duration = pt._pt2_duration();
+  const left = pt._malloc(4 * CHUNK);
+  const right = pt._malloc(4 * CHUNK);
+  const chunks = [];
+  let frames = 0;
+  let lastPost = 0;
+  for (;;) {
+    const n = pt._pt2_render(left, right, CHUNK);
+    if (!n) break;
+    const L = pt.HEAPF32.subarray(left >> 2, (left >> 2) + n);
+    const R = pt.HEAPF32.subarray(right >> 2, (right >> 2) + n);
+    const pcm = new Int16Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const l = Math.max(-1, Math.min(1, L[i]));
+      const r = Math.max(-1, Math.min(1, R[i]));
+      pcm[i * 2] = l < 0 ? l * 0x8000 : l * 0x7fff;
+      pcm[i * 2 + 1] = r < 0 ? r * 0x8000 : r * 0x7fff;
+    }
+    chunks.push(pcm);
+    frames += n;
+    const now = Date.now();
+    if (duration && now - lastPost > 100) {
+      lastPost = now;
+      postMessage({ cmd: 'progress', p: Math.min(1, frames / sampleRate / duration) });
+    }
+  }
+  pt._pt2_close();
+  const out = new Uint8Array(44 + frames * 4);
+  out.set(wavHeader(frames, sampleRate), 0);
+  let at = 44;
+  for (const c of chunks) {
+    out.set(new Uint8Array(c.buffer), at);
+    at += c.byteLength;
+  }
+  return { wav: out.buffer, seconds: frames / sampleRate };
+}
+
 self.onmessage = (e) => {
   ready
-    .then(() => {
-      const { wav, seconds } = render(e.data);
+    .then(async () => {
+      const done = e.data.engine === 'pt2' ? await renderPt2(e.data) : null;
+      const { wav, seconds } = done || render(e.data);
       postMessage({ cmd: 'done', wav, seconds }, [wav]);
     })
     .catch((err) => postMessage({ cmd: 'err', val: String((err && err.message) || err) }));
