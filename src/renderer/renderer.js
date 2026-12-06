@@ -856,7 +856,8 @@ function activeSaved() {
 }
 
 const trackSnapshot = (tracks) => tracks.map(({ error, ...t }) => t);
-const trackKey = (t) => t.path || t.uri || t.src || t.id;
+// The archive URL identifies a song from an online playlist before and after it is downloaded
+const trackKey = (t) => (t.remote && t.remote.url) || t.url || t.path || t.uri || t.src || t.id;
 
 // True when the playlist on screen differs from what was saved under its name
 function playlistDirty() {
@@ -1260,8 +1261,9 @@ function makeStreamTrack(url, title, extra = {}) {
 }
 
 function applyMeta(track, m) {
-  if (m.title) track.title = m.title;
-  if (m.artist) track.artist = m.artist;
+  // Songs from online playlists keep the playlist's title and artist
+  if (m.title && !track.curated) track.title = m.title;
+  if (m.artist && !track.curated) track.artist = m.artist;
   if (m.album) track.album = m.album;
   if (m.duration) track.duration = m.duration;
   track.codec = m.codec || '';
@@ -1279,8 +1281,8 @@ function applyMeta(track, m) {
 function applyChipMeta(track, meta) {
   const info = meta.info || {};
   const clean = (x) => (typeof x === 'string' ? x.trim() : '');
-  if (clean(info.title)) track.title = clean(info.title);
-  if (clean(info.artist)) track.artist = clean(info.artist);
+  if (clean(info.title) && !track.curated) track.title = clean(info.title);
+  if (clean(info.artist) && !track.curated) track.artist = clean(info.artist);
   if (clean(info.album) || clean(info.game)) track.album = clean(info.album) || clean(info.game);
   if (meta.known) track.duration = meta.duration;
   if (clean(info.format)) track.codec = clean(info.format);
@@ -1294,8 +1296,8 @@ function applyChipMeta(track, meta) {
 }
 
 function applyModuleMeta(track, meta) {
-  if (meta.title && meta.title.trim()) track.title = meta.title.trim();
-  if (meta.artist) track.artist = meta.artist;
+  if (meta.title && meta.title.trim() && !track.curated) track.title = meta.title.trim();
+  if (meta.artist && !track.curated) track.artist = meta.artist;
   if (meta.duration) track.duration = meta.duration;
   track.codec = meta.typeLong || track.codec;
   track.container = (meta.type || track.container || 'MOD').toUpperCase();
@@ -1598,12 +1600,80 @@ async function playTrack(id, { fromHistory = false } = {}) {
   renderPlaylist();
   renderRadioView();
   scheduleSave();
+  if (track.type === 'remote') {
+    // A song from an online playlist: download it now (often already prefetched)
+    setLoading(true);
+    try {
+      await resolveRemote(track);
+    } catch (err) {
+      if (state.currentId !== id) return;
+      setLoading(false);
+      track.error = true;
+      updateRow(track);
+      toast(T('err.cantPlay', { name: track.title }) + ' ' + ((err && err.message) || ''), 'error');
+      return;
+    }
+    if (state.currentId !== id) return;
+    renderPlaylist();
+  }
   loadCover(track);
+  prefetchRemote();
   if (track.type === 'module') await loadModule(track);
   else if (track.type === 'chip') await loadChip(track);
   else if (track.cueStart != null) await loadCue(track);
   else await loadSource(mediaUrl(track), track.type === 'stream');
   refreshRadios();
+}
+
+// ---------------------------------------------------------------------------
+// Remote tracks (online playlists): only a reference to an archive file until they are
+// played; then the file is downloaded (and cached) and the track becomes a normal one.
+// The next one in the list is fetched ahead so playback goes on without a gap.
+// ---------------------------------------------------------------------------
+const remoteJobs = new Map(); // track id -> promise
+
+function remoteTrack(e, extra = {}) {
+  return {
+    id: uid(),
+    type: 'remote',
+    archiveId: e.archiveId,
+    url: e.url,
+    fileName: e.fileName || '',
+    title: e.title || e.name,
+    artist: e.artist || '',
+    info: e.info || '',
+    curated: true,
+    ...extra
+  };
+}
+
+function resolveRemote(track) {
+  if (track.type !== 'remote') return Promise.resolve(track);
+  if (remoteJobs.has(track.id)) return remoteJobs.get(track.id);
+  const job = (async () => {
+    const res = await api.archiveGet(track.archiveId, { url: track.url, name: track.title, fileName: track.fileName });
+    if (!res || !res.ok || !res.tracks || !res.tracks.length) {
+      const key = { 'no-music': 'ar.errNoMusic', unsupported: 'ar.unsupported', 'too-large': 'ar.errTooLarge' }[res && res.error];
+      throw new Error(key ? T(key) : (res && res.error) || '?');
+    }
+    const got = res.tracks[0];
+    const keep = { id: track.id, title: track.title || got.title, artist: track.artist || got.artist, info: track.info, curated: true, remote: { archiveId: track.archiveId, url: track.url, fileName: track.fileName } };
+    for (const k of Object.keys(track)) delete track[k];
+    Object.assign(track, got, keep);
+    scheduleSave();
+    queueMetadata();
+    return track;
+  })();
+  remoteJobs.set(track.id, job);
+  job.catch(() => {}).finally(() => remoteJobs.delete(track.id));
+  return job;
+}
+
+// Fetch the next remote song in the background while this one plays
+function prefetchRemote() {
+  const nextId = upcomingIds()[0];
+  const t = nextId && state.playlist.find((x) => x.id === nextId);
+  if (t && t.type === 'remote' && !state.shuffle) resolveRemote(t).then(() => updateRow(t)).catch(() => {});
 }
 
 async function playStation(station) {
@@ -2360,15 +2430,19 @@ function rowHtml(t, i) {
   const dur = t.type === 'stream' ? '<span class="tag live">LIVE</span>' : t.duration ? fmtTime(t.duration) : '–';
   const sub = t.type === 'stream'
     ? t.artist || T('pill.stream')
+    : t.type === 'remote'
+    ? [t.artist, t.info].filter(Boolean).join(' · ')
     : t.type === 'module' || t.type === 'chip'
     ? [t.artist || fileNameOf(t), trackTechShort(t)].filter(Boolean).join(' · ')
     : [t.artist || T('info.unknownArtist'), trackTechShort(t)].filter(Boolean).join(' · ');
+  // Downloaded songs from an online playlist still show where they come from (rank, votes…)
+  const subLine = t.curated && t.type !== 'remote' && t.info ? `${sub} · ${t.info}` : sub;
   return `
     <span class="r-num">${num}</span><span class="r-chk"><svg><use href="#i-check"/></svg></span>
     ${thumbHtml(t)}
     <div class="r-main">
-      <div class="r-title">${t.type === 'stream' ? '<span class="tag">WEB</span>' : ''}<span class="ellip">${esc(t.title)}</span></div>
-      <div class="r-sub">${esc(sub)}</div>
+      <div class="r-title">${t.type === 'stream' ? '<span class="tag">WEB</span>' : t.type === 'remote' ? `<span class="tag" title="${esc(T('pl.remoteTip'))}">☁</span>` : ''}<span class="ellip">${esc(t.title)}</span></div>
+      <div class="r-sub">${esc(subLine)}</div>
     </div>
     <span class="r-album">${esc(t.album)}</span>
     <span class="r-dur">${dur}</span>
@@ -4709,6 +4783,7 @@ const archivesView = {
     $('#arEntries').innerHTML = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
+    $('#arOpenPl').classList.add('hidden');
     this.renderBar();
     const res = query ? await api.archiveSearch(a.id, query, page, { composer: !!composer }) : await api.archiveBrowse(a.id, path, page);
     if (token !== this.loadToken) return;
@@ -4731,6 +4806,7 @@ const archivesView = {
     $('#arStatus').textContent = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
+    $('#arOpenPl').classList.add('hidden');
     this.renderBar();
     const groups = multi.map((id) => ({ id, res: null }));
     const publish = () => {
@@ -4795,6 +4871,7 @@ const archivesView = {
     $('#arPrev').disabled = res.page <= 1;
     $('#arNext').disabled = res.page >= res.pages;
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
+    $('#arOpenPl').classList.toggle('hidden', !(res.playlist && res.entries.some((e) => e.kind === 'file' && e.playable)));
   },
 
   renderGroups() {
@@ -4860,7 +4937,39 @@ const archivesView = {
     }
   },
 
+  // The songs of an online playlist, as remote tracks (nothing is downloaded yet)
+  playlistTracks() {
+    return ((this.data && this.data.entries) || []).filter((e) => e.kind === 'file' && e.playable && e.archiveId).map((e) => remoteTrack(e));
+  },
+
+  // Online playlist -> a saved playlist of its own (updated when opened again), loaded now
+  openAsPlaylist() {
+    const pl = this.data && this.data.playlist;
+    const tracks = this.playlistTracks();
+    if (!pl || !tracks.length) return;
+    const id = `online:${pl.id}`;
+    let target = state.playlists.find((p) => p.id === id);
+    if (!target) {
+      target = { id, name: pl.title, tracks: [] };
+      state.playlists.push(target);
+    }
+    target.name = pl.title;
+    target.online = { id: pl.id, updated: pl.updated };
+    target.tracks = trackSnapshot(tracks);
+    target.updated = Date.now();
+    syncView.changed();
+    if (state.activePlaylist === id && !playlistDirty()) state.activePlaylist = null; // load the fresh copy
+    loadSavedPlaylist(id);
+    showView('playlist');
+  },
+
   async addAll() {
+    if (this.data && this.data.playlist) {
+      // Online playlist: add at once, each song downloads when it plays
+      const tracks = this.playlistTracks();
+      if (tracks.length) addTracks(tracks);
+      return;
+    }
     const files = ((this.data && this.data.entries) || []).filter((e) => e.kind === 'file' && e.playable);
     const all = [];
     $('#arAddAll').disabled = true;
@@ -4903,6 +5012,7 @@ const archivesView = {
     $('#arPrev').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page - 1 }, false));
     $('#arNext').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page + 1 }, false));
     $('#arAddAll').addEventListener('click', () => this.addAll());
+    $('#arOpenPl').addEventListener('click', () => this.openAsPlaylist());
     $('#arSearch').addEventListener('submit', (ev) => {
       ev.preventDefault();
       this.toggleScopeMenu(false);

@@ -26,6 +26,9 @@ small contribution – thank you to everyone who supports the project! ♥
 - **Radio**: demoscene and game music radios – SceneSat, Nectarine, CVGM, ArcadeRadio, Rainwave (6 channels), RPGamers,
   Radio PARALAX, Ericade Radio (2 channels) and Hyperadio.
   Each shows the track now playing, history, what's up next and the request list (where the radio publishes it)
+- **Online playlists**: curated playlists published at [sampl.cz/modmelo/playlist](https://sampl.cz/modmelo/playlist/)
+  (Archives → ModMelo playlists). *Open as playlist* loads one at once; each song is downloaded from its archive
+  when it plays, and the next one ahead of time
 - **Online archives**: browse and play Modarchive, Modland, Aminet, Scene.org, Amiga Remix, KWED Remix and HVSC.
   Search one archive or several at once (tick them in the search options), optionally **by composer only**:
   music the artist wrote (artist folders and credits), and on the remix sites remixes *of* the artist's tunes,
@@ -196,6 +199,14 @@ node native/test/render.mjs sidplayfp tune.sid 10   # quick test without the app
 Licences: libsidplayfp and psgplay are GPL-2.0, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0, the rest
 (HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
+
+### Online playlists
+
+`src/archives/providers/playlists.js` reads `https://sampl.cz/modmelo/playlist/index.json`
+(`{ playlists: [{ id, title, description, count, source, updated, file }] }`) and each playlist file
+(`{ title, description, source, updated, tracks: [{ rank, title, artist, group, votes, archive, url, fileName, size }] }`).
+`archive` names the archive the file is downloaded through (`modland`, `hvsc`, `sceneorg`…), so the URL must be one
+of that archive's hosts. In the app such a song is a *remote* track until it plays.
 
 ### Radios (src/radio/)
 

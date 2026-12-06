@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Online playlists.** *Archives → ModMelo playlists* lists curated playlists from
+  [sampl.cz/modmelo/playlist](https://sampl.cz/modmelo/playlist/); the first one is **Nectarine: Most voted**
+  (39 of the 100 most voted songs on Nectarine Demoscene Radio, played from Modland, HVSC and Scene.org).
+  *Open as playlist* loads it at once as a saved playlist; each song downloads when it plays and the
+  next one is fetched ahead, so playback goes on without waiting.
+
 ## 1.2.1 – 6 December 2026
 
 Android only; the desktop apps stay at 1.2.0.

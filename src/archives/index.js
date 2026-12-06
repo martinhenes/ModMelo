@@ -7,6 +7,7 @@
 */
 // Static requires so the Android build can bundle the providers (esbuild)
 const PROVIDERS = [
+  () => require('./providers/playlists.js'),
   () => require('./providers/modarchive.js'),
   () => require('./providers/modland.js'),
   () => require('./providers/aminet.js'),
@@ -35,6 +36,14 @@ function createArchives(ctx) {
     }
   }
   const byId = (id) => providers.find((p) => p.id === id);
+  const allowedUrl = (p, url) => {
+    try {
+      const u = new URL(url);
+      return u.protocol === 'https:' && (p.hosts || []).includes(u.hostname);
+    } catch {
+      return false;
+    }
+  };
   const cache = new Map();
 
   async function cached(key, fn) {
@@ -51,8 +60,12 @@ function createArchives(ctx) {
     archiveId: p.id,
     page: Math.max(1, Number(res.page) || 1),
     pages: Math.max(1, Number(res.pages) || 1),
+    playlist: res.playlist || null,
     entries: (res.entries || [])
       .filter((e) => e && e.name && (e.kind === 'dir' ? typeof e.path === 'string' : /^https:\/\//.test(e.url || '')))
+      // A file from another archive (online playlists) is downloaded through that archive,
+      // so it must be one this build has and the URL one of its hosts
+      .filter((e) => e.kind === 'dir' || !e.archiveId || e.archiveId === p.id || (byId(e.archiveId) && allowedUrl(byId(e.archiveId), e.url)))
       .map((e) => {
         if (e.kind === 'dir') return e;
         // What the player can do with the file: play it, or unpack the music inside
@@ -105,13 +118,7 @@ function createArchives(ctx) {
     // Downloads are only allowed from the hosts an archive declares
     allowed(id, url) {
       const p = byId(id);
-      if (!p || typeof url !== 'string') return false;
-      try {
-        const u = new URL(url);
-        return u.protocol === 'https:' && (p.hosts || []).includes(u.hostname);
-      } catch {
-        return false;
-      }
+      return !!p && typeof url === 'string' && allowedUrl(p, url);
     }
   };
 }

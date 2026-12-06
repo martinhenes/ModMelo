@@ -16,7 +16,7 @@
 const TOMB_DAYS = 180;
 
 // The same key the player uses to tell tracks apart
-const trackKey = (t) => (t && (t.path || t.uri || t.src || t.id)) || '';
+const trackKey = (t) => (t && ((t.remote && t.remote.url) || t.url || t.path || t.uri || t.src || t.id)) || '';
 
 function mergeMarks(a = {}, b = {}, now = Date.now()) {
   const out = {};
