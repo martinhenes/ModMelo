@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for ModMelo (paste it into the SignPath project).
+  The Windows build job (.github/workflows/build.yml) uploads a ZIP with these two files under
+  fixed names, passes the release version as the "version" parameter (package.json, e.g. 1.3.2;
+  Tauri writes it as ProductVersion into both files) and renames them to
+  ModMelo-Setup-<version>.exe and ModMelo-<version>-portable.exe after signing.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="ModMelo-Setup.exe" product-name="ModMelo" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="ModMelo-portable.exe" product-name="ModMelo" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

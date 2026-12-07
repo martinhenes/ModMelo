@@ -109,10 +109,20 @@ so the included GitHub Actions workflow (`.github/workflows/build.yml`) builds t
 and Linux (x64 and ARM64) at once after a `v*` tag is pushed (or when started manually), and names them as on
 the download page. Android is built separately (`npm run android:apk`).
 
-> The packages are not signed with a developer certificate. The macOS app is only ad-hoc signed
-> (`bundle.macOS.signingIdentity: "-"`) so that macOS does not report it as damaged. On first launch macOS says
-> it cannot verify the app: Done → System Settings → Privacy & Security → Open Anyway.
-> On Windows: SmartScreen → More info → Run anyway.
+> **Windows:** when SignPath is set up (see below), the workflow signs the installer and the portable
+> program through [SignPath](https://about.signpath.io) – [Code signing policy](CODE_SIGNING_POLICY.md).
+> Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+> Unsigned builds: SmartScreen → More info → Run anyway.
+>
+> **macOS:** the app is only ad-hoc signed (`bundle.macOS.signingIdentity: "-"`) so that macOS does not report
+> it as damaged. On first launch macOS says it cannot verify the app: Done → System Settings → Privacy &
+> Security → Open Anyway.
+
+Windows signing is turned on by the repository variable `SIGNPATH_ORGANIZATION_ID` (Settings → Secrets and
+variables → Actions → Variables) and needs the secret `SIGNPATH_API_TOKEN` (a SignPath CI user's API token);
+optionally the variables `SIGNPATH_PROJECT_SLUG` (default `ModMelo`) and `SIGNPATH_SIGNING_POLICY_SLUG`
+(default `release-signing`). The artifact configuration to use in SignPath is
+[.signpath/artifact-configuration.xml](.signpath/artifact-configuration.xml).
 
 ## Keyboard shortcuts
 

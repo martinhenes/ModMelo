@@ -88,6 +88,54 @@ jobs:
           for f in $B/bundle/deb/*.deb; do [ -f "$f" ] && cp "$f" "out/ModMelo-$V-$([ '${{ matrix.arch }}' = x64 ] && echo amd64 || echo arm64).deb"; done
           ls -la out
 
+      # Windows: sign the installer and the portable program through SignPath (SignPath Foundation
+      # certificate, see CODE_SIGNING_POLICY.md). Turned on by the repository variable
+      # SIGNPATH_ORGANIZATION_ID (the API token is the secret SIGNPATH_API_TOKEN and only reaches the
+      # SignPath step). Every release waits here until it is approved in SignPath.
+      - name: Prepare files for signing
+        id: tosign
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          mkdir -p unsigned
+          cp "out/ModMelo-Setup-$V.exe" unsigned/ModMelo-Setup.exe
+          cp "out/ModMelo-$V-portable.exe" unsigned/ModMelo-portable.exe
+
+      - name: Upload unsigned files
+        id: unsigned
+        if: steps.tosign.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-windows-${{ matrix.arch }}
+          path: unsigned/*
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: steps.tosign.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'ModMelo' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 21600
+          output-artifact-directory: signed
+          parameters: |
+            version: ${{ toJSON(steps.tosign.outputs.version) }}
+
+      - name: Use the signed files
+        if: steps.tosign.outcome == 'success'
+        shell: bash
+        run: |
+          V="${{ steps.tosign.outputs.version }}"
+          cp signed/ModMelo-Setup.exe "out/ModMelo-Setup-$V.exe"
+          cp signed/ModMelo-portable.exe "out/ModMelo-$V-portable.exe"
+          ls -la out
+
       - uses: actions/upload-artifact@v4
         with:
           name: modmelo-${{ runner.os }}-${{ matrix.arch }}
