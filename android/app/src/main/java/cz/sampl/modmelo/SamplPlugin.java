@@ -301,7 +301,7 @@ public class SamplPlugin extends Plugin {
                 c.setInstanceFollowRedirects(true);
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(60000);
-                c.setRequestProperty("User-Agent", "ModMelo/1.3.1 (Android)");
+                c.setRequestProperty("User-Agent", "ModMelo/1.3.2 (Android)");
                 int code = c.getResponseCode();
                 if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
                 File part = new File(f.getPath() + ".part");

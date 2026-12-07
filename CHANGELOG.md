@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.2 – 7 December 2026
+
+### Fixed
+
+- **Windows: the window could stay invisible and impossible to close.** Windows reports a minimized window
+  at −32000,−32000 with a size of 0×0; when the app was closed minimized (for example by the installer
+  of an update), that was saved and the next start restored an invisible sliver of a window. Such sizes are
+  no longer saved, a saved state like that is ignored (the window opens centred at its default size), and
+  the window is shown even if the page does not get to it.
+- **The close button closes the window** (also *Close window* on the Windows taskbar), on Windows, macOS and
+  Linux: since 1.1.0 the window was missing the permission to close itself after saving its size and place.
+  Closing also no longer waits for the page if it does not answer.
+
 ## 1.3.1 – 6 December 2026
 
 ### Fixed

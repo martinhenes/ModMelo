@@ -498,10 +498,21 @@ async function currentBounds() {
   return { x: Math.round(pos.x), y: Math.round(pos.y), width: Math.round(size.width), height: Math.round(size.height) };
 }
 
+// Bounds that can be restored: Windows reports a minimized window at -32000,-32000 with
+// a 0x0 size, and restoring that leaves an invisible sliver of a window
+const MIN_SIZE = { width: 340, height: 132 };
+const usableBounds = (b) =>
+  !!b && typeof b.width === 'number' && typeof b.height === 'number' &&
+  b.width >= MIN_SIZE.width && b.height >= MIN_SIZE.height && b.width <= 20000 && b.height <= 20000 &&
+  (typeof b.x !== 'number' || (b.x > -10000 && b.y > -10000));
+
 let lastBounds = null;
 async function saveWindowState() {
   try {
-    if (!(await win.isMaximized()) && !(await win.isFullscreen())) lastBounds = await currentBounds();
+    if (!(await win.isMaximized()) && !(await win.isFullscreen()) && !(await win.isMinimized())) {
+      const b = await currentBounds();
+      if (usableBounds(b)) lastBounds = b;
+    }
     await writeJson('window.json', { bounds: lastBounds, alwaysOnTop: winState.alwaysOnTop, mini: winState.mini, normalBounds: winState.normalBounds });
   } catch {
     /* not critical */
@@ -527,8 +538,10 @@ async function onScreen(b) {
 }
 
 async function setBounds(b) {
+  if (!usableBounds(b)) return;
   await win.setSize(new LogicalSize(b.width, b.height));
   if (typeof b.x === 'number' && (await onScreen(b))) await win.setPosition(new LogicalPosition(b.x, b.y));
+  else await win.center().catch(() => {});
 }
 
 const setButtons = (visible) => (PLATFORM === 'darwin' ? invoke('set_window_buttons', { visible }).catch(() => {}) : null);
@@ -559,14 +572,15 @@ async function setMini(on) {
   }
   if (on === winState.mini) return;
   if (on) {
-    winState.normalBounds = await currentBounds();
+    const nb = await currentBounds();
+    if (usableBounds(nb)) winState.normalBounds = nb;
     winState.mini = true;
     if (await win.isFullscreen()) await win.setFullscreen(false);
     if (await win.isMaximized()) await win.unmaximize();
     await win.setSize(new LogicalSize(MINI_SIZE.width, MINI_SIZE.height));
   } else {
     winState.mini = false;
-    if (winState.normalBounds) await setBounds(winState.normalBounds);
+    if (usableBounds(winState.normalBounds)) await setBounds(winState.normalBounds);
     else await win.setSize(new LogicalSize(DEFAULT_SIZE.width, DEFAULT_SIZE.height));
   }
   setButtons(!winState.mini);
@@ -582,9 +596,13 @@ async function setAlwaysOnTop(on) {
 }
 
 async function initWindow() {
-  const saved = await readJson('window.json');
+  // The window starts hidden and is shown here, whatever happens before
+  let saved = null;
   try {
-    if (saved && saved.bounds && typeof saved.bounds.width === 'number') {
+    saved = await readJson('window.json');
+    if (saved && saved.bounds && !usableBounds(saved.bounds)) saved.bounds = null; // e.g. saved while minimized
+    if (saved && saved.normalBounds && !usableBounds(saved.normalBounds)) saved.normalBounds = null;
+    if (saved && saved.bounds) {
       lastBounds = saved.bounds;
       await setBounds(saved.bounds);
     }
@@ -598,8 +616,11 @@ async function initWindow() {
       }
       if (winState.mini) setButtons(false);
     }
+  } catch {
+    /* defaults */
   } finally {
-    await win.show();
+    await win.show().catch(() => {});
+    await win.unminimize().catch(() => {});
     await win.setFocus().catch(() => {});
     emitState();
   }
@@ -608,9 +629,10 @@ async function initWindow() {
     leaveMiniIfBig();
   });
   win.onMoved(queueSave);
+  // Saving must never keep the window from closing
   win.onCloseRequested(async () => {
     clearTimeout(saveTimer);
-    await saveWindowState();
+    await Promise.race([saveWindowState(), new Promise((r) => setTimeout(r, 800))]);
   });
 }
 

@@ -575,7 +575,41 @@ fn main() {
     }
     builder
         .plugin(tauri::plugin::Builder::<tauri::Wry>::new("modmelo-local").js_init_script(init).build())
+        // Closing never waits on the page: the window's close handler (tauri-api.js) saves
+        // the window state first, but if the page does not answer, the window goes anyway
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                let w = window.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs(2));
+                    let _ = w.destroy();
+                });
+            }
+        })
         .setup(|_app| {
+            // The window starts hidden and the page shows it at its saved size and place;
+            // should that not happen (or leave it too small to see), show it here
+            if let Some(w) = _app.get_webview_window("main") {
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs(4));
+                    let hidden = !w.is_visible().unwrap_or(true);
+                    let tiny = w
+                        .inner_size()
+                        .ok()
+                        .zip(w.scale_factor().ok())
+                        .map(|(s, f)| (s.width as f64) / f < 300.0 || (s.height as f64) / f < 100.0)
+                        .unwrap_or(false);
+                    let minimized = w.is_minimized().unwrap_or(false);
+                    if hidden || (tiny && !minimized) {
+                        if tiny {
+                            let _ = w.set_size(tauri::LogicalSize::new(880.0, 560.0));
+                        }
+                        let _ = w.center();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                });
+            }
             #[cfg(debug_assertions)]
             if let Ok(file) = std::env::var("MODMELO_EVAL") {
                 if let (Some(w), Ok(script)) = (_app.get_webview_window("main"), fs::read_to_string(file)) {
