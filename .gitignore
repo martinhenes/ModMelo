@@ -6,6 +6,7 @@ mobile/www/
 
 # Tauri
 www-tauri/
+www-web/
 src-tauri/target/
 src-tauri/gen/
 

@@ -1,0 +1,371 @@
+/*
+  Web browser implementation of window.api (the desktop app gets it from src/tauri/tauri-api.js,
+  Android from src/mobile/android-api.js). Bundled by scripts/build-web.mjs into
+  www-web/web-api.js and loaded before renderer.js.
+
+  Files picked or dropped are kept in IndexedDB (as Blobs) so the playlist survives a reload;
+  they get object URLs for playback. Radios and archives go through fetch(), so only the
+  services that allow cross-origin requests (CORS) work here; the rest report an error.
+*/
+import { parseBuffer, selectCover } from 'music-metadata';
+import formats from '../shared/formats.js';
+import { allTags } from '../shared/tags.js';
+import createRegistry from '../radio/index.js';
+import { createWebIndexStore } from '../mobile/indexstore-web.js';
+import createArchives from '../archives/index.js';
+import { unpackMusic, playableName } from '../archives/unpack.js';
+
+/* global __MODMELO_VERSION__ */
+const VERSION = typeof __MODMELO_VERSION__ === 'string' ? __MODMELO_VERSION__ : '';
+const HEAD_BYTES = 1024 * 1024; // tags and covers are read from the start of the file
+const STATE_KEY = 'modmelo.web.state';
+const FILE_PREFIX = 'web-file:';
+
+// ---------------------------------------------------------------------------
+// Files: Blobs in IndexedDB, object URLs while the page is open
+// ---------------------------------------------------------------------------
+const DB_NAME = 'modmelo-web';
+let dbPromise = null;
+function db() {
+  dbPromise ||= new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('files', { keyPath: 'id' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+async function dbRun(mode, fn) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction('files', mode);
+    const out = fn(tx.objectStore('files'));
+    tx.oncomplete = () => resolve(out && 'result' in out ? out.result : undefined);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const files = new Map(); // id -> { name, blob, url }
+
+function uuid() {
+  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+}
+
+function remember(name, blob, id = uuid()) {
+  files.set(id, { name, blob, url: null });
+  dbRun('readwrite', (s) => s.put({ id, name, blob })).catch(() => {}); // storage full: this session only
+  return id;
+}
+
+const fileOf = (path) => (typeof path === 'string' && path.startsWith(FILE_PREFIX) ? files.get(path.slice(FILE_PREFIX.length)) : null);
+
+function urlOf(path) {
+  const f = fileOf(path);
+  if (!f) return '';
+  f.url ||= URL.createObjectURL(f.blob);
+  return f.url;
+}
+
+// Every stored file back into memory (Blobs from IndexedDB stay on disk until read)
+async function restoreFiles() {
+  try {
+    const all = await dbRun('readonly', (s) => s.getAll());
+    for (const r of all || []) if (!files.has(r.id)) files.set(r.id, { name: r.name, blob: r.blob, url: null });
+  } catch {
+    /* no IndexedDB (private window): nothing to restore */
+  }
+}
+
+// Files no list refers to any more are dropped (some time after a save)
+let gcTimer = 0;
+function collectGarbage(state) {
+  clearTimeout(gcTimer);
+  gcTimer = setTimeout(() => {
+    const used = new Set();
+    const add = (t) => t && typeof t.path === 'string' && t.path.startsWith(FILE_PREFIX) && used.add(t.path.slice(FILE_PREFIX.length));
+    (state.playlist || []).forEach(add);
+    (state.favorites || []).forEach(add);
+    (state.playlists || []).forEach((p) => (p.tracks || []).forEach(add));
+    for (const [id, f] of files) {
+      if (used.has(id)) continue;
+      if (f.url) URL.revokeObjectURL(f.url);
+      files.delete(id);
+      dbRun('readwrite', (s) => s.delete(id)).catch(() => {});
+    }
+  }, 5000);
+}
+
+function makeTrack(name, id) {
+  const ext = formats.extOf(name);
+  const path = FILE_PREFIX + id;
+  return {
+    id: uuid(),
+    ...formats.trackKind(ext),
+    path,
+    fileName: name,
+    src: path,
+    title: name.replace(/\.[^.]+$/, ''),
+    artist: '',
+    album: '',
+    duration: 0,
+    metaLoaded: false
+  };
+}
+
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+
+// Picked or dropped files -> tracks (only the formats the app plays)
+function tracksOf(list) {
+  return [...list]
+    .filter((f) => formats.isAudioExt(formats.extOf(f.name)))
+    .sort(byName)
+    .map((f) => makeTrack(f.name, remember(f.name, f)));
+}
+
+const AUDIO_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...Object.keys(formats.NATIVE_AUDIO)];
+
+function pick({ folder = false } = {}) {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    if (folder) input.webkitdirectory = true;
+    else input.accept = AUDIO_EXTS.map((e) => `.${e}`).join(',');
+    input.style.display = 'none';
+    let done = false;
+    const finish = (list) => {
+      if (done) return;
+      done = true;
+      input.remove();
+      resolve(tracksOf(list || []));
+    };
+    input.addEventListener('change', () => finish(input.files));
+    input.addEventListener('cancel', () => finish([]));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+// Dropped files: the renderer asks for a "path" of each File, then scans those paths
+const dropped = new Map(); // pseudo path -> File
+function pathForFile(file) {
+  const p = `drop:${uuid()}`;
+  dropped.set(p, file);
+  return p;
+}
+
+async function scanPaths(paths) {
+  const list = paths.map((p) => dropped.get(p)).filter(Boolean);
+  paths.forEach((p) => dropped.delete(p));
+  return tracksOf(list);
+}
+
+async function readHead(path, length) {
+  const f = fileOf(path);
+  if (!f) throw new Error('File not found');
+  const blob = f.blob;
+  return { bytes: new Uint8Array(await blob.slice(0, length).arrayBuffer()), size: blob.size, name: f.name };
+}
+
+function bytesToDataUrl(bytes, mime) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:${mime || 'image/jpeg'};base64,${btoa(bin)}`;
+}
+
+const TAGS_MAX_BYTES = 64 * 1024 * 1024;
+async function readTags(path) {
+  try {
+    const { bytes, size, name } = await readHead(path, TAGS_MAX_BYTES);
+    const ext = formats.extOf(name);
+    if (formats.trackKind(ext).type !== 'local') return { ok: false, error: 'not an audio file' };
+    const whole = bytes.length >= size;
+    const meta = await parseBuffer(bytes, { mimeType: formats.NATIVE_AUDIO[ext], size }, { skipPostHeaders: !whole, duration: false });
+    return { ok: true, partial: !whole, ...allTags(meta) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+async function readMeta(path, withCover) {
+  try {
+    const f = fileOf(path);
+    if (!f) return { ok: false, error: 'File not found' };
+    const ext = formats.extOf(f.name);
+    const kind = formats.trackKind(ext);
+    if (kind.type === 'module') return formats.moduleHeader((await readHead(path, 1084)).bytes, ext);
+    if (kind.type === 'chip') return formats.chipHeader((await readHead(path, 256)).bytes, ext);
+    const { bytes, size } = await readHead(path, HEAD_BYTES);
+    const meta = await parseBuffer(bytes, { mimeType: formats.NATIVE_AUDIO[ext], size }, { skipCovers: !withCover, skipPostHeaders: true, duration: false });
+    const c = meta.common;
+    const fm = meta.format;
+    let cover = null;
+    if (withCover && c.picture && c.picture.length) {
+      const pic = selectCover(c.picture) || c.picture[0];
+      cover = bytesToDataUrl(pic.data, pic.format);
+    }
+    return {
+      ok: true,
+      title: c.title || null,
+      artist: c.artist || (c.artists && c.artists.join(', ')) || null,
+      album: c.album || null,
+      year: c.year || null,
+      duration: fm.duration || 0,
+      codec: fm.codec || fm.container || null,
+      container: fm.container || null,
+      bitrate: fm.bitrate ? Math.round(fm.bitrate / 1000) : null,
+      sampleRate: fm.sampleRate || null,
+      bitsPerSample: fm.bitsPerSample || null,
+      channels: fm.numberOfChannels || null,
+      lossless: typeof fm.lossless === 'boolean' ? fm.lossless : null,
+      cover
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Radios and archives: plain fetch (cross-origin rules of the browser apply)
+// ---------------------------------------------------------------------------
+async function httpGet(url, as) {
+  const res = await fetch(url, { headers: { Accept: as === 'json' ? 'application/json' : '*/*' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  if (as === 'json') return res.json();
+  if (as === 'bytes') return new Uint8Array(await res.arrayBuffer());
+  return res.text();
+}
+
+const indexStore = createWebIndexStore({ caches: window.caches, download: (url) => httpGet(url, 'bytes') });
+const ctx = {
+  fetchJson: (url) => httpGet(url, 'json'),
+  fetchText: (url) => httpGet(url, 'text'),
+  postJson: async (url, body) => {
+    const res = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    return res.json();
+  },
+  indexText: (spec) => indexStore.indexText(spec)
+};
+const radios = createRegistry(ctx);
+const archives = createArchives(ctx);
+
+// Downloads of this session (URL -> tracks), so a song is not fetched twice
+const archiveCache = new Map();
+
+async function archiveGet(id, entry) {
+  try {
+    const url = entry && entry.url;
+    if (!archives.allowed(id, url)) return { ok: false, error: 'not allowed' };
+    if (archiveCache.has(url)) return { ok: true, tracks: archiveCache.get(url).map((t) => ({ ...t, id: uuid() })) };
+    let urlName = '';
+    try {
+      urlName = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+    } catch {
+      /* keep the entry name */
+    }
+    const name = String(entry.fileName || urlName || entry.name || 'file');
+    const ext = formats.extOf(name);
+    let list;
+    if (['lha', 'lzh', 'zip'].includes(ext)) {
+      const music = await unpackMusic(name, await httpGet(url, 'bytes'));
+      if (!music) return { ok: false, error: 'unsupported' };
+      if (!music.length) return { ok: false, error: 'no-music' };
+      list = music.map((f) => ({ name: f.name, blob: new Blob([f.data]) }));
+    } else {
+      const playName = formats.isAudioExt(ext) ? name : playableName(name);
+      if (!playName) return { ok: false, error: 'unsupported' };
+      list = [{ name: playName, blob: new Blob([await httpGet(url, 'bytes')]) }];
+    }
+    const tracks = list.map((f) => makeTrack(f.name, remember(f.name, f.blob)));
+    archiveCache.set(url, tracks);
+    return { ok: true, tracks };
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    // a request the site does not allow from a web page ends as a TypeError ("Failed to fetch")
+    return { ok: false, error: /Failed to fetch|NetworkError|Load failed/i.test(msg) ? 'Not available in the web version (the site does not allow it)' : msg };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Export WAV: the file is downloaded by the browser
+// ---------------------------------------------------------------------------
+async function writeBytes(name, bytes) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// ---------------------------------------------------------------------------
+// window.api
+// ---------------------------------------------------------------------------
+window.api = {
+  platform: 'web',
+  web: true,
+  openFiles: () => pick(),
+  openFolder: () => pick({ folder: true }),
+  scanPaths,
+  pathForFile,
+  readMeta,
+  readTags,
+  mediaUrl: (track) => urlOf(track.path) || track.src,
+  resolveStream: async (url) => {
+    if (typeof url !== 'string') return url;
+    if (/\.(pls|m3u|asx|xspf)$/i.test(url.split(/[?#]/)[0])) {
+      try {
+        return formats.parsePlaylistText(await ctx.fetchText(url)) || url;
+      } catch {
+        /* keep the original URL */
+      }
+    }
+    return url;
+  },
+  radioList: async () => radios.list(),
+  radioInfo: (radioId, channelId) => radios.info(radioId, channelId),
+  archiveList: async () => archives.list(),
+  archiveBrowse: (id, path, page) => archives.browse(id, path, page),
+  archiveSearch: (id, query, page, opts) => archives.search(id, query, page, opts || {}),
+  archiveGet,
+  loadState: async () => {
+    await restoreFiles();
+    try {
+      return JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+    } catch {
+      return null;
+    }
+  },
+  saveState: async (s) => {
+    collectGarbage(s);
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(s));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  saveDialog: async (name) => name,
+  writeBytes,
+  showItem: async () => {},
+  openExternal: async (url) => {
+    if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener');
+  },
+  appInfo: async () => {
+    const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';
+    return { version: VERSION, electron: '', chrome, platform: 'Web', arch: '', userData: '' };
+  },
+  companions: async () => [],
+  setStrings: async () => {},
+  setMini: async () => {},
+  setAlwaysOnTop: async () => {},
+  toggleMaximize: async () => {},
+  onWindowState: () => () => {},
+  mediaUpdate: () => {},
+  onMediaAction: () => () => {}
+};

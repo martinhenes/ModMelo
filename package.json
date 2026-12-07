@@ -12,6 +12,7 @@
     "dist": "tauri build",
     "dist:mac": "tauri build --target aarch64-apple-darwin && tauri build --target x86_64-apple-darwin",
     "web:tauri": "node scripts/build-tauri.mjs",
+    "web": "node scripts/build-web.mjs",
     "android:web": "node scripts/build-android.mjs",
     "android:sync": "node scripts/build-android.mjs && cap sync android",
     "android:apk": "node scripts/build-android.mjs && cap sync android && cd android && ./gradlew assembleRelease"

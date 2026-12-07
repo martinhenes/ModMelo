@@ -1655,9 +1655,16 @@ dialog input:focus { border-color: var(--accent); }
 .platform-android #btnMini,
 .platform-android #btnMiniExit,
 .platform-android [data-action="mini"],
-.platform-android #setOnTop { display: none !important; }
+.platform-android #setOnTop,
+.platform-web #btnPin,
+.platform-web #btnMini,
+.platform-web #btnMiniExit,
+.platform-web [data-action="mini"],
+.platform-web #setOnTop { display: none !important; }
 .platform-android .set-row:has(#setOnTop),
-.platform-android .set-row:has([data-action="mini"]) { display: none; }
+.platform-android .set-row:has([data-action="mini"]),
+.platform-web .set-row:has(#setOnTop),
+.platform-web .set-row:has([data-action="mini"]) { display: none; }
 .platform-android .topbar { -webkit-app-region: none; padding-left: 8px; padding-right: 8px; }
 .platform-android .app {
   height: 100dvh;
