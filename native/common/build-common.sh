@@ -13,7 +13,7 @@ link_engine() {
   emcc $CFLAGS_COMMON "$@" \
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createEngine \
     -sENVIRONMENT=worker,node -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 \
-    -sEXPORTED_FUNCTIONS="$EXPORTS" \
+    -sEXPORTED_FUNCTIONS="$EXPORTS${EXTRA_EXPORTS:+,$EXTRA_EXPORTS}" \
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString,stringToUTF8,lengthBytesUTF8 \
     -o "$OUT/$name.js"
   echo "built $OUT/$name.js ($(wc -c < "$OUT/$name.js" | tr -d ' ') bytes)"

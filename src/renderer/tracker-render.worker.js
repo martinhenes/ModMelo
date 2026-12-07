@@ -1,15 +1,17 @@
 /*
-  Renders a tracker module to a 16-bit stereo WAV with libopenmpt (or pt2-clone for a .mod
-  that plays with it), off the audio thread. Uses its own module instance, so the module
-  that is playing is not disturbed.
+  Renders a tracker module to a 16-bit stereo WAV with the engine it plays with (libopenmpt,
+  pt2-clone, libxmp or libmikmod) and the same options, off the audio thread. Uses its own
+  module instance, so the module that is playing is not disturbed.
 
-  Message in:   { buf, sampleRate, stereo, muted: [channel indexes], engine: 'openmpt' | 'pt2' }
+  Message in:   { buf, sampleRate, stereo, muted: [channel indexes], engine, opts, ext }
   Messages out: { cmd: 'progress', p }  (0…1)
                 { cmd: 'done', wav, seconds }  (wav: ArrayBuffer, transferred)
                 { cmd: 'err', val }
 */
 import libopenmptPromise from './vendor/libopenmpt.worklet.js';
 import createPt2 from './engines/pt2.js';
+import createXmp from './engines/xmp.js';
+import createMikmod from './engines/mikmod.js';
 
 // Same as tracker.worklet.js: channel muting goes through libopenmpt's "interactive"
 // extension, whose function pointers need the wasm table the build does not export.
@@ -41,6 +43,23 @@ const ready = libopenmptPromise().then((m) => {
 const IFACE_SET_CHANNEL_MUTE = 10;
 const RENDER_STEREOSEPARATION = 2;
 const RENDER_INTERPOLATIONFILTER = 3;
+const RENDER_VOLUMERAMPING = 4;
+// The same tables as tracker.worklet.js
+const OPENMPT_RESAMPLERS = {
+  amiga: [1, 'auto', 0],
+  a500: [1, 'a500', 0],
+  a1200: [1, 'a1200', 0],
+  unfiltered: [1, 'unfiltered', 0],
+  none: [0, 'auto', 1],
+  linear: [0, 'auto', 2],
+  cubic: [0, 'auto', 4],
+  sinc: [0, 'auto', 8]
+};
+const TRK_PARAMS = {
+  xmp: { interp: 1, paula: 2, mode: 3, vblank: 4 },
+  mikmod: { interp: 1, hq: 2, reverb: 3, surround: 4, lowpass: 5 }
+};
+const TRK_FACTORIES = { xmp: createXmp, mikmod: createMikmod };
 const CHUNK = 16384; // frames per read
 
 function withStr(s, fn) {
@@ -92,7 +111,7 @@ function wavHeader(frames, rate) {
   return new Uint8Array(h.buffer);
 }
 
-function render({ buf, sampleRate = 48000, stereo = 100, muted = [] }) {
+function render({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }) {
   const bytes = new Uint8Array(buf);
   const filePtr = lib._malloc(bytes.byteLength);
   lib.HEAPU8.set(bytes, filePtr);
@@ -106,8 +125,11 @@ function render({ buf, sampleRate = 48000, stereo = 100, muted = [] }) {
     // The same settings as playback (tracker.worklet.js), so the file sounds the same
     lib._openmpt_module_set_repeat_count(mod, 0);
     lib._openmpt_module_set_render_param(mod, RENDER_STEREOSEPARATION, stereo);
-    lib._openmpt_module_set_render_param(mod, RENDER_INTERPOLATIONFILTER, 0);
-    withStr('render.resampler.emulate_amiga', (k) => withStr('1', (v) => lib._openmpt_module_ctl_set(mod, k, v)));
+    const [amiga, type, taps] = OPENMPT_RESAMPLERS[opts.resampler] || OPENMPT_RESAMPLERS.amiga;
+    withStr('render.resampler.emulate_amiga', (k) => withStr(String(amiga), (v) => lib._openmpt_module_ctl_set(mod, k, v)));
+    withStr('render.resampler.emulate_amiga_type', (k) => withStr(type, (v) => lib._openmpt_module_ctl_set(mod, k, v)));
+    lib._openmpt_module_set_render_param(mod, RENDER_INTERPOLATIONFILTER, taps);
+    lib._openmpt_module_set_render_param(mod, RENDER_VOLUMERAMPING, Number.isFinite(opts.ramp) ? opts.ramp : -1);
     const channels = lib._openmpt_module_get_num_channels(mod);
     if (muted.length) {
       const setMute = muteFn(ext);
@@ -153,28 +175,17 @@ function render({ buf, sampleRate = 48000, stereo = 100, muted = [] }) {
   }
 }
 
-// pt2-clone (ProTracker 2.3D): the same replay as playback with that engine
-async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [] }) {
-  const pt = await createPt2();
-  const bytes = new Uint8Array(buf);
-  const p = pt._malloc(bytes.byteLength);
-  pt.HEAPU8.set(bytes, p);
-  const ok = pt._pt2_open(p, bytes.byteLength, sampleRate) === 0;
-  pt._free(p);
-  if (!ok) return null; // not a ProTracker MOD: libopenmpt renders it
-  pt._pt2_stereo(stereo);
-  for (const c of muted) pt._pt2_mute(c, 1);
-  const duration = pt._pt2_duration();
-  const left = pt._malloc(4 * CHUNK);
-  const right = pt._malloc(4 * CHUNK);
+// Pulls `read(left, right, frames)` until the end into a 16-bit WAV
+function encode(heapF32, read, left, right, sampleRate, duration) {
   const chunks = [];
   let frames = 0;
   let lastPost = 0;
   for (;;) {
-    const n = pt._pt2_render(left, right, CHUNK);
+    const n = read(left, right, CHUNK);
     if (!n) break;
-    const L = pt.HEAPF32.subarray(left >> 2, (left >> 2) + n);
-    const R = pt.HEAPF32.subarray(right >> 2, (right >> 2) + n);
+    const heap = heapF32();
+    const L = heap.subarray(left >> 2, (left >> 2) + n);
+    const R = heap.subarray(right >> 2, (right >> 2) + n);
     const pcm = new Int16Array(n * 2);
     for (let i = 0; i < n; i++) {
       const l = Math.max(-1, Math.min(1, L[i]));
@@ -190,7 +201,6 @@ async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [] }) 
       postMessage({ cmd: 'progress', p: Math.min(1, frames / sampleRate / duration) });
     }
   }
-  pt._pt2_close();
   const out = new Uint8Array(44 + frames * 4);
   out.set(wavHeader(frames, sampleRate), 0);
   let at = 44;
@@ -201,11 +211,56 @@ async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [] }) 
   return { wav: out.buffer, seconds: frames / sampleRate };
 }
 
+// pt2-clone (ProTracker 2.3D): the same replay as playback with that engine
+async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }) {
+  const pt = await createPt2();
+  const bytes = new Uint8Array(buf);
+  pt._pt2_vblank(opts.vblank ? 1 : 0);
+  pt._pt2_model(opts.model === 'a500' ? 1 : 0);
+  pt._pt2_led(opts.led === 'off' ? 1 : opts.led === 'on' ? 2 : 0);
+  const p = pt._malloc(bytes.byteLength);
+  pt.HEAPU8.set(bytes, p);
+  const ok = pt._pt2_open(p, bytes.byteLength, sampleRate) === 0;
+  pt._free(p);
+  if (!ok) return null; // not a ProTracker MOD: libopenmpt renders it
+  pt._pt2_stereo(stereo);
+  for (const c of muted) pt._pt2_mute(c, 1);
+  const duration = pt._pt2_duration();
+  const left = pt._malloc(4 * CHUNK);
+  const right = pt._malloc(4 * CHUNK);
+  const res = encode(() => pt.HEAPF32, (l, r, n) => pt._pt2_render(l, r, n), left, right, sampleRate, duration);
+  pt._pt2_close();
+  return res;
+}
+
+// libxmp / libmikmod (trk_* interface)
+async function renderTrk({ buf, sampleRate = 48000, stereo = 100, muted = [], engine, opts = {} }) {
+  const m = await TRK_FACTORIES[engine]();
+  const bytes = new Uint8Array(buf);
+  m._trk_set(0, stereo);
+  for (const [key, id] of Object.entries(TRK_PARAMS[engine])) {
+    const v = opts[key];
+    if (v !== undefined) m._trk_set(id, typeof v === 'boolean' ? (v ? 1 : 0) : Number(v) || 0);
+  }
+  const p = m._malloc(bytes.byteLength);
+  m.HEAPU8.set(bytes, p);
+  const ok = m._trk_open(p, bytes.byteLength, sampleRate) === 0;
+  m._free(p);
+  if (!ok) return null;
+  for (const c of muted) m._trk_mute(c, 1);
+  const left = m._malloc(4 * CHUNK);
+  const right = m._malloc(4 * CHUNK);
+  const res = encode(() => m.HEAPF32, (l, r, n) => m._trk_render(l, r, n), left, right, sampleRate, m._trk_duration());
+  m._trk_close();
+  return res;
+}
+
 self.onmessage = (e) => {
   ready
     .then(async () => {
-      const done = e.data.engine === 'pt2' ? await renderPt2(e.data) : null;
-      const { wav, seconds } = done || render(e.data);
+      const { engine } = e.data;
+      const done = engine === 'pt2' ? await renderPt2(e.data) : TRK_FACTORIES[engine] ? await renderTrk(e.data) : null;
+      const { wav, seconds } = done || render(engine === 'openmpt' ? e.data : { ...e.data, opts: {} });
       postMessage({ cmd: 'done', wav, seconds }, [wav]);
     })
     .catch((err) => postMessage({ cmd: 'err', val: String((err && err.message) || err) }));

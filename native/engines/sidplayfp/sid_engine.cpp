@@ -1,6 +1,13 @@
 /* Commodore 64 SID engine: libsidplayfp 3.1.2 + libresidfp 1.3.0 (GPL-2.0+).
-   Emulation: reSIDfp (ReSIDfpBuilder); the bundled SIDLite is used only if
-   reSIDfp cannot be set up. */
+   Emulation, picked with eng_set_option(OPT_EMU): reSIDfp (ReSIDfpBuilder, default),
+   the classic reSID 1.0 from VICE (ReSIDBuilder, ported from libsidplayfp 2.9.0, see
+   resid-builder/) or the light SIDLite. SIDLite is also the fallback when the chosen
+   emulation cannot be set up.
+
+   Options (eng_set_option): the SID model and C64 clock (automatic = as the tune says),
+   filter, digi boost, sampling quality, reSIDfp's filter curves and combined waveforms,
+   reSID's 6581 filter bias. eng_set_option() returns 1 when the option needs
+   eng_reconfigure() (a C64 restart; the app then seeks back), 0 when applied at once. */
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,6 +22,7 @@
 #include "sidplayfp/SidInfo.h"
 #include "builders/sidlite-builder/sidlite.h"
 #include "builders/residfp-builder/residfp.h"
+#include "resid-builder/resid.h"
 
 // Overridable for benchmarking: sampling method and forcing SIDLite.
 #ifndef SID_SAMPLING
@@ -28,6 +36,17 @@ namespace {
 
 constexpr unsigned CYCLES = 5000;              // ~5 ms per emulation step
 constexpr double MAX_SEEK_SECONDS = 15 * 60;   // bound for seek fast-forward (~45x realtime)
+
+enum { EMU_RESIDFP = 0, EMU_RESID = 1, EMU_SIDLITE = 2 };
+enum {
+  OPT_EMU = 0, OPT_MODEL = 1, OPT_CLOCK = 2, OPT_FILTER = 3, OPT_DIGIBOOST = 4, OPT_SAMPLING = 5,
+  OPT_F6581_CURVE = 6, OPT_F8580_CURVE = 7, OPT_F6581_RANGE = 8, OPT_CWS = 9, OPT_BIAS = 10, OPT_COUNT
+};
+// Defaults: reSIDfp, model/clock as the tune says (6581/PAL when it does not), filter on,
+// no digi boost, resampling, filter curves at the library's 0.5, average waveforms, no bias
+double opts[OPT_COUNT] = { EMU_RESIDFP, 0, 0, 1, 0, 1, 0.5, 0.5, 0.5, 0, 0 };
+int emu_used = EMU_RESIDFP;
+bool muted[3][4] = {};  // SID chip x voice (3 = samples), kept across restarts
 
 sidplayfp *engine = nullptr;
 sidbuilder *builder = nullptr;
@@ -62,24 +81,59 @@ void free_engine() {
   delete builder; builder = nullptr;
 }
 
-/* Create the player with reSIDfp (or SIDLite) emulation. */
-bool setup_engine(bool residfp) {
+SidConfig::sid_cw_t cws_of(double v) {
+  return v >= 2 ? SidConfig::STRONG : v >= 1 ? SidConfig::WEAK : SidConfig::AVERAGE;
+}
+
+/* Options that change a running emulation without a restart */
+void apply_live() {
+  if (!builder) return;
+  if (emu_used == EMU_RESIDFP) {
+    auto *b = static_cast<ReSIDfpBuilder *>(builder);
+    b->filter6581Curve(opts[OPT_F6581_CURVE]);
+    b->filter8580Curve(opts[OPT_F8580_CURVE]);
+    b->filter6581Range(opts[OPT_F6581_RANGE]);
+    b->combinedWaveformsStrength(cws_of(opts[OPT_CWS]));
+  } else if (emu_used == EMU_RESID) {
+    static_cast<ReSIDBuilder *>(builder)->bias(opts[OPT_BIAS]);
+  }
+  if (engine && tune)
+    for (unsigned i = 0; i < engine->installedSIDs(); i++) engine->filter(i, opts[OPT_FILTER] != 0);
+}
+
+/* Create the player with the given emulation */
+bool setup_engine(int emu) {
   free_engine();
   engine = new sidplayfp();
-  if (residfp) {
-    auto *b = new ReSIDfpBuilder("reSIDfp");  // filter curves left at library defaults
+  emu_used = emu;
+  if (emu == EMU_RESIDFP) {
+    auto *b = new ReSIDfpBuilder("reSIDfp");
+    b->filter6581Curve(opts[OPT_F6581_CURVE]);
+    b->filter8580Curve(opts[OPT_F8580_CURVE]);
+    b->filter6581Range(opts[OPT_F6581_RANGE]);
+    b->combinedWaveformsStrength(cws_of(opts[OPT_CWS]));
     builder = b;
     emu_name = "reSIDfp (libresidfp 1.3.0)";
+  } else if (emu == EMU_RESID) {
+    auto *b = new ReSIDBuilder("reSID");
+    b->bias(opts[OPT_BIAS]);
+    builder = b;
+    emu_name = "reSID 1.0 (VICE)";
   } else {
     builder = new SIDLiteBuilder("SIDLite");
     emu_name = "SIDLite (libsidplayfp 3.1.2)";
   }
   SidConfig cfg;
   cfg.frequency = (uint_least32_t)rate;
-  cfg.samplingMethod = residfp ? SID_SAMPLING : SidConfig::INTERPOLATE;
+  cfg.samplingMethod = emu == EMU_SIDLITE ? SidConfig::INTERPOLATE
+    : opts[OPT_SAMPLING] != 0 ? SidConfig::RESAMPLE_INTERPOLATE : SidConfig::INTERPOLATE;
   cfg.sidEmulation = builder;
-  cfg.defaultC64Model = SidConfig::PAL;
-  cfg.defaultSidModel = SidConfig::MOS6581;
+  const int clock = (int)opts[OPT_CLOCK], model = (int)opts[OPT_MODEL];
+  cfg.defaultC64Model = clock == 2 ? SidConfig::NTSC : SidConfig::PAL;
+  cfg.forceC64Model = clock != 0;
+  cfg.defaultSidModel = model == 2 ? SidConfig::MOS8580 : SidConfig::MOS6581;
+  cfg.forceSidModel = model != 0;
+  cfg.digiBoost = opts[OPT_DIGIBOOST] != 0;
   cfg.powerOnDelay = 0;  // fixed (default is random) -> deterministic restarts/seeks
   if (!engine->config(cfg)) { set_error(engine->error()); return false; }
   return true;
@@ -89,7 +143,10 @@ bool setup_engine(bool residfp) {
 bool restart(int sub) {
   tune->selectSong(sub + 1);  // SID songs are 1-based
   if (!engine->load(tune)) { set_error(rsid_hint(engine->error())); return false; }
-  for (unsigned i = 0; i < engine->installedSIDs(); i++) engine->filter(i, true);
+  for (unsigned i = 0; i < engine->installedSIDs(); i++) {
+    engine->filter(i, opts[OPT_FILTER] != 0);
+    for (unsigned v = 0; v < 4 && i < 3; v++) engine->mute(i, v, muted[i][v]);  // true = muted
+  }
   engine->initMixer(true);
   int need = engine->getBufSize(CYCLES);
   if (need < 2) need = 4096;
@@ -160,12 +217,13 @@ int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
   if (start < 0 || start >= (int)ti->songs()) start = 0;
   std::string residfp_err;
   bool ok = false;
-  if (!SID_FORCE_SIDLITE) {
-    ok = setup_engine(true) && restart(start);
+  const int emu = SID_FORCE_SIDLITE ? EMU_SIDLITE : (int)opts[OPT_EMU];
+  if (emu != EMU_SIDLITE) {
+    ok = setup_engine(emu) && restart(start);
     if (!ok) residfp_err = err;
   }
   if (!ok) {  // fallback: built-in SIDLite
-    ok = setup_engine(false) && restart(start);
+    ok = setup_engine(EMU_SIDLITE) && restart(start);
     if (!ok) {
       std::string e = residfp_err.empty() ? err : residfp_err + "; " + err;
       eng_close(); err = e; return -4;
@@ -294,13 +352,93 @@ const char *eng_info(void) {
   append_json_str(info, emu_name);
   info += ",\"comment\":";
   append_json_str(info, comment.c_str());
-  info += ",\"subsongNames\":[]}";
+  info += ",\"subsongNames\":[]";
+  // For the SID view: the tune's addresses and sizes, chips, speed
+  char hex[16];
+  auto addr = [&](const char *key, unsigned v) {
+    snprintf(hex, sizeof hex, "%u", v);
+    info += ",\""; info += key; info += "\":"; info += hex;
+  };
+  addr("loadAddr", ti->loadAddr());
+  addr("initAddr", ti->initAddr());
+  addr("playAddr", ti->playAddr());
+  addr("dataLen", ti->dataFileLen());
+  addr("c64Len", ti->c64dataLen());
+  const char *compat = "C64";
+  switch (ti->compatibility()) {
+    case SidTuneInfo::COMPATIBILITY_PSID: compat = "PSID"; break;
+    case SidTuneInfo::COMPATIBILITY_R64: compat = "R64"; break;
+    case SidTuneInfo::COMPATIBILITY_BASIC: compat = "BASIC"; break;
+    default: break;
+  }
+  info += ",\"compat\":\""; info += compat; info += "\"";
+  info += ",\"speed\":\""; info += ti->songSpeed() == SidTuneInfo::SPEED_VBI ? "VBI" : "CIA"; info += "\"";
+  // the chips that play: address and model (the forced one, else the tune's; 6581 when it does not say)
+  const int force = (int)opts[OPT_MODEL];
+  info += ",\"chips\":[";
+  for (int i = 0; i < sids && i < 3; i++) {
+    unsigned base = ti->sidChipBase(i);
+    if (!base) base = i == 0 ? 0xD400 : 0;
+    const SidTuneInfo::model_t m = ti->sidModel(i);
+    const char *model = force == 2 ? "8580" : force == 1 ? "6581" : m == SidTuneInfo::SIDMODEL_8580 ? "8580" : "6581";
+    snprintf(hex, sizeof hex, "%u", base);
+    if (i) info += ',';
+    info += "{\"addr\":"; info += hex; info += ",\"model\":\""; info += model; info += "\"}";
+  }
+  info += "]";
+  const int clk = (int)opts[OPT_CLOCK];
+  info += ",\"clockUsed\":\"";
+  info += clk == 2 ? "NTSC" : clk == 1 ? "PAL" : ti->clockSpeed() == SidTuneInfo::CLOCK_NTSC ? "NTSC" : "PAL";
+  info += "\"}";
   return info.c_str();
 }
 
 const char *eng_error(void) { return err.c_str(); }
 
+/* Set an option (OPT_*). Returns 1 when it takes eng_reconfigure() to apply to the
+   tune that is loaded, 0 when it applied at once (or nothing is loaded). */
+EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  if (key < 0 || key >= OPT_COUNT) return 0;
+  if (opts[key] == value) return 0;
+  opts[key] = value;
+  if (!engine || !tune) return 0;
+  switch (key) {
+    case OPT_FILTER: case OPT_F6581_CURVE: case OPT_F8580_CURVE: case OPT_F6581_RANGE: case OPT_CWS: case OPT_BIAS:
+      apply_live();
+      return 0;
+    default:
+      return 1;
+  }
+}
+
+/* The registers of each SID as last written ($D400-$D41F of every chip, 32 bytes each)
+   into out (room for 3 chips); returns the number of chips */
+EMSCRIPTEN_KEEPALIVE int eng_sid_regs(uint8_t *out) {
+  if (!engine || !tune) return 0;
+  int n = 0;
+  for (unsigned i = 0; i < engine->installedSIDs() && i < 3; i++, n++)
+    if (!engine->getSidStatus(i, out + i * 32)) memset(out + i * 32, 0, 32);
+  return n;
+}
+
+/* Mute a voice (0-2) or the samples (3) of a SID chip; kept for the next subsongs */
+EMSCRIPTEN_KEEPALIVE void eng_mute(int sid, int voice, int on) {
+  if (sid < 0 || sid >= 3 || voice < 0 || voice > 3) return;
+  muted[sid][voice] = on != 0;
+  if (engine && tune) engine->mute((unsigned)sid, (unsigned)voice, on != 0);
+}
+
+/* Set the emulation up again with the options and restart the current subsong
+   (the app seeks back to where it was) */
+EMSCRIPTEN_KEEPALIVE int eng_reconfigure(void) {
+  if (!tune) return -1;
+  bool ok = setup_engine((int)opts[OPT_EMU]) && restart(cur_sub);
+  if (!ok) ok = setup_engine(EMU_SIDLITE) && restart(cur_sub);
+  return ok ? 0 : -1;
+}
+
 void eng_close(void) {
+  memset(muted, 0, sizeof muted);
   free_engine();
   delete tune; tune = nullptr;
   filedata.clear();

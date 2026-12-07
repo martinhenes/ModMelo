@@ -6,8 +6,12 @@
 
   Messages from the main thread:
     feed {port}                                   connect to the worklet
-    load {engine, buf, ext, sampleRate, sub, limit, fade}
+    load {engine, buf, ext, sampleRate, sub, limit, fade, opts}
     start {sub}        seek {t}        limit {limit, fade}        stop
+    regs {on}          SID view: snapshots of the SID registers (every 10 ms of song time)
+    mute {sid, voice, on}   SID voice (3 = samples) on/off
+    opts {opts: [[key, value]…], t}  engine options (eng_set_option, SID only so far); those that
+                                   need a restart set the emulation up again and come back here
   Messages to the main thread: meta {...}, error {message}
 */
 const BLOCK = 4096;
@@ -25,6 +29,8 @@ let known = false;
 let cfg = { limit: 180, fade: 4 };
 let current = { sub: 0, subs: 1, duration: 0, info: {} };
 let outPtr = 0;
+let regsOn = false;      // the SID view wants register snapshots
+let regsPtr = 0;
 
 function loadEngine(name) {
   if (!/^[a-z0-9]+$/.test(name)) throw new Error('Invalid engine');
@@ -45,6 +51,14 @@ function readInfo() {
   } catch {
     return {};
   }
+}
+
+// Engine options: [[key, value]…]; true when one of them needs eng_reconfigure()
+function setOptions(list) {
+  let restart = false;
+  if (!m || !m._eng_set_option || !Array.isArray(list)) return false;
+  for (const [k, v] of list) if (m._eng_set_option(k, Number(v)) === 1) restart = true;
+  return restart;
 }
 
 function applyLimit() {
@@ -82,7 +96,7 @@ function render(want) {
   let left = want;
   while (left > 0 && !ended) {
     const n = Math.min(BLOCK, left, limitFrames - frames);
-    const got = n > 0 ? m._eng_render(outPtr, n) : 0;
+    const got = n > 0 ? (regsOn && m._eng_sid_regs ? renderWithRegs(n) : m._eng_render(outPtr, n)) : 0;
     if (got <= 0) {
       ended = true;
       feed.postMessage({ cmd: 'eos', gen });
@@ -106,14 +120,43 @@ function render(want) {
   }
 }
 
+// Renders n frames in 10 ms steps and posts the SID registers after each one, with the song
+// time they belong to (the UI shows the snapshot of the time it hears)
+function renderWithRegs(n) {
+  if (!regsPtr) regsPtr = m._malloc(96);
+  const step = Math.max(64, Math.round(rate / 100));
+  const snaps = [];
+  let sids = 0;
+  let got = 0;
+  while (got < n) {
+    const k = m._eng_render(outPtr + got * 8, Math.min(step, n - got));
+    if (k <= 0) break;
+    got += k;
+    sids = m._eng_sid_regs(regsPtr);
+    snaps.push((frames + got) / rate, m.HEAPU8.slice(regsPtr, regsPtr + sids * 32));
+  }
+  if (snaps.length) {
+    const times = new Float64Array(snaps.length / 2);
+    const data = new Uint8Array(times.length * sids * 32);
+    for (let i = 0; i < times.length; i++) {
+      times[i] = snaps[i * 2];
+      data.set(snaps[i * 2 + 1], i * sids * 32);
+    }
+    self.postMessage({ cmd: 'regs', gen, sids, times, data }, [times.buffer, data.buffer]);
+  }
+  return got;
+}
+
 async function load(d) {
   const mod = await loadEngine(d.engine);
   if (m) {
     m._eng_close();
     if (outPtr) m._free(outPtr);
+    if (regsPtr) m._free(regsPtr);
   }
   m = mod;
   outPtr = 0;
+  regsPtr = 0;
   rate = d.sampleRate;
   cfg = { limit: d.limit || 180, fade: d.fade ?? 4 };
   // Optional extras (AdPlug): the song's real file name and companion files
@@ -133,6 +176,7 @@ async function load(d) {
       m._free(dp);
     }
   }
+  setOptions(d.opts);
   const bytes = new Uint8Array(d.buf);
   const p = m._malloc(bytes.length);
   m.HEAPU8.set(bytes, p);
@@ -174,6 +218,26 @@ self.onmessage = async (e) => {
           ended = false;
           flush(t);
         }
+        break;
+      }
+      case 'regs':
+        regsOn = !!d.on;
+        break;
+      case 'mute':
+        if (m && m._eng_mute) m._eng_mute(d.sid, d.voice, d.on ? 1 : 0);
+        break;
+      case 'opts': {
+        if (!setOptions(d.opts) || !m || !m._eng_reconfigure) break;
+        // the emulation is set up again: same subsong, back to the same time
+        const t = Number.isFinite(d.t) ? d.t : frames / rate; // the time heard now (the UI's)
+        if (m._eng_reconfigure() !== 0) throw new Error(m.UTF8ToString(m._eng_error()) || 'Player error');
+        current.info = readInfo();
+        self.postMessage({ cmd: 'meta', sub: current.sub, subs: current.subs, duration: current.duration, known, info: current.info, keep: true });
+        const at = Math.max(0, Math.min(t, current.duration - 0.25));
+        if (at > 0 && m._eng_seek(at) === 0) frames = Math.round(at * rate);
+        else frames = 0;
+        ended = false;
+        flush(frames / rate);
         break;
       }
       case 'limit':

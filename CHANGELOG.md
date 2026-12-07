@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Choose the player for each module format.** The new button next to the ♥ in the player bar opens a panel
+  with the players for the format that is playing (for .MOD: libopenmpt, ProTracker 2.3D, libxmp and MikMod;
+  XM, S3M, IT and others: libopenmpt, libxmp and MikMod) and, below it, the main settings of the chosen one.
+  Changes apply at once and the song goes on from the same spot. The choice per format and the settings are
+  remembered and synced; a file the chosen player cannot open plays with libopenmpt.
+- **Two new module players:** [libxmp](https://github.com/libxmp/libxmp) 4.7.4 (Extended Module Player, with its
+  Amiga A500 Paula mixer) and [libmikmod](https://github.com/sezero/mikmod) 3.3.16 (the classic MikMod with
+  reverb and surround). Pattern view, channel muting and Export WAV work with both.
+- **Player settings:** libopenmpt – resampling (Amiga automatic/A500/A1200/unfiltered, none, linear, cubic,
+  sinc) and volume ramping; ProTracker 2.3D – Amiga model, LED filter (as the song sets it, always off or on)
+  and VBlank timing; libxmp – interpolation, Paula mixer, replay quirks (ProTracker, NoiseTracker, FT2, ST3, IT…)
+  and VBlank timing; MikMod – interpolation, high-quality mixer, reverb, surround and low-pass filter.
+  Stereo separation is shared by all of them.
+- **Three emulators for C64 SID music** in the same panel: reSIDfp (as before), the classic **reSID 1.0**
+  from VICE (new) and the light **SIDLite**. Settings: SID model and C64 clock (as the tune says, or forced
+  6581/8580 and PAL/NTSC), filter, reSIDfp's 6581/8580 filter curves, 6581 filter range and combined waveforms,
+  reSID's 6581 filter bias, digi boost and high-quality resampling. Filter settings change at once; the others
+  restart the emulation and come back to the same spot and subsong.
+- **SID view.** While C64 music plays, the Patterns screen shows the SID instead of patterns, in the look of
+  the pattern view: oscilloscopes on top (the output and each voice – its waveform at its pulse width, as loud
+  as its envelope; click a voice to mute it), below them the tune's data (load/init/play address, chips,
+  compatibility, clock, sizes) and the registers of every SID chip as the music writes them: note, frequency,
+  pulse width, ADSR, waveform, control bits (test/ring/sync/gate) and the filter (mode, cutoff, resonance,
+  voices, volume); *Samples* switches the chip's digis on and off. It follows what is heard, 10 ms at a time.
+
 ## 1.3.2 – 7 December 2026
 
 ### Fixed

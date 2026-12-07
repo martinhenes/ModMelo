@@ -48,8 +48,9 @@ compiled to WebAssembly (see [native/](native/)).
 | Family | Extensions | Player |
 | --- | --- | --- |
 | Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm | libopenmpt 0.8.10 (pattern view) |
-| ProTracker MOD (optional) | mod | pt2-clone 1.94 by 8bitbubsy: ProTracker 2.3D replay, Paula (BLEP) and Amiga 1200 filters – Settings → Player for .MOD files |
-| Commodore 64 | sid psid rsid | libsidplayfp 3.1.2 + libresidfp 1.3.0 (reSIDfp) |
+| Tracker modules (optional) | mod xm s3m it 669 mtm okt stm ult far med umx dbm gdm imf amf stx … | libxmp 4.7.4 (Paula A500 mixer) or libmikmod 3.3.16 – chosen per format with the button next to the ♥ |
+| ProTracker MOD (optional) | mod | pt2-clone 1.94 by 8bitbubsy: ProTracker 2.3D replay, Paula (BLEP) and Amiga 500/1200 filters |
+| Commodore 64 | sid psid rsid | libsidplayfp 3.1.2 with a choice of emulation: reSIDfp (libresidfp 1.3.0), reSID 1.0 (VICE) or SIDLite |
 | Consoles and 8-bit computers | nsf nsfe gbs gym hes kss sap spc vgm vgz ay | Game Music Emu 0.6.5 |
 | AdLib / OPL2 / OPL3 | a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm (+ OPL `.vgm`) | AdPlug 2.4 (Nuked OPL3) |
 | Atari ST | ym | StSound (Leonard) |
@@ -60,6 +61,9 @@ compiled to WebAssembly (see [native/](native/)).
 | CD images | cue toc (+ .bin CD-DA, .wav/.flac/.mp3) | own parser, BIN is played as WAV |
 
 Notes:
+- **Player per format:** the button next to the ♥ in the player bar shows the players for the format that is
+  playing and the main settings of the chosen one (resampling, Amiga model and LED filter, interpolation, Paula
+  mixer, replay quirks, reverb…; for SID the emulator, SID model, C64 clock and filter settings). A file the chosen player cannot open plays with libopenmpt.
 - Formats without a known length (often SID, NSF, AY, KSS…) play up to the limit set in Settings (default 3:00) and then fade out.
 - Files with several subsongs (SID, NSF, GBS, SNDH, KSS, HES, ADL…) are switched with the arrows on the Now Playing screen
   or with the `,` and `.` keys; optionally the next subsong plays when one ends.
@@ -73,7 +77,7 @@ Notes:
 | --- | --- |
 | **Now Playing** | large cover art, format (FLAC/MP3…), technical details, signal path (source → decoder → volume → output), **All tags** (every tag in the file: ID3v2 frames, ID3v1, APEv2, Vorbis comments, MP4 atoms, RIFF INFO, with comments, lyrics and pictures), oscilloscope and the "Up next" queue |
 | **Playlist** | rows with cover thumbnails, search, drag-to-reorder, saved playlists plus a built-in **♥ Favorites** list (filled with the heart in the player bar), multi-select (Ctrl/Cmd/Shift or selection mode) with a *Play · Play next · Remove* bar |
-| **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it; click a channel header to mute it, and **Export WAV** saves the module (48 kHz, 16-bit) without the muted channels, e.g. as stems |
+| **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it; click a channel header to mute it, and **Export WAV** saves the module (48 kHz, 16-bit) without the muted channels, e.g. as stems. For C64 music a **SID view** instead: oscilloscopes of the output and of each voice (click to mute), the tune's data and the live registers of every SID chip (note, frequency, pulse width, ADSR, waveform, control bits, filter) |
 | **Radio** | list of radios, channels, stream quality, the track now playing with cover and progress, Next / History / Requests tabs |
 | **Analyzer** | level and peak in dBFS, dominant pitch, stereo width, spectrum (20 Hz–20 kHz, log), L/R oscilloscope, VU meters |
 | **Settings** | smooth pause, always on top, mini player, accent colour (5 colours), display density, VU meter in the control bar |

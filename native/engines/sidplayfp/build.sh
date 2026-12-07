@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# libsidplayfp 3.1.2 + libresidfp 1.3.0 (C64 SID) -> src/renderer/engines/sidplayfp.js
-# Emulation: reSIDfp (ReSIDfpBuilder); the bundled SIDLite is compiled in as a fallback.
+# libsidplayfp 3.1.2 + libresidfp 1.3.0 + reSID 1.0 (C64 SID) -> src/renderer/engines/sidplayfp.js
+# Emulation: reSIDfp (ReSIDfpBuilder), reSID (resid-builder/, ported from libsidplayfp 2.9.0)
+# or the bundled SIDLite, chosen by the app (eng_set_option).
 # Builds from clean checkouts of both pins: configure-generated headers live in gen/.
 source "$(dirname "$0")/../../common/build-common.sh"
 HERE="$NATIVE/engines/sidplayfp"
@@ -44,12 +45,30 @@ RESIDFP_SOURCES=(
   residfp/residfp.cpp
 )
 
+# reSID 1.0 as kept in VICE (pin "resid"): siddefs.h from its template, wave tables
+# from the .dat files (what its Makefile does with samp2src.pl)
+RS="$SRC/resid"
+RGEN="$GEN/resid"
+mkdir -p "$RGEN"
+sed -e 's/@RESID_INLINING@/1/' -e 's/@RESID_INLINE@/inline/' -e 's/@RESID_BRANCH_HINTS@/1/' \
+    -e 's/@NEW_8580_FILTER@/0/' -e 's/@HAVE_BOOL@/1/' -e 's/@HAVE_BUILTIN_EXPECT@/1/' -e 's/@HAVE_LOG1P@/1/' \
+    "$RS/siddefs.h.in" > "$RGEN/siddefs.h"
+for d in "$RS"/wave*.dat; do
+  n="$(basename "$d" .dat)"
+  [ -s "$RGEN/$n.h" ] && [ "$RGEN/$n.h" -nt "$d" ] || perl "$RS/samp2src.pl" "$n" "$d" "$RGEN/$n.h"
+done
+RESID_SOURCES=(dac.cc envelope.cc extfilt.cc filter.cc pot.cc sid.cc version.cc voice.cc wave.cc)
+RESID_BUILDER_SOURCES=(resid-builder.cpp resid-emu.cpp)
+
 BASE=(-O3 -std=c++23 -DNDEBUG -fwasm-exceptions -Wno-deprecated-declarations)
 # Separate include sets: libresidfp and SIDLite both have SID.h / Filter.h.
 SIDPLAYFP_FLAGS=("${BASE[@]}" -DHAVE_CONFIG_H -DHAVE_RESIDFP=1 -I"$GEN" -I"$L" -I"$L/sidplayfp" -I"$NATIVE/common")
 BUILDER_FLAGS=("${BASE[@]}" -DHAVE_CONFIG_H -DHAVE_RESIDFP=1 -I"$GEN" -I"$L" -I"$R")
 RESIDFP_FLAGS=("${BASE[@]}" -I"$GEN" -I"$R")
-ENGINE_FLAGS=("${BASE[@]}" -DHAVE_CONFIG_H -DHAVE_RESIDFP=1 -I"$GEN" -I"$L" -I"$NATIVE/common")
+ENGINE_FLAGS=("${BASE[@]}" -DHAVE_CONFIG_H -DHAVE_RESIDFP=1 -I"$GEN" -I"$L" -I"$HERE" -I"$NATIVE/common")
+# reSID's headers (sid.h, filter.h…) only in its own include sets
+RESID_FLAGS=(-O3 -std=c++17 -DNDEBUG -fwasm-exceptions -w -DVERSION='"1.0-VICE"' -I"$RGEN" -I"$RS")
+RESID_BUILDER_FLAGS=("${BASE[@]}" -DHAVE_CONFIG_H -I"$GEN" -I"$L" -I"$RGEN" -I"$RS")
 
 newest_gen="$(ls -t "$GEN"/*.h "$GEN"/*/*.h "$GEN"/*.bin | head -1)"
 pids=(); objs=()
@@ -68,9 +87,11 @@ compile() {
 compile "" "$L" SIDPLAYFP_FLAGS "${SIDPLAYFP_SOURCES[@]}"
 compile "" "$L" BUILDER_FLAGS "${RESIDFP_BUILDER_SOURCES[@]}"
 compile "residfp_" "$R" RESIDFP_FLAGS "${RESIDFP_SOURCES[@]}"
+compile "resid_" "$RS" RESID_FLAGS "${RESID_SOURCES[@]}"
+compile "residb_" "$HERE/resid-builder" RESID_BUILDER_FLAGS "${RESID_BUILDER_SOURCES[@]}"
 for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || { echo "compile failed" >&2; exit 1; }; done
 
 em++ "${ENGINE_FLAGS[@]}" -c "$HERE/sid_engine.cpp" -o "$OBJ/sid_engine.o"
 # no pthreads: sync_thread.c runs libresidfp's table-building std::threads synchronously
 emcc -O3 -c "$HERE/sync_thread.c" -o "$OBJ/sync_thread.o"
-link_engine sidplayfp "$OBJ/sid_engine.o" "$OBJ/sync_thread.o" "${objs[@]}" -fwasm-exceptions -sDEFAULT_TO_CXX
+EXTRA_EXPORTS=_eng_set_option,_eng_reconfigure,_eng_sid_regs,_eng_mute link_engine sidplayfp "$OBJ/sid_engine.o" "$OBJ/sync_thread.o" "${objs[@]}" -fwasm-exceptions -sDEFAULT_TO_CXX

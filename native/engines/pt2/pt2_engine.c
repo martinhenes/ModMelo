@@ -39,6 +39,8 @@ static double playedFrames = 0;
 static bool ended = false;
 static int amigaModel = MODEL_A1200;
 static int stereoSep = 20;
+static int ledMode = 0; // 0 = the song switches it (E0x), 1 = always off, 2 = always on
+static bool vblankTiming = false; // old (VBlank) tempo instead of CIA timing
 static char infoBuf[16384];
 static char cellBuf[64];
 static float vu[PAULA_VOICES];
@@ -49,12 +51,12 @@ static void startRender(void)
 	audio.outputRate = rate;
 	audio.oversamplingFlag = true;
 	audio.amigaModel = amigaModel;
-	editor.timingMode = TEMPO_MODE_CIA;
+	editor.timingMode = vblankTiming ? TEMPO_MODE_VBLANK : TEMPO_MODE_CIA;
 	editor.mod2WavOngoing = true; // turns on the end-of-song detection (rows visited once)
-	generateBpmTable(rate, false);
+	generateBpmTable(rate, vblankTiming);
 	paulaSetup(rate * 2, amigaModel);
 	audioSetStereoSeparation(stereoSep);
-	setLEDFilter(false);
+	setLEDFilter(ledMode == 2);
 	storeTempVariables();
 	restartSong();
 	clearDownsample2xStates();
@@ -71,6 +73,8 @@ static bool replayerTick(void)
 {
 	const int32_t pos = pt2ReplayerPos(), row = song->row;
 	const bool ok = tickReplayer();
+	if (ledMode != 0)
+		setLEDFilter(ledMode == 2); // overrides the song's E0x (no-op when unchanged)
 	if (song->tick == 0)
 	{
 		playOrder = pos;
@@ -195,6 +199,20 @@ KEEP void pt2_model(int a500)
 	amigaModel = a500 ? MODEL_A500 : MODEL_A1200;
 	if (song != NULL)
 		setAmigaFilterModel((uint8_t)amigaModel);
+}
+
+/* LED filter: 0 = as the song sets it (E0x), 1 = always off, 2 = always on */
+KEEP void pt2_led(int mode)
+{
+	ledMode = mode < 0 || mode > 2 ? 0 : mode;
+	if (song != NULL && ledMode != 0)
+		setLEDFilter(ledMode == 2);
+}
+
+/* VBlank timing (ignores the CIA tempo, as old trackers did); applies on the next pt2_open */
+KEEP void pt2_vblank(int on)
+{
+	vblankTiming = on != 0;
 }
 
 /* Start again and run the replayer (without mixing) up to `seconds` */

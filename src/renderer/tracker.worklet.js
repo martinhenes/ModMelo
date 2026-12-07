@@ -1,16 +1,19 @@
 /*
-  Tracker module player (MOD, XM, S3M, IT, …) inside an AudioWorklet, with two engines
-  behind the same interface:
+  Tracker module player (MOD, XM, S3M, IT, …) inside an AudioWorklet, with four engines
+  behind the same interface (the user picks one per format):
     - libopenmpt (WebAssembly, from the chiptune3 package): every module format
-    - pt2-clone (8bitbubsy's ProTracker 2.3D replayer, native/engines/pt2): ProTracker
-      MODs only, chosen in the settings; other files fall back to libopenmpt
+    - pt2-clone (8bitbubsy's ProTracker 2.3D replayer, native/engines/pt2): ProTracker MODs
+    - libxmp and libmikmod (native/engines/trk, the shared trk_* interface)
+  A file the chosen engine cannot load plays with libopenmpt.
 
-  Messages in:  load {buf, engine}, play, pause, stop, seek {t}, orderRow {o, r},
-                pattern {idx}, stereo {val}, mute {ch, on}, posRate {val}
+  Messages in:  load {buf, engine, ext}, play, pause, stop, seek {t}, orderRow {o, r},
+                pattern {idx}, stereo {val}, opts {engine, opts}, mute {ch, on}, posRate {val}
   Messages out: meta, pos, pattern, end, err
 */
 import libopenmptPromise from './vendor/libopenmpt.worklet.js';
 import createPt2 from './engines/pt2.js';
+import createXmp from './engines/xmp.js';
+import createMikmod from './engines/mikmod.js';
 
 let lib = null;
 // libopenmpt's "interactive" extension (channel mute…) is a struct of function
@@ -40,15 +43,28 @@ const ready = libopenmptPromise().then((m) => {
   WebAssembly.instantiate = origInstantiate;
 });
 
-// pt2 is created on first use (after libopenmpt, whose table hook must not see it)
-let pt2Promise = null;
-const pt2Ready = () => (pt2Promise ||= ready.then(() => createPt2()));
+// The other engines are created on first use (after libopenmpt, whose table hook must not see them)
+const FACTORIES = { pt2: createPt2, xmp: createXmp, mikmod: createMikmod };
+const instances = {};
+const engineReady = (name) => (FACTORIES[name] ? (instances[name] ||= ready.then(() => FACTORIES[name]())) : ready);
 
 // openmpt_module_ext_interface_interactive: set_channel_mute_status is entry 10
 const IFACE_SET_CHANNEL_MUTE = 10;
 
 const RENDER_STEREOSEPARATION = 2;
 const RENDER_INTERPOLATIONFILTER = 3;
+const RENDER_VOLUMERAMPING = 4;
+// Resampler choice -> [emulate Amiga, Amiga type, interpolation filter taps]
+const OPENMPT_RESAMPLERS = {
+  amiga: [1, 'auto', 0],
+  a500: [1, 'a500', 0],
+  a1200: [1, 'a1200', 0],
+  unfiltered: [1, 'unfiltered', 0],
+  none: [0, 'auto', 1],
+  linear: [0, 'auto', 2],
+  cubic: [0, 'auto', 4],
+  sinc: [0, 'auto', 8]
+};
 const BLOCK = 128;
 
 function cstr(s) {
@@ -79,7 +95,7 @@ function withStr(s, fn) {
 // Engine: libopenmpt
 // ---------------------------------------------------------------------------
 class OpenMptEngine {
-  constructor(bytes, stereo) {
+  constructor(bytes, stereo, opts = {}) {
     this.mod = 0;
     this.ext = 0;
     const filePtr = lib._malloc(bytes.byteLength);
@@ -94,9 +110,18 @@ class OpenMptEngine {
     // Play once: repeating is handled by the app's playlist
     lib._openmpt_module_set_repeat_count(this.mod, 0);
     lib._openmpt_module_set_render_param(this.mod, RENDER_STEREOSEPARATION, stereo);
-    lib._openmpt_module_set_render_param(this.mod, RENDER_INTERPOLATIONFILTER, 0);
-    withStr('render.resampler.emulate_amiga', (k) => withStr('1', (v) => lib._openmpt_module_ctl_set(this.mod, k, v)));
+    this.setOpts(opts);
     this.channels = lib._openmpt_module_get_num_channels(this.mod);
+  }
+
+  // opts: { resampler: see OPENMPT_RESAMPLERS, ramp: -1 (default) | 0 (off) … 10 }
+  setOpts(opts) {
+    const [amiga, type, taps] = OPENMPT_RESAMPLERS[opts.resampler] || OPENMPT_RESAMPLERS.amiga;
+    const ctl = (key, val) => withStr(key, (k) => withStr(val, (v) => lib._openmpt_module_ctl_set(this.mod, k, v)));
+    ctl('render.resampler.emulate_amiga', String(amiga));
+    ctl('render.resampler.emulate_amiga_type', type);
+    lib._openmpt_module_set_render_param(this.mod, RENDER_INTERPOLATIONFILTER, taps);
+    lib._openmpt_module_set_render_param(this.mod, RENDER_VOLUMERAMPING, Number.isFinite(opts.ramp) ? opts.ramp : -1);
   }
 
   get ok() {
@@ -229,9 +254,12 @@ class OpenMptEngine {
 // Engine: pt2-clone (ProTracker 2.3D), 4-channel ProTracker MODs
 // ---------------------------------------------------------------------------
 class Pt2Engine {
-  constructor(pt, bytes, stereo) {
+  constructor(pt, bytes, stereo, opts = {}) {
     this.pt = pt;
     this.channels = 4;
+    // model and timing are read when the module is opened
+    pt._pt2_vblank(opts.vblank ? 1 : 0);
+    this.setOpts(opts);
     const p = pt._malloc(bytes.byteLength);
     pt.HEAPU8.set(bytes, p);
     this.loaded = pt._pt2_open(p, bytes.byteLength, sampleRate) === 0;
@@ -246,6 +274,12 @@ class Pt2Engine {
 
   get ok() {
     return this.loaded;
+  }
+
+  // opts: { model: 'a500' | 'a1200', led: 'song' | 'off' | 'on', vblank (on the next load) }
+  setOpts(opts) {
+    this.pt._pt2_model(opts.model === 'a500' ? 1 : 0);
+    this.pt._pt2_led(opts.led === 'off' ? 1 : opts.led === 'on' ? 2 : 0);
   }
 
   meta() {
@@ -341,6 +375,142 @@ class Pt2Engine {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Engines with the trk_* interface (native/engines/trk): libxmp, libmikmod
+// ---------------------------------------------------------------------------
+// Option name -> trk_set parameter of each engine (0 is the stereo separation)
+const TRK_PARAMS = {
+  xmp: { interp: 1, paula: 2, mode: 3, vblank: 4 },
+  mikmod: { interp: 1, hq: 2, reverb: 3, surround: 4, lowpass: 5 }
+};
+
+class TrkEngine {
+  constructor(name, m, bytes, stereo, opts = {}, ext = '') {
+    this.name = name;
+    this.m = m;
+    this.ext = ext;
+    m._trk_set(0, stereo);
+    this.setOpts(opts);
+    const p = m._malloc(bytes.byteLength);
+    m.HEAPU8.set(bytes, p);
+    this.loaded = m._trk_open(p, bytes.byteLength, sampleRate) === 0;
+    m._free(p);
+    if (!this.loaded) return;
+    this.left = m._malloc(4 * BLOCK);
+    this.right = m._malloc(4 * BLOCK);
+    this.info = JSON.parse(m.UTF8ToString(m._trk_info()));
+    this.channels = this.info.channels;
+    this.duration = m._trk_duration();
+  }
+
+  get ok() {
+    return this.loaded;
+  }
+
+  setOpts(opts) {
+    const ids = TRK_PARAMS[this.name] || {};
+    for (const [key, id] of Object.entries(ids)) {
+      const v = opts[key];
+      if (v !== undefined) this.m._trk_set(id, typeof v === 'boolean' ? (v ? 1 : 0) : Number(v) || 0);
+    }
+  }
+
+  meta() {
+    const info = this.info;
+    return {
+      engine: this.name,
+      duration: this.duration,
+      title: (info.title || '').trim(),
+      artist: '',
+      type: this.ext || 'mod',
+      typeLong: (info.type || '').trim(),
+      container: '',
+      tracker: '',
+      message: '',
+      channels: Array.from({ length: this.channels }, () => ''),
+      samples: info.samples,
+      instruments: info.instruments,
+      orders: info.orders,
+      patternRows: info.patternRows,
+      rowsPerBeat: 4,
+      rowsPerMeasure: 16,
+      library: info.library,
+      canMute: true
+    };
+  }
+
+  read(l, r, n) {
+    const m = this.m;
+    const got = m._trk_render(this.left, this.right, n);
+    if (!got) return 0;
+    const heap = m.HEAPF32;
+    l.set(heap.subarray(this.left >> 2, (this.left >> 2) + got));
+    r.set(heap.subarray(this.right >> 2, (this.right >> 2) + got));
+    return got;
+  }
+
+  time() {
+    return this.m._trk_position();
+  }
+
+  pos() {
+    const m = this.m;
+    const tempo = m._trk_tempo();
+    return { order: m._trk_order(), pattern: m._trk_pattern(), row: m._trk_row(), speed: m._trk_speed(), tempo, bpm: tempo, voices: m._trk_voices() };
+  }
+
+  vu(out) {
+    // no per-voice panning from these engines: the Amiga's LRRL layout for 4 channels, both sides otherwise
+    for (let c = 0; c < this.channels; c++) {
+      const v = this.m._trk_vu(c);
+      if (this.channels === 4) {
+        const left = c === 0 || c === 3;
+        out[c * 2] = left ? v : v * 0.5;
+        out[c * 2 + 1] = left ? v * 0.5 : v;
+      } else {
+        out[c * 2] = out[c * 2 + 1] = v;
+      }
+    }
+  }
+
+  seek(t) {
+    this.m._trk_seek(t);
+  }
+
+  orderRow(o, r) {
+    this.m._trk_set_order_row(o, r);
+  }
+
+  patternRows(idx) {
+    const m = this.m;
+    const rows = this.info.patternRows[idx] || 64;
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < this.channels; c++) row.push([m.UTF8ToString(m._trk_cell(idx, r, c, 0)), m.UTF8ToString(m._trk_cell(idx, r, c, 1))]);
+      out.push(row);
+    }
+    return out;
+  }
+
+  mute(ch, on) {
+    this.m._trk_mute(ch, on ? 1 : 0);
+  }
+
+  stereo(val) {
+    this.m._trk_set(0, val);
+  }
+
+  destroy() {
+    const m = this.m;
+    if (this.loaded) m._trk_close();
+    if (this.left) m._free(this.left);
+    if (this.right) m._free(this.right);
+    this.left = this.right = 0;
+    this.loaded = false;
+  }
+}
+
 class TrackerProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -349,13 +519,14 @@ class TrackerProcessor extends AudioWorkletProcessor {
     this.tick = 0;
     this.posEvery = 6;
     this.stereo = 100;
+    this.opts = {}; // engine name -> its options
     // Song time at which the current row started (for smooth pattern scrolling)
     this.rowKey = -1;
     this.rowT = 0;
     this.lastT = 0;
     this.port.onmessage = (e) => {
       const msg = e.data;
-      const go = msg.cmd === 'load' && msg.engine === 'pt2' ? pt2Ready() : ready;
+      const go = msg.cmd === 'load' ? engineReady(msg.engine) : ready;
       go.then(() => this.onMessage(msg)).catch((err) => this.port.postMessage({ cmd: 'err', val: String(err) }));
     };
   }
@@ -363,7 +534,7 @@ class TrackerProcessor extends AudioWorkletProcessor {
   onMessage(msg) {
     switch (msg.cmd) {
       case 'load':
-        this.load(msg.buf, msg.engine);
+        this.load(msg.buf, msg.engine, msg.ext);
         break;
       case 'play':
         if (this.eng) this.paused = false;
@@ -393,6 +564,10 @@ class TrackerProcessor extends AudioWorkletProcessor {
       case 'posRate':
         this.posEvery = Math.max(1, msg.val | 0);
         break;
+      case 'opts':
+        this.opts[msg.engine] = msg.opts || {};
+        if (this.eng && this.engName === msg.engine) this.eng.setOpts(this.opts[msg.engine]);
+        break;
       case 'stereo':
         this.stereo = msg.val;
         if (this.eng) this.eng.stereo(msg.val);
@@ -407,17 +582,30 @@ class TrackerProcessor extends AudioWorkletProcessor {
     this.eng = null;
   }
 
-  async load(buf, engine) {
+  async load(buf, engine, ext) {
     this.destroy();
     const bytes = new Uint8Array(buf);
     let eng = null;
-    if (engine === 'pt2') {
-      // ProTracker MODs only (4 channels); anything pt2-clone cannot load goes to libopenmpt
-      const pt = await pt2Ready();
-      eng = new Pt2Engine(pt, bytes, this.stereo);
-      if (!eng.ok) eng = null;
+    let name = engine;
+    try {
+      if (engine === 'pt2') {
+        // ProTracker MODs only (4 channels); anything pt2-clone cannot load goes to libopenmpt
+        eng = new Pt2Engine(await engineReady('pt2'), bytes, this.stereo, this.opts.pt2);
+      } else if (TRK_PARAMS[engine]) {
+        eng = new TrkEngine(engine, await engineReady(engine), bytes, this.stereo, this.opts[engine], ext);
+      }
+    } catch {
+      eng = null;
     }
-    if (!eng) eng = new OpenMptEngine(bytes, this.stereo);
+    if (eng && !eng.ok) {
+      eng.destroy();
+      eng = null;
+    }
+    if (!eng) {
+      name = 'openmpt';
+      eng = new OpenMptEngine(bytes, this.stereo, this.opts.openmpt);
+    }
+    this.engName = name;
     if (!eng.ok) {
       eng.destroy();
       this.port.postMessage({ cmd: 'err', val: 'Not a supported tracker module' });

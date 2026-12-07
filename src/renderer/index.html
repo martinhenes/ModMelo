@@ -48,6 +48,7 @@
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M13 4v16M3 9h18M3 14h18"/></symbol>
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.3C1.4 8.2 3.3 4.5 6.9 4.5c2.1 0 3.6 1.2 5.1 3 1.5-1.8 3-3 5.1-3 3.6 0 5.5 3.7 4.3 6.7-1.9 4.7-9.4 9.3-9.4 9.3z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
     <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
   </svg>
 
@@ -274,6 +275,8 @@
             </div>
           </div>
         </div>
+        <!-- SID view: instead of the patterns while C64 music plays -->
+        <div class="sv" id="sidView"></div>
       </section>
 
       <!-- ---------- Online archives ---------- -->
@@ -435,11 +438,13 @@
               </div>
             </div>
             <div class="set-row">
-              <div><div class="set-label"><span data-i18n="set.modEngine">Player for .MOD files</span></div><div class="set-hint"><span data-i18n="set.modEngineHint">ProTracker 2.3D is 8bitbubsy's pt2-clone: the original ProTracker replay with Amiga 1200 sound. Other formats always play with libopenmpt.</span></div></div>
-              <div class="segmented" id="modEngineSeg">
-                <button data-engine="openmpt">libopenmpt</button>
-                <button data-engine="pt2">ProTracker 2.3D</button>
-              </div>
+              <div><div class="set-label"><span data-i18n="set.modEngine">Player for .MOD files</span></div><div class="set-hint"><span data-i18n="set.modEngineHint">ProTracker 2.3D is 8bitbubsy's pt2-clone: the original ProTracker replay with Amiga sound. Other formats and each player's settings: the button next to the heart in the player bar.</span></div></div>
+              <select class="select" id="modEngineSelect" aria-label="Player for .MOD files" data-i18n-title="set.modEngine">
+                <option value="openmpt">libopenmpt</option>
+                <option value="pt2">ProTracker 2.3D</option>
+                <option value="xmp">libxmp</option>
+                <option value="mikmod">MikMod</option>
+              </select>
             </div>
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.chipLen">Length of endless tracks</span></div><div class="set-hint"><span data-i18n="set.chipLenHint">SID, NSF, AY and other formats often have no known length – after this time they fade out and the next track starts</span></div></div>
@@ -587,6 +592,7 @@
 
       <div class="pl-right">
         <button class="icon-btn fav-btn" id="btnFav" title="Favorite (L)" data-i18n-title="tip.fav" aria-pressed="false" disabled><svg><use href="#i-heart"/></svg></button>
+        <button class="icon-btn engine-btn" id="btnEngine" title="Player and its settings" data-i18n-title="tip.engine" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-sliders"/></svg></button>
         <canvas class="bar-vu" id="barVu" width="10" height="28"></canvas>
         <button class="icon-btn" id="btnMute" title="Mute (M)" data-i18n-title="tip.mute">
           <svg id="iconVol"><use href="#i-vol"/></svg>
@@ -597,6 +603,9 @@
       </div>
     </footer>
   </div>
+
+  <!-- Player for the current format and its settings (opened by the button next to the heart) -->
+  <div class="engine-pop hidden" id="enginePop" role="dialog" aria-label="Player"></div>
 
   <!-- URL dialog -->
   <dialog id="urlDialog">

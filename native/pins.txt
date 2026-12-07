@@ -13,3 +13,6 @@ ogg               https://github.com/xiph/ogg.git                   v1.3.6
 qoa               https://github.com/phoboslab/qoa.git              93b0680030d1312e7a2829e53272353cc1de6ece
 libresidfp        https://github.com/libsidplayfp/libresidfp.git   v1.3.0
 pt2-clone         https://github.com/8bitbubsy/pt2-clone.git        v1.94
+libxmp          https://github.com/libxmp/libxmp.git              libxmp-4.7.4
+mikmod          https://github.com/sezero/mikmod.git              libmikmod-3.3.16
+resid           https://github.com/libsidplayfp/resid.git         3bf8eff22bc81743d2d5fa089eaf2414bf3ed6e4

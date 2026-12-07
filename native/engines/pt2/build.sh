@@ -25,7 +25,7 @@ emcc -O3 "${OBJS[@]}" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createPt2 \
   -sENVIRONMENT=shell -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sGROWABLE_ARRAYBUFFERS=0 \
   -sFILESYSTEM=1 -sFORCE_FILESYSTEM=1 \
-  -sEXPORTED_FUNCTIONS=_pt2_open,_pt2_render,_pt2_position,_pt2_order,_pt2_pattern,_pt2_row,_pt2_speed,_pt2_bpm,_pt2_vu,_pt2_ended,_pt2_mute,_pt2_stereo,_pt2_model,_pt2_seek,_pt2_set_order_row,_pt2_duration,_pt2_cell,_pt2_info,_pt2_close,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_pt2_open,_pt2_render,_pt2_position,_pt2_order,_pt2_pattern,_pt2_row,_pt2_speed,_pt2_bpm,_pt2_vu,_pt2_ended,_pt2_mute,_pt2_stereo,_pt2_model,_pt2_led,_pt2_vblank,_pt2_seek,_pt2_set_order_row,_pt2_duration,_pt2_cell,_pt2_info,_pt2_close,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString \
   -o "$OUT/pt2.js"
 echo "built $OUT/pt2.js ($(wc -c < "$OUT/pt2.js" | tr -d ' ') bytes)"

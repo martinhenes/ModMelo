@@ -41,7 +41,9 @@ const state = {
     arComposer: false, // archive search by composer only
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     modStereo: 100,
-    modEngine: 'openmpt', // .mod files: 'openmpt' (libopenmpt) or 'pt2' (pt2-clone, ProTracker 2.3D)
+    modEngine: 'openmpt', // .mod files (kept for older versions; trackerEngines.mod wins)
+    trackerEngines: {}, // module format -> engine: 'openmpt' | 'pt2' | 'xmp' | 'mikmod' (MOD_ENGINES)
+    engineOpts: {}, // engine -> its options changed from the defaults
     chipLength: 180,
     specType: 0,
     scopeType: 0,
@@ -127,7 +129,12 @@ class TrackerEngine extends EventTarget {
     this.dispatchEvent(new Event(type));
   }
 
-  async load(url, engine = 'openmpt') {
+  // Options of one engine (MOD_ENGINES); applied at once when that engine is playing
+  setOpts(engine, opts) {
+    this.post('opts', { engine, opts });
+  }
+
+  async load(url, engine = 'openmpt', ext = '', opts = null) {
     await this.init();
     this.stop();
     const res = await fetch(url);
@@ -136,7 +143,8 @@ class TrackerEngine extends EventTarget {
     this.url = url; // kept for Export WAV, which renders its own copy
     return new Promise((resolve, reject) => {
       this._load = { resolve, reject };
-      this.post('load', { buf, engine }, [buf]);
+      if (opts) this.post('opts', { engine, opts });
+      this.post('load', { buf, engine, ext }, [buf]);
     });
   }
 
@@ -347,7 +355,36 @@ class ChipEngine extends EventTarget {
     }
   }
 
-  async load(url, engine, ext, sub, filePath) {
+  // SID view: register snapshots from the worker while it is open
+  setRegs(on) {
+    if (this.worker) this.worker.postMessage({ cmd: 'regs', on });
+    if (!on) sidView.clear();
+  }
+
+  sidMuted(sid, voice) {
+    return !!(this.sidMutes && this.sidMutes.has(sid * 4 + voice));
+  }
+
+  setSidMute(sid, voice, on) {
+    this.sidMutes ||= new Set();
+    if (on) this.sidMutes.add(sid * 4 + voice);
+    else this.sidMutes.delete(sid * 4 + voice);
+    if (this.worker) this.worker.postMessage({ cmd: 'mute', sid, voice, on });
+    sidView.kick();
+  }
+
+  // The song time heard now: the last position from the worklet plus the time since
+  heardTime() {
+    if (this.paused || !this._tAt) return this._t;
+    return this._t + Math.min(0.3, (performance.now() - this._tAt) / 1000);
+  }
+
+  // Engine options ([[key, value]…], see SID_ENGINES); applied to the song that plays
+  setOpts(opts) {
+    if (this.worker && this.loaded) this.worker.postMessage({ cmd: 'opts', opts, t: this._t });
+  }
+
+  async load(url, engine, ext, sub, filePath, opts = null) {
     await this.init();
     this.stop();
     const res = await fetch(url);
@@ -356,10 +393,11 @@ class ChipEngine extends EventTarget {
     const files = engine === 'adplug' && filePath ? await api.companions(filePath) : [];
     const filename = filePath ? filePath.split(/[\\/]/).pop() : '';
     this.engineName = engine;
+    this.sidMutes = new Set(); // the engine starts every file with all voices on
     return new Promise((resolve, reject) => {
       this._load = { resolve, reject };
       this.worker.postMessage({
-        cmd: 'load', engine, ext, buf, sub, filename, files,
+        cmd: 'load', engine, ext, buf, sub, filename, files, opts,
         sampleRate: viz.ctx.sampleRate,
         limit: state.settings.chipLength,
         fade: 4
@@ -372,7 +410,10 @@ class ChipEngine extends EventTarget {
       this.meta = d;
       this.loaded = true;
       this.ended = false;
-      this._t = 0;
+      if (!d.keep) {
+        this._t = 0; // keep: the same subsong set up again (engine options)
+        sidView.clear();
+      }
       this._gen++;
       if (this._load) {
         this._load.resolve(d);
@@ -381,6 +422,8 @@ class ChipEngine extends EventTarget {
       this.emit('durationchange');
       this.emit('subsong');
       this.emit('timeupdate');
+    } else if (d.cmd === 'regs') {
+      sidView.push(d);
     } else if (d.cmd === 'error') {
       this.fail(d.message);
     }
@@ -389,6 +432,7 @@ class ChipEngine extends EventTarget {
   onWorklet(d) {
     if (d.cmd === 'pos') {
       this._t = d.t;
+      this._tAt = performance.now();
       const now = performance.now();
       if (now - this._lastTimeEvt > 240) {
         this._lastTimeEvt = now;
@@ -965,7 +1009,7 @@ function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'chipLength', 'specType', 'scopeType', 'autoSubsong', 'lang', 'radio'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'autoSubsong', 'lang', 'radio'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -1021,6 +1065,9 @@ const syncView = {
     this.settingsHash = JSON.stringify(this.pickSettings());
     applySettings();
     tracker.setStereo(state.settings.modStereo);
+    if (tracker.meta) tracker.setOpts(tracker.meta.engine, engineOpts(tracker.meta.engine));
+    applySidOpts();
+    enginePop.refresh();
     chip.setLimit(state.settings.chipLength);
     if (state.settings.lang !== langBefore) applyLanguage();
     renderPlaylistPicker();
@@ -1186,6 +1233,7 @@ function updateFavButton() {
   btn.classList.toggle('on', on);
   btn.setAttribute('aria-pressed', String(on));
   btn.title = T(on ? 'fav.remove' : 'tip.fav');
+  enginePop.refresh();
 }
 
 function toggleFavorite() {
@@ -1463,7 +1511,8 @@ function renderWav(buf, muted, onProgress) {
       else if (d.cmd === 'err') done(reject, new Error(d.val));
     };
     w.onerror = (e) => done(reject, new Error(e.message || 'Worker error'));
-    w.postMessage({ buf, sampleRate: 48000, stereo: state.settings.modStereo, muted, engine: (tracker.meta && tracker.meta.engine) || 'openmpt' }, [buf]);
+    const engine = (tracker.meta && tracker.meta.engine) || 'openmpt';
+    w.postMessage({ buf, sampleRate: 48000, stereo: state.settings.modStereo, muted, engine, opts: engineOpts(engine), ext: moduleFormat(currentTrack()) }, [buf]);
   });
 }
 
@@ -1505,22 +1554,232 @@ async function exportModuleWav() {
   }
 }
 
-// .mod files play with the engine picked in the settings; every other module with libopenmpt
-// (pt2-clone only knows ProTracker MODs and hands anything else back to libopenmpt)
-function isProTrackerMod(track) {
-  const name = String(track.fileName || fileNameOf(track) || track.path || '').toLowerCase();
-  return name.endsWith('.mod') || name.startsWith('mod.');
+// ---------------------------------------------------------------------------
+// Players for tracker modules. Each format can play with any engine that knows it; the
+// choice and each engine's options are set in the popup next to the ♥ (and the .MOD one
+// in Settings). A file the chosen engine cannot open plays with libopenmpt.
+// ---------------------------------------------------------------------------
+const TRK_FORMATS_XMP = 'mod nst xm s3m it 669 mtm okt stm ult far mdl ptm dbm gdm umx psm imf amf stx med'.split(' ');
+const TRK_FORMATS_MIKMOD = 'mod nst xm s3m it 669 mtm okt stm ult far med umx amf dsm gdm imf stx'.split(' ');
+const ONOFF = [[false, 'opt.off'], [true, 'opt.on']];
+// Option: key, label, kind ('select' | 'toggle' | 'range'), default; `reload`: applies by
+// opening the module again at the same spot; options can be limited to some formats (fmt);
+// `perFormat`: kept for each format apart (a replay mode for MOD means nothing for XM)
+const MOD_ENGINES = {
+  openmpt: {
+    name: 'libopenmpt',
+    lib: 'libopenmpt 0.8.10',
+    desc: 'eng.openmpt',
+    formats: null, // every module format
+    opts: [
+      { key: 'resampler', label: 'ep.resampler', kind: 'select', def: 'amiga', options: [
+        ['amiga', 'opt.amigaAuto'], ['a500', '=Amiga 500'], ['a1200', '=Amiga 1200'], ['unfiltered', 'opt.amigaRaw'],
+        ['none', 'opt.nearest'], ['linear', 'opt.linear'], ['cubic', 'opt.cubic'], ['sinc', 'opt.sinc']
+      ], hint: 'ep.resamplerHint' },
+      { key: 'ramp', label: 'ep.ramp', kind: 'select', def: -1, options: [[-1, 'opt.auto'], [0, 'opt.off'], [2, 'opt.soft'], [5, 'opt.medium'], [10, 'opt.strong']] }
+    ]
+  },
+  pt2: {
+    name: 'ProTracker 2.3D',
+    lib: 'pt2-clone 1.94',
+    desc: 'eng.pt2',
+    formats: ['mod'],
+    opts: [
+      { key: 'model', label: 'ep.model', kind: 'select', def: 'a1200', options: [['a1200', '=Amiga 1200'], ['a500', '=Amiga 500']], hint: 'ep.modelHint' },
+      { key: 'led', label: 'ep.led', kind: 'select', def: 'song', options: [['song', 'opt.song'], ['off', 'opt.alwaysOff'], ['on', 'opt.alwaysOn']] },
+      { key: 'vblank', label: 'ep.vblank', kind: 'toggle', def: false, reload: true, hint: 'ep.vblankHint' }
+    ]
+  },
+  xmp: {
+    name: 'libxmp',
+    lib: 'libxmp 4.7.4',
+    desc: 'eng.xmp',
+    formats: TRK_FORMATS_XMP,
+    opts: [
+      { key: 'interp', label: 'ep.interp', kind: 'select', def: 1, options: [[0, 'opt.nearest'], [1, 'opt.linear'], [2, 'opt.spline']] },
+      { key: 'paula', label: 'ep.paula', kind: 'toggle', def: false, hint: 'ep.paulaHint' },
+      { key: 'mode', label: 'ep.mode', kind: 'select', def: 0, reload: true, perFormat: true, options: [
+        [0, 'opt.auto'],
+        [1, '=Generic MOD', ['mod', 'nst']], [2, '=NoiseTracker', ['mod', 'nst']], [3, '=ProTracker', ['mod', 'nst']],
+        [4, '=Generic S3M', ['s3m']], [5, '=Scream Tracker 3', ['s3m']], [6, '=Scream Tracker 3 + GUS', ['s3m']],
+        [7, '=Generic XM', ['xm']], [8, '=FastTracker 2', ['xm']],
+        [9, '=Impulse Tracker', ['it']], [10, '=Impulse Tracker (sample mode)', ['it']]
+      ] },
+      { key: 'vblank', label: 'ep.vblank', kind: 'toggle', def: false, reload: true, perFormat: true, hint: 'ep.vblankHint', fmt: ['mod', 'nst'] }
+    ]
+  },
+  mikmod: {
+    name: 'MikMod',
+    lib: 'libmikmod 3.3.16',
+    desc: 'eng.mikmod',
+    formats: TRK_FORMATS_MIKMOD,
+    opts: [
+      { key: 'interp', label: 'ep.interp', kind: 'select', def: 1, reload: true, options: [[0, 'opt.nearest'], [1, 'opt.linear']] },
+      { key: 'hq', label: 'ep.hq', kind: 'toggle', def: true, reload: true, hint: 'ep.hqHint' },
+      { key: 'reverb', label: 'ep.reverb', kind: 'range', def: 0, min: 0, max: 15, step: 1, reload: true },
+      { key: 'surround', label: 'ep.surround', kind: 'toggle', def: false, reload: true },
+      { key: 'lowpass', label: 'ep.lowpass', kind: 'toggle', def: false, reload: true }
+    ]
+  }
+};
+
+// C64 SID: three emulations inside the sidplayfp engine (native/engines/sidplayfp), set with
+// eng_set_option(id, value): 0 picks the emulation (`emu`), the options carry their `id`
+// (`scale` turns the slider's value into the engine's)
+const SID_COMMON = [
+  { key: 'model', id: 1, label: 'ep.sidModel', kind: 'select', def: 0, options: [[0, 'opt.tuneSays'], [1, '=MOS 6581'], [2, '=MOS 8580']] },
+  { key: 'clock', id: 2, label: 'ep.clock', kind: 'select', def: 0, options: [[0, 'opt.tuneSays'], [1, '=PAL'], [2, '=NTSC']] },
+  { key: 'filter', id: 3, label: 'ep.filter', kind: 'toggle', def: true }
+];
+const SID_QUALITY = [
+  { key: 'digiboost', id: 4, label: 'ep.digiboost', kind: 'toggle', def: false, hint: 'ep.digiboostHint' },
+  { key: 'resample', id: 5, label: 'ep.resample', kind: 'toggle', def: true, hint: 'ep.resampleHint' }
+];
+const SID_ENGINES = {
+  residfp: {
+    name: 'reSIDfp',
+    lib: 'libresidfp 1.3.0',
+    desc: 'eng.residfp',
+    emu: 0,
+    opts: [
+      ...SID_COMMON,
+      { key: 'curve6581', id: 6, label: 'ep.curve6581', kind: 'range', def: 50, min: 0, max: 100, step: 5, scale: 0.01, hint: 'ep.curveHint' },
+      { key: 'range6581', id: 8, label: 'ep.range6581', kind: 'range', def: 50, min: 0, max: 100, step: 5, scale: 0.01 },
+      { key: 'curve8580', id: 7, label: 'ep.curve8580', kind: 'range', def: 50, min: 0, max: 100, step: 5, scale: 0.01 },
+      { key: 'cws', id: 9, label: 'ep.cws', kind: 'select', def: 0, options: [[0, 'opt.average'], [1, 'opt.weak'], [2, 'opt.strong']], hint: 'ep.cwsHint' },
+      ...SID_QUALITY
+    ]
+  },
+  resid: {
+    name: 'reSID',
+    lib: 'reSID 1.0 (VICE)',
+    desc: 'eng.resid',
+    emu: 1,
+    opts: [
+      ...SID_COMMON,
+      { key: 'bias', id: 10, label: 'ep.bias', kind: 'range', def: 0, min: -500, max: 500, step: 25, hint: 'ep.biasHint' },
+      ...SID_QUALITY
+    ]
+  },
+  sidlite: {
+    name: 'SIDLite',
+    lib: 'libsidplayfp 3.1.2',
+    desc: 'eng.sidlite',
+    emu: 2,
+    opts: [...SID_COMMON]
+  }
+};
+const ENGINES = { ...MOD_ENGINES, ...SID_ENGINES };
+
+// The SID options for the engine in eng_set_option's form: [[id, value]…]
+function sidOptionList(id) {
+  const e = SID_ENGINES[id] || SID_ENGINES.residfp;
+  const opts = engineOpts(id in SID_ENGINES ? id : 'residfp', 'sid');
+  return [[0, e.emu], ...e.opts.map((o) => {
+    const v = opts[o.key];
+    return [o.id, typeof v === 'boolean' ? (v ? 1 : 0) : Number(v) * (o.scale || 1)];
+  })];
+}
+
+const isSidTrack = (t) => !!t && t.type === 'chip' && t.engine === 'sidplayfp';
+
+// The format key of a track for the player choice: 'sid' for C64 music, else the module format
+function formatOf(track) {
+  if (isSidTrack(track)) return 'sid';
+  return track && track.type === 'module' ? moduleFormat(track) : '';
+}
+
+// The format key of a module: its extension, or the Amiga prefix ("mod.title")
+function moduleFormat(track) {
+  if (!track) return '';
+  const name = String(fileNameOf(track) || track.path || '').toLowerCase();
+  const m = /^(mod|xm|s3m|it|med|okt)\.[^.]+$/.exec(name);
+  if (m) return m[1];
+  const ext = /\.([a-z0-9]+)$/.exec(name);
+  return ext ? ext[1] : (track.container || 'mod').toLowerCase();
+}
+
+function enginesForFormat(fmt) {
+  if (fmt === 'sid') return Object.keys(SID_ENGINES);
+  return Object.keys(MOD_ENGINES).filter((id) => !MOD_ENGINES[id].formats || MOD_ENGINES[id].formats.includes(fmt));
+}
+
+// The engine chosen for a format (the first one when none was chosen or it does not know the format)
+function engineForFormat(fmt) {
+  const map = state.settings.trackerEngines || {};
+  const list = enginesForFormat(fmt);
+  const pick = map[fmt] || (fmt === 'mod' ? state.settings.modEngine : '') || list[0];
+  return list.includes(pick) ? pick : list[0];
 }
 
 function modEngineFor(track) {
-  return state.settings.modEngine === 'pt2' && isProTrackerMod(track) ? 'pt2' : 'openmpt';
+  return engineForFormat(moduleFormat(track));
 }
 
-// The engine setting changed while a .mod plays: reload it with the other one, same spot
-async function switchModEngine() {
+const currentFormat = () => formatOf(currentTrack()) || 'mod';
+const optStoreKey = (o, fmt) => (o.perFormat ? `${o.key}:${fmt}` : o.key);
+
+// The options of an engine for a format: defaults with the user's changes
+function engineOpts(id, fmt = currentFormat()) {
+  const out = {};
+  const saved = (state.settings.engineOpts && state.settings.engineOpts[id]) || {};
+  for (const o of (ENGINES[id] || { opts: [] }).opts) {
+    const v = o.fmt && !o.fmt.includes(fmt) ? undefined : saved[optStoreKey(o, fmt)];
+    out[o.key] = v !== undefined ? v : o.def;
+  }
+  return out;
+}
+
+// A SID engine's options changed: the song that plays gets them (the worker restarts the
+// emulation at the same spot when needed)
+function applySidOpts() {
+  if (media === chip && chip.loaded && isSidTrack(currentTrack())) chip.setOpts(sidOptionList(engineForFormat('sid')));
+}
+
+function setEngineForFormat(fmt, id) {
+  state.settings.trackerEngines = { ...(state.settings.trackerEngines || {}), [fmt]: id };
+  if (fmt === 'mod') state.settings.modEngine = id; // also read by older versions (sync)
+  setSetting('trackerEngines', state.settings.trackerEngines);
+  if (fmt === 'sid') applySidOpts();
+  else reloadModule(true);
+}
+
+function setEngineOpt(id, key, value, fmt = currentFormat()) {
+  const o = ENGINES[id].opts.find((x) => x.key === key);
+  if (!o) return;
+  const all = { ...(state.settings.engineOpts || {}) };
+  all[id] = { ...(all[id] || {}), [optStoreKey(o, fmt)]: value };
+  setSetting('engineOpts', all);
+  if (SID_ENGINES[id]) {
+    if (engineForFormat('sid') === id) applySidOpts();
+    return;
+  }
+  tracker.setOpts(id, engineOpts(id, fmt));
+  if (o.reload && tracker.meta && tracker.meta.engine === id) reloadModule(false);
+}
+
+// Back to the defaults: the engine's shared options and its per-format ones for this format
+function resetEngineOpts(id, fmt = currentFormat()) {
+  const all = { ...(state.settings.engineOpts || {}) };
+  const saved = { ...(all[id] || {}) };
+  const before = JSON.stringify(engineOpts(id, fmt));
+  for (const o of ENGINES[id].opts) Reflect.deleteProperty(saved, optStoreKey(o, fmt));
+  all[id] = saved;
+  setSetting('engineOpts', all);
+  if (SID_ENGINES[id]) {
+    if (before !== JSON.stringify(engineOpts(id, fmt))) applySidOpts();
+    return;
+  }
+  tracker.setOpts(id, engineOpts(id, fmt));
+  if (before !== JSON.stringify(engineOpts(id, fmt)) && tracker.meta && tracker.meta.engine === id) reloadModule(false);
+}
+
+// The engine or a setting that needs a fresh start changed while a module plays: open it
+// again (with the engine now chosen), at the same spot
+async function reloadModule(onlyIfEngineChanged) {
   const t = currentTrack();
-  if (!t || t.type !== 'module' || media !== tracker || !isProTrackerMod(t) || !tracker.meta) return;
-  if (tracker.meta.engine === modEngineFor(t)) return;
+  if (!t || t.type !== 'module' || media !== tracker || !tracker.meta) return;
+  if (onlyIfEngineChanged && tracker.meta.engine === modEngineFor(t)) return;
   const at = tracker.currentTime;
   const wasPlaying = !tracker.paused;
   await playTrack(t.id, { fromHistory: true });
@@ -1528,7 +1787,184 @@ async function switchModEngine() {
     tracker.currentTime = at;
     if (!wasPlaying) pausePlayback();
   }
+  if (enginePop.open) enginePop.render();
 }
+
+function engineLabel(meta) {
+  const e = meta && MOD_ENGINES[meta.engine];
+  if (!e) return `libopenmpt ${meta ? meta.library : ''}`.trim();
+  return meta.engine === 'openmpt' ? `libopenmpt ${meta.library || ''}`.trim() : meta.engine === 'pt2' ? `${e.name} · ${e.lib}` : meta.library || e.lib;
+}
+
+// The popup next to the ♥: the player for the current track's format (a choice for tracker
+// modules) and the options of the chosen one. Without a track it shows the .MOD players.
+const enginePop = {
+  open: false,
+  ctx: null,
+
+  init() {
+    this.el = $('#enginePop');
+    this.btn = $('#btnEngine');
+    this.btn.addEventListener('click', () => (this.open ? this.close() : this.show()));
+    this.el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-reset]') && this.ctx && this.ctx.engine) {
+        resetEngineOpts(this.ctx.engine, this.ctx.fmt);
+        if (this.ctx.fmt !== 'sid') {
+          setSetting('modStereo', 100);
+          tracker.setStereo(100);
+        }
+        this.render();
+      }
+    });
+    this.el.addEventListener('change', (e) => this.onInput(e.target, true));
+    this.el.addEventListener('input', (e) => this.onInput(e.target, false));
+    document.addEventListener('pointerdown', (e) => {
+      if (this.open && !this.el.contains(e.target) && !this.btn.contains(e.target)) this.close();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (this.open && e.key === 'Escape') {
+        e.stopPropagation();
+        this.close();
+        this.btn.focus();
+      }
+    }, true);
+    window.addEventListener('resize', () => this.open && this.place());
+  },
+
+  show() {
+    this.open = true;
+    this.el.classList.remove('hidden');
+    this.btn.classList.add('on');
+    this.btn.setAttribute('aria-expanded', 'true');
+    this.render();
+  },
+
+  close() {
+    this.open = false;
+    this.el.classList.add('hidden');
+    this.btn.classList.remove('on');
+    this.btn.setAttribute('aria-expanded', 'false');
+  },
+
+  refresh() {
+    if (this.open) this.render();
+  },
+
+  // Above the button, kept inside the window
+  place() {
+    const r = this.btn.getBoundingClientRect();
+    const w = this.el.offsetWidth;
+    this.el.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+    this.el.style.bottom = `${Math.max(8, window.innerHeight - r.top + 8)}px`;
+    this.el.style.maxHeight = `${Math.max(160, r.top - 16)}px`;
+  },
+
+  onInput(el, committed) {
+    const ctx = this.ctx;
+    if (!ctx || !el.dataset) return;
+    if (el.dataset.engineSelect !== undefined) {
+      if (committed && ctx.kind === 'choice' && engineForFormat(ctx.fmt) !== el.value) setEngineForFormat(ctx.fmt, el.value);
+      if (committed) this.render();
+      return;
+    }
+    if (el.dataset.stereo !== undefined) {
+      const v = Number(el.value);
+      el.nextElementSibling.textContent = `${v} %`;
+      setRangeFill(el);
+      state.settings.modStereo = v;
+      tracker.setStereo(v);
+      if (committed) setSetting('modStereo', v);
+      return;
+    }
+    const key = el.dataset.opt;
+    if (!key || !committed) {
+      if (key && el.type === 'range') {
+        el.nextElementSibling.textContent = el.value;
+        setRangeFill(el);
+      }
+      return; // sliders apply on release
+    }
+    const o = ENGINES[ctx.engine].opts.find((x) => x.key === key);
+    if (!o) return;
+    const value = o.kind === 'toggle' ? el.checked : o.kind === 'range' ? Number(el.value) : o.options[Number(el.value)][0];
+    setEngineOpt(ctx.engine, key, value, ctx.fmt);
+  },
+
+  context() {
+    const t = currentTrack();
+    if (!t || t.type === 'module' || isSidTrack(t)) {
+      const fmt = t ? formatOf(t) : 'mod';
+      return { kind: 'choice', fmt, track: t, engine: engineForFormat(fmt) };
+    }
+    return { kind: 'other', track: t };
+  },
+
+  label(x) {
+    return x.startsWith('=') ? x.slice(1) : T(x);
+  },
+
+  render() {
+    const ctx = (this.ctx = this.context());
+    const t = ctx.track;
+    let html = '';
+    if (ctx.kind === 'other') {
+      const lib = t.type === 'chip' ? ENGINE_LIBS[t.engine] || t.engine : T('ep.webview');
+      html = `<div class="ep-engine-pick"><select class="select" disabled aria-label="${esc(T('ep.title', { fmt: codecName(t) }))}"><option>${esc(lib)}</option></select></div>
+        <div class="ep-note">${esc(T('ep.only'))}</div>`;
+      this.el.innerHTML = html;
+      this.place();
+      return;
+    }
+    const fmt = ctx.fmt;
+    const sid = fmt === 'sid';
+    const playing = !sid && t && media === tracker && tracker.meta ? tracker.meta : null;
+    // The players for this format in a select box, the chosen one's description below it
+    const items = enginesForFormat(fmt)
+      .map((id) => {
+        const e = ENGINES[id];
+        const label = e.lib.startsWith(e.name) ? e.lib : `${e.name} (${e.lib})`;
+        return `<option value="${id}"${id === ctx.engine ? ' selected' : ''}>${esc(label)}</option>`;
+      })
+      .join('');
+    html += `<div class="ep-engine-pick"><select class="select" data-engine-select aria-label="${esc(T('ep.title', { fmt: `.${fmt.toUpperCase()}` }))}">${items}</select>
+      <div class="ep-edesc">${esc(T(ENGINES[ctx.engine].desc))}</div></div>`;
+    if (playing && playing.engine !== ctx.engine) {
+      html += `<div class="ep-note warn">${esc(T('ep.fallback', { name: MOD_ENGINES[ctx.engine].name }))}</div>`;
+    }
+    const eng = ENGINES[ctx.engine];
+    const opts = engineOpts(ctx.engine, fmt);
+    html += `<div class="ep-sec">${esc(T('ep.settings', { name: eng.name }))}</div><div class="ep-opts">`;
+    if (!sid) {
+      // shared by the module players
+      const st = state.settings.modStereo;
+      html += `<label class="ep-row"><span class="ep-lab">${esc(T('ep.stereo'))}</span>
+      <span class="ep-ctl ep-range"><input type="range" min="0" max="100" step="5" value="${st}" data-stereo aria-label="${esc(T('ep.stereo'))}" /><span class="ep-val mono">${st} %</span></span></label>`;
+    }
+    for (const o of eng.opts) {
+      if (o.fmt && !o.fmt.includes(fmt)) continue;
+      const v = opts[o.key];
+      const hint = o.hint ? `<span class="ep-hint">${esc(T(o.hint))}</span>` : '';
+      const lab = `<span class="ep-lab">${esc(T(o.label))}${hint}</span>`;
+      if (o.kind === 'toggle') {
+        html += `<label class="ep-row">${lab}<span class="ep-ctl"><span class="switch"><input type="checkbox" data-opt="${o.key}"${v ? ' checked' : ''} aria-label="${esc(T(o.label))}" /><span></span></span></span></label>`;
+      } else if (o.kind === 'range') {
+        html += `<label class="ep-row">${lab}<span class="ep-ctl ep-range"><input type="range" min="${o.min}" max="${o.max}" step="${o.step}" value="${v}" data-opt="${o.key}" aria-label="${esc(T(o.label))}" /><span class="ep-val mono">${v}</span></span></label>`;
+      } else {
+        const items = o.options
+          .map((x, i) => [x, i])
+          .filter(([x]) => !x[2] || x[2].includes(fmt))
+          .map(([x, i]) => `<option value="${i}"${x[0] === v ? ' selected' : ''}>${esc(this.label(x[1]))}</option>`)
+          .join('');
+        html += `<label class="ep-row">${lab}<span class="ep-ctl"><select class="select" data-opt="${o.key}" aria-label="${esc(T(o.label))}">${items}</select></span></label>`;
+      }
+    }
+    html += '</div>';
+    html += `<div class="ep-foot"><button type="button" class="link-btn" data-reset>${esc(T('ep.reset'))}</button></div>`;
+    this.el.innerHTML = html;
+    this.el.querySelectorAll('input[type="range"]').forEach(setRangeFill);
+    this.place();
+  }
+};
 
 async function loadModule(track) {
   const token = ++loadToken;
@@ -1536,7 +1972,8 @@ async function loadModule(track) {
   corsFallback = false;
   setLoading(true);
   try {
-    const meta = await tracker.load(mediaUrl(track), modEngineFor(track));
+    const engine = modEngineFor(track);
+    const meta = await tracker.load(mediaUrl(track), engine, moduleFormat(track), engineOpts(engine, moduleFormat(track)));
     if (token !== loadToken) return false;
     applyModuleMeta(track, meta);
     tracker.muted = state.muted;
@@ -1593,7 +2030,8 @@ async function loadChip(track, sub) {
   setLoading(true);
   try {
     const ext = fileNameOf(track).split('.').pop().toLowerCase();
-    const meta = await chip.load(mediaUrl(track), track.engine, ext, sub, track.path);
+    const opts = isSidTrack(track) ? sidOptionList(engineForFormat('sid')) : null;
+    const meta = await chip.load(mediaUrl(track), track.engine, ext, sub, track.path, opts);
     if (token !== loadToken) return false;
     applyChipMeta(track, meta);
     chip.muted = state.muted;
@@ -2319,7 +2757,7 @@ function renderSignalPath() {
     const ci = (cm && cm.info) || {};
     const steps = [
       { name: T('sp.source'), desc: [codecName(t), ci.system].filter(Boolean).join(' · '), sub: ci.chip || '' },
-      { name: T('sp.emulator'), desc: `${ENGINE_LIBS[t.engine] || t.engine} · WebAssembly`, sub: T('sp.worker') },
+      { name: T('sp.emulator'), desc: `${t.engine === 'sidplayfp' && ci.emulation ? `libsidplayfp 3.1.2 · ${ci.emulation}` : ENGINE_LIBS[t.engine] || t.engine} · WebAssembly`, sub: T('sp.worker') },
       { name: T('sp.volume'), desc: volumeDesc(), sub: cm && !cm.known ? T('sp.noLength', { time: fmtTime(cm.duration) }) : '' },
       { name: T('sp.output'), desc: outputDesc(outRate), sub: T('sp.direct') }
     ];
@@ -2333,7 +2771,7 @@ function renderSignalPath() {
     const mm = media === tracker ? tracker.meta : null;
     const steps = [
       { name: T('sp.source'), desc: `${codecName(t)} · ${T('fmt.channels', { n: t.channels || 0 })}`, sub: t.samples ? T('sp.namedSamples', { n: t.samples }) : '' },
-      { name: T('sp.player'), desc: `${mm && mm.engine === 'pt2' ? 'ProTracker 2.3D · pt2-clone 1.94' : `libopenmpt ${mm ? mm.library : ''}`} · WebAssembly`, sub: T('sp.amiga', { pct: state.settings.modStereo }) },
+      { name: T('sp.player'), desc: `${engineLabel(mm)} · WebAssembly`, sub: !mm || mm.engine === 'openmpt' ? T('sp.amiga', { pct: state.settings.modStereo }) : `${T('ep.stereo')} ${state.settings.modStereo} %` },
       { name: T('sp.volume'), desc: volumeDesc(), sub: state.settings.fade ? T('sp.fade') : '' },
       { name: T('sp.output'), desc: outputDesc(outRate), sub: T('sp.direct') }
     ];
@@ -3736,6 +4174,405 @@ function cellSegments(txt, hl) {
   return segs;
 }
 
+// ---------------------------------------------------------------------------
+// SID view: on the Patterns screen while C64 music plays, instead of the patterns.
+// Oscilloscopes on top (the output and each voice: its waveform at its pulse width, as
+// loud as its envelope; click a voice to mute it), the tune's data and the registers of
+// every SID chip below. The worker sends the registers every 10 ms of song time; the view
+// shows the moment that is heard.
+// ---------------------------------------------------------------------------
+const SV = {
+  // envelope times in seconds (attack; decay and release take three times as long)
+  attack: [0.002, 0.008, 0.016, 0.024, 0.038, 0.056, 0.068, 0.08, 0.1, 0.25, 0.5, 0.8, 1, 3, 5, 8],
+  notes: ['C-', 'C#', 'D-', 'D#', 'E-', 'F-', 'F#', 'G-', 'G#', 'A-', 'A#', 'B-'],
+  waves: [[0x10, 'Tri'], [0x20, 'Saw'], [0x40, 'Pulse'], [0x80, 'Noise']]
+};
+
+const svHex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
+
+const sidView = {
+  on: false,
+  raf: 0,
+  snaps: [], // [{t, regs: Uint8Array(32 * sids)}], oldest first
+  gen: -1,
+  env: [], // per voice: { lvl 0..1, stage 'a' | 'd' | 'r', gate }
+  envT: -1, // song time the envelopes have reached
+  built: '', // the layout that is built: number of chips + meta
+  cells: new Map(), // element -> last text (to touch the DOM only on changes)
+  td: null,
+  noise: null,
+
+  applies() {
+    return media === chip && chip.loaded && isSidTrack(currentTrack());
+  },
+
+  bind() {
+    this.wrap = $('#sidView');
+    this.wrap.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sid]');
+      if (!b) return;
+      const sid = Number(b.dataset.sid);
+      const voice = Number(b.dataset.voice);
+      chip.setSidMute(sid, voice, !chip.sidMuted(sid, voice));
+    });
+    new ResizeObserver(() => this.on && this.kick()).observe(this.wrap);
+    document.addEventListener('visibilitychange', () => this.on && this.kick());
+  },
+
+  show() {
+    const v = $('#view-pattern');
+    v.classList.add('sid-mode');
+    v.classList.remove('is-empty', 'pv-live');
+    if (!this.on) {
+      this.on = true;
+      chip.setRegs(true);
+    }
+    this.kick();
+  },
+
+  hide() {
+    $('#view-pattern').classList.remove('sid-mode');
+    this.stop();
+  },
+
+  stop() {
+    if (this.on) chip.setRegs(false);
+    this.on = false;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  },
+
+  kick() {
+    if (!this.raf) this.raf = requestAnimationFrame(() => this.frame());
+  },
+
+  frame() {
+    this.raf = 0;
+    if (state.view !== 'pattern' || !this.applies()) {
+      this.hide();
+      return;
+    }
+    if (document.hidden) return;
+    this.draw();
+    if (!chip.paused) this.kick();
+  },
+
+  // Snapshots from the worker (chip.onWorker)
+  push(d) {
+    if (d.gen < this.gen) return;
+    if (d.gen > this.gen) {
+      this.gen = d.gen;
+      this.snaps = [];
+    }
+    const size = d.sids * 32;
+    for (let i = 0; i < d.times.length; i++) this.snaps.push({ t: d.times[i], regs: d.data.subarray(i * size, (i + 1) * size) });
+    if (this.snaps.length > 600) this.snaps.splice(0, this.snaps.length - 600);
+  },
+
+  clear() {
+    this.snaps = [];
+    this.env = [];
+    this.envT = -1;
+  },
+
+  // The registers of the moment that is heard; the envelopes follow every snapshot up to it
+  current() {
+    const t = chip.heardTime();
+    let best = null;
+    for (const s of this.snaps) {
+      if (s.t > t + 0.005) break;
+      if (s.t > this.envT) {
+        const dt = this.envT >= 0 && s.t - this.envT < 0.2 ? s.t - this.envT : 0.01;
+        this.envelopes(s.regs, dt);
+        this.envT = s.t;
+      }
+      best = s;
+    }
+    if (best && best.t < this.envT - 0.5) this.envT = best.t; // went back (seek)
+    let i = 0;
+    while (i < this.snaps.length - 1 && this.snaps[i + 1].t < t - 0.5) i++;
+    if (i) this.snaps.splice(0, i);
+    return best || this.snaps[0] || null;
+  },
+
+  // Envelopes are not readable on the SID: followed from the gate bit and the ADSR values
+  envelopes(regs, dt) {
+    for (let v = 0; v < (regs.length / 32) * 3; v++) {
+      const b = (v / 3 | 0) * 32 + (v % 3) * 7;
+      const e = (this.env[v] ||= { lvl: 0, stage: 'r', gate: false });
+      const gate = !!(regs[b + 4] & 1);
+      if (gate && !e.gate) e.stage = 'a';
+      if (!gate && e.gate) e.stage = 'r';
+      e.gate = gate;
+      const s = (regs[b + 6] >> 4) / 15;
+      if (e.stage === 'a') {
+        e.lvl += dt / SV.attack[regs[b + 5] >> 4];
+        if (e.lvl >= 1) {
+          e.lvl = 1;
+          e.stage = 'd';
+        }
+      } else if (e.stage === 'd') {
+        e.lvl = Math.max(s, e.lvl - dt / (SV.attack[regs[b + 5] & 15] * 3));
+      } else {
+        e.lvl = Math.max(0, e.lvl - dt / (SV.attack[regs[b + 6] & 15] * 3));
+      }
+    }
+  },
+
+  noteName(freqReg, clock) {
+    if (!freqReg) return '···';
+    const midi = Math.round(69 + 12 * Math.log2((freqReg * clock) / 16777216 / 440));
+    if (midi < 0 || midi > 127) return '···';
+    return `${SV.notes[midi % 12]}${Math.floor(midi / 12) - 1}`;
+  },
+
+  waveName(ctrl) {
+    const w = SV.waves.filter(([bit]) => ctrl & bit).map(([, n]) => n);
+    return w.length ? w.join('+') : '—';
+  },
+
+  // Sets text only when it changed
+  set(el, txt) {
+    if (this.cells.get(el) !== txt) {
+      this.cells.set(el, txt);
+      el.textContent = txt;
+    }
+  },
+
+  // ---- the page, built again when the tune (or its number of chips) changes
+  build(sids) {
+    const meta = chip.meta;
+    const info = (meta && meta.info) || {};
+    const t = currentTrack();
+    this.cells.clear();
+    const chips = info.chips && info.chips.length ? info.chips : [{ addr: 0xd400, model: '6581' }];
+    const dl = (k, v) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
+    const voices = [];
+    for (let s = 0; s < sids; s++) {
+      for (let v = 0; v < 3; v++) {
+        voices.push(`<button type="button" class="sv-voice" data-sid="${s}" data-voice="${v}">
+          <span class="sv-voice-h"><b>CH${s * 3 + v + 1}</b><span class="sv-vnote mono"></span><span class="sv-vwave"></span><span class="sv-vmute">${esc(T('sv.muted'))}</span></span>
+          <span class="sv-voice-b"><canvas class="sv-vcanvas"></canvas><span class="sv-env"><i></i></span></span>
+        </button>`);
+      }
+    }
+    const rows = [['note', T('sv.note')], ['freq', T('sv.freq')], ['pw', T('sv.pw')], ['adsr', 'ADSR'], ['wave', T('sv.wave')], ['ctrl', T('sv.ctrl')]];
+    const tables = [];
+    for (let s = 0; s < sids; s++) {
+      const c = chips[s] || chips[0];
+      tables.push(`<div class="sv-chip pv-side">
+        <div class="sv-chip-h"><span class="label-sm">SID ${s + 1}</span><span class="sv-chip-sub mono">$${svHex(c.addr || 0xd400, 4)} · ${esc(c.model)}</span>
+          <button type="button" class="sv-dig" data-sid="${s}" data-voice="3" title="${esc(T('sv.samplesTip'))}">${esc(T('sv.samples'))}</button></div>
+        <table class="sv-regs mono"><thead><tr><th></th>${[0, 1, 2].map((v) => `<th>CH${s * 3 + v + 1}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(([k, l]) => `<tr data-row="${k}"><th>${esc(l)}</th>${[0, 1, 2].map(() => '<td></td>').join('')}</tr>`).join('')}</tbody></table>
+        <div class="sv-filter pv-status"></div>
+      </div>`);
+    }
+    const sub = meta && meta.subs > 1 ? T('sub.label', { n: meta.sub + 1, total: meta.subs }) : '';
+    this.wrap.innerHTML = `
+      <div class="pv-top">
+        <div class="pv-name"><span class="fmt-badge chip">SID</span>
+          <div class="ellip"><div class="pv-title ellip">${esc(info.title || (t && t.title) || '')}</div>
+          <div class="pv-type ellip">${esc([info.artist, info.copyright, sub].filter(Boolean).join(' · '))}</div></div></div>
+      </div>
+      <div class="sv-scopes">
+        <div class="sv-out"><span class="sv-cap label-sm">${esc(T('sv.output'))}</span><canvas class="sv-ocanvas"></canvas></div>
+        <div class="sv-voices">${voices.join('')}</div>
+      </div>
+      <div class="sv-body">
+        <div class="pv-side sv-info">
+          <div class="label-sm pv-side-h">${esc(T('sv.tune'))}</div>
+          <dl class="tech sv-tech">
+            ${dl(T('sv.format'), info.format || 'SID')}
+            ${dl(T('sv.load'), `$${svHex(info.loadAddr || 0, 4)}`)}
+            ${dl(T('sv.init'), `$${svHex(info.initAddr || 0, 4)}`)}
+            ${dl(T('sv.play'), info.playAddr ? `$${svHex(info.playAddr, 4)}` : T('sv.irq'))}
+            ${dl(T('sv.chips'), chips.map((c) => `$${svHex(c.addr || 0xd400, 4)} ${c.model}`).join(', '))}
+            ${dl(T('sv.compat'), info.compat || 'C64')}
+            ${dl(T('sv.clock'), `${info.clockUsed || 'PAL'} · ${info.speed === 'CIA' ? 'CIA' : 'VBlank'}`)}
+            ${dl(T('sv.size'), `${(info.dataLen || 0).toLocaleString()} B`)}
+            ${dl(T('sv.c64Len'), `${(info.c64Len || 0).toLocaleString()} B`)}
+          </dl>
+        </div>
+        <div class="sv-chips">${tables.join('')}</div>
+      </div>`;
+    this.out = this.wrap.querySelector('.sv-ocanvas');
+    this.voiceEls = [...this.wrap.querySelectorAll('.sv-voice')].map((el) => ({
+      el,
+      note: el.querySelector('.sv-vnote'),
+      wave: el.querySelector('.sv-vwave'),
+      canvas: el.querySelector('.sv-vcanvas'),
+      env: el.querySelector('.sv-env i')
+    }));
+    this.chipEls = [...this.wrap.querySelectorAll('.sv-chip')].map((el) => ({
+      el,
+      dig: el.querySelector('.sv-dig'),
+      rows: Object.fromEntries(rows.map(([k]) => [k, [...el.querySelectorAll(`tr[data-row="${k}"] td`)]])),
+      cols: [0, 1, 2].map((v) => [...el.querySelectorAll(`tbody td:nth-child(${v + 2}), thead th:nth-child(${v + 2})`)]),
+      filter: el.querySelector('.sv-filter')
+    }));
+  },
+
+  draw() {
+    const meta = chip.meta;
+    const info = (meta && meta.info) || {};
+    const snap = this.current();
+    const sids = snap ? Math.max(1, snap.regs.length / 32) : (info.chips && info.chips.length) || 1;
+    const key = `${sids}|${meta && meta.sub}|${info.title}|${info.emulation}`;
+    if (this.built !== key || !this.wrap.firstElementChild) {
+      this.built = key;
+      this.build(sids);
+    }
+    const regs = snap ? snap.regs : new Uint8Array(sids * 32);
+    const clock = info.clockUsed === 'NTSC' ? 1022727 : 985248;
+    const accent = viz.accent || '#2f7bff';
+
+    this.scope(this.out, accent);
+    this.voiceEls.forEach((ve, v) => {
+      const s = v / 3 | 0;
+      const b = s * 32 + (v % 3) * 7;
+      const ctrl = regs[b + 4];
+      const muted = chip.sidMuted(s, v % 3);
+      const lvl = muted ? 0 : (this.env[v] || { lvl: 0 }).lvl;
+      ve.el.classList.toggle('muted', muted);
+      ve.el.classList.toggle('gate', !muted && !!(ctrl & 1));
+      this.set(ve.note, this.noteName(regs[b] | (regs[b + 1] << 8), clock));
+      this.set(ve.wave, this.waveName(ctrl));
+      ve.env.style.transform = `scaleY(${lvl.toFixed(3)})`;
+      this.voiceScope(ve.canvas, ctrl, ((regs[b + 2] | (regs[b + 3] << 8)) & 0xfff) / 4096, lvl, v, accent);
+    });
+
+    this.chipEls.forEach((ce, s) => {
+      const R = regs.subarray(s * 32, s * 32 + 32);
+      ce.dig.classList.toggle('off', chip.sidMuted(s, 3));
+      for (let v = 0; v < 3; v++) {
+        const b = v * 7;
+        const freq = R[b] | (R[b + 1] << 8);
+        const ctrl = R[b + 4];
+        this.set(ce.rows.note[v], this.noteName(freq, clock));
+        this.set(ce.rows.freq[v], svHex(freq, 4));
+        this.set(ce.rows.pw[v], svHex((R[b + 2] | (R[b + 3] << 8)) & 0xfff, 3));
+        this.set(ce.rows.adsr[v], svHex(R[b + 5], 2) + svHex(R[b + 6], 2));
+        this.set(ce.rows.wave[v], this.waveName(ctrl));
+        // control bits: test, ring, sync, gate
+        const bits = [[0x08, 'T'], [0x04, 'R'], [0x02, 'S'], [0x01, 'G']].map(([bit, l]) => `<i class="${ctrl & bit ? 'on' : ''}">${l}</i>`).join('');
+        const cell = ce.rows.ctrl[v];
+        if (this.cells.get(cell) !== bits) {
+          this.cells.set(cell, bits);
+          cell.innerHTML = bits;
+        }
+        const quiet = !(ctrl & 1);
+        const muted = chip.sidMuted(s, v);
+        for (const el of ce.cols[v]) {
+          el.classList.toggle('quiet', quiet);
+          el.classList.toggle('muted', muted);
+        }
+      }
+      const cutoff = (R[0x15] & 7) | (R[0x16] << 3);
+      const mode = R[0x18] >> 4;
+      const modeTxt = [mode & 1 ? 'LP' : '', mode & 2 ? 'BP' : '', mode & 4 ? 'HP' : ''].filter(Boolean).join('+') || T('opt.off');
+      const routed = [0, 1, 2].filter((v) => R[0x17] & (1 << v)).map((v) => `CH${s * 3 + v + 1}`).join(', ') || '—';
+      const f = `<span>${esc(T('sv.filter'))} <b>${esc(modeTxt)}</b></span><span>${esc(T('sv.cutoff'))} <b>${svHex(cutoff, 3)}</b></span><span>${esc(T('sv.resonance'))} <b>${R[0x17] >> 4}</b></span><span>${esc(T('sv.routed'))} <b>${esc(routed)}</b></span><span>${esc(T('sv.volume'))} <b>${R[0x18] & 15}</b></span>`;
+      if (this.cells.get(ce.filter) !== f) {
+        this.cells.set(ce.filter, f);
+        ce.filter.innerHTML = f;
+      }
+    });
+  },
+
+  // Canvas at the device's resolution; returns the context and the size in CSS pixels
+  fit(canvas) {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const c = canvas.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    return { c, w, h };
+  },
+
+  grid(c, w, h) {
+    c.strokeStyle = '#141a26';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let i = 1; i < 8; i++) {
+      const x = Math.round((w * i) / 8) + 0.5;
+      c.moveTo(x, 0);
+      c.lineTo(x, h);
+    }
+    c.moveTo(0, Math.round(h / 2) + 0.5);
+    c.lineTo(w, Math.round(h / 2) + 0.5);
+    c.stroke();
+  },
+
+  // The output, from the analyser (same as the oscilloscope on Now Playing)
+  scope(canvas, color) {
+    const { c, w, h } = this.fit(canvas);
+    if (!w || !h) return;
+    this.grid(c, w, h);
+    if (!viz.anL) return;
+    const n = viz.anL.fftSize;
+    if (!this.td || this.td.length !== n) this.td = new Float32Array(n);
+    viz.anL.getFloatTimeDomainData(this.td);
+    const d = this.td;
+    let s = 0; // start at a rising zero crossing, so the picture stands still
+    for (let i = 1; i < n / 2; i++) {
+      if (d[i - 1] < 0 && d[i] >= 0) {
+        s = i;
+        break;
+      }
+    }
+    const len = Math.floor(n / 2);
+    c.strokeStyle = color;
+    c.lineWidth = 1.6;
+    c.lineJoin = 'round';
+    c.beginPath();
+    for (let i = 0; i < len; i++) {
+      const v = chip.paused ? 0 : Math.max(-1, Math.min(1, d[s + i] * 1.8));
+      const x = (i / (len - 1)) * w;
+      const y = h / 2 - v * (h / 2 - 3);
+      if (i) c.lineTo(x, y);
+      else c.moveTo(x, y);
+    }
+    c.stroke();
+  },
+
+  // Two periods of the voice's waveform, drawn from its registers
+  voiceScope(canvas, ctrl, duty, lvl, v, color) {
+    const { c, w, h } = this.fit(canvas);
+    if (!w || !h) return;
+    this.grid(c, w, h);
+    if (!this.noise) this.noise = Float32Array.from({ length: 256 }, () => Math.random() * 2 - 1);
+    const steps = Math.max(40, Math.floor(w / 1.5));
+    const amp = (h / 2 - 3) * lvl;
+    const shift = Math.floor(performance.now() / 33) * 7 + v * 31;
+    c.strokeStyle = lvl > 0.02 ? color : '#2c3446';
+    c.lineWidth = 1.6;
+    c.lineJoin = 'round';
+    c.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const p = ((i / steps) * 2) % 1;
+      let val = 0;
+      let parts = 0;
+      if (ctrl & 0x10) { val += p < 0.5 ? p * 4 - 1 : 3 - p * 4; parts++; }
+      if (ctrl & 0x20) { val += p * 2 - 1; parts++; }
+      if (ctrl & 0x40) { val += p < duty ? 1 : -1; parts++; }
+      if (ctrl & 0x80) { val += this.noise[(i + shift) & 255]; parts++; }
+      if (parts > 1) val /= parts;
+      if (ctrl & 0x08) val = 0; // test bit: the oscillator stands still
+      const x = (i / steps) * w;
+      const y = h / 2 - val * amp;
+      if (i) c.lineTo(x, y);
+      else c.moveTo(x, y);
+    }
+    c.stroke();
+  }
+};
+
 const patternView = {
   metaKey: null,
   follow: true,
@@ -3826,6 +4663,7 @@ const patternView = {
   },
 
   active() {
+    if (sidView.applies()) return false; // the SID view instead
     return media === tracker ? !!(tracker.loaded && tracker.meta) : liveSrc.isOn();
   },
 
@@ -3845,6 +4683,11 @@ const patternView = {
   },
 
   show() {
+    if (sidView.applies()) {
+      sidView.show();
+      return;
+    }
+    sidView.hide();
     const on = this.active();
     $('#view-pattern').classList.toggle('is-empty', !on);
     $('#view-pattern').classList.toggle('pv-live', on && this.src === liveSrc);
@@ -5172,7 +6015,7 @@ function applySettings() {
   });
   $('#setFade').checked = s.fade;
   $$('#stereoSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.stereo) === s.modStereo));
-  $$('#modEngineSeg button').forEach((b) => b.classList.toggle('active', b.dataset.engine === (s.modEngine === 'pt2' ? 'pt2' : 'openmpt')));
+  $('#modEngineSelect').value = engineForFormat('mod');
   $$('#chipLenSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.len) === s.chipLength));
   $('#setAutoSub').checked = s.autoSubsong;
   $('#setBarVu').checked = s.barVu;
@@ -5326,6 +6169,7 @@ function bindEvents() {
   $('#btnRepeat').addEventListener('click', cycleRepeat);
   $('#btnMute').addEventListener('click', toggleMute);
   $('#btnFav').addEventListener('click', toggleFavorite);
+  enginePop.init();
 
   const vol = $('#volumeBar');
   vol.addEventListener('input', () => setVolume(vol.value / 100));
@@ -5522,6 +6366,7 @@ function bindEvents() {
   $('#tagBox').classList.toggle('collapsed', !!state.settings.tagsCollapsed);
   $('#npPatternLink').addEventListener('click', () => showView('pattern'));
   patternView.bind();
+  sidView.bind();
   liveSrc.bind();
   archivesView.bind();
 
@@ -5583,10 +6428,7 @@ function bindEvents() {
   $('#btnSubPrev').addEventListener('click', () => changeSubsong(-1));
   $('#btnSubNext').addEventListener('click', () => changeSubsong(1));
   $('#npSubNext').addEventListener('click', () => changeSubsong(1));
-  $$('#modEngineSeg button').forEach((b) => b.addEventListener('click', () => {
-    setSetting('modEngine', b.dataset.engine);
-    switchModEngine();
-  }));
+  $('#modEngineSelect').addEventListener('change', (e) => setEngineForFormat('mod', e.target.value));
   $$('#stereoSeg button').forEach((b) => b.addEventListener('click', () => {
     setSetting('modStereo', Number(b.dataset.stereo));
     tracker.setStereo(state.settings.modStereo);
