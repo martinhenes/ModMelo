@@ -13,8 +13,8 @@ mel2 = [period(notes[n] * 1.5) for n in 'cBAGFEDCDEFGABcG'[:16]]
 
 # ---- header tags ----
 tags = b'SNDH'
-tags += b'TITL' + b'SampL Test Tune\0'
-tags += b'COMM' + b'SampL Music Player\0'
+tags += b'TITL' + b'ModMelo Test Tune\0'
+tags += b'COMM' + b'ModMelo\0'
 tags += b'RIPP' + b'Hand assembled\0'
 tags += b'YEAR' + b'2026\0'
 tags += b'TC50\0'

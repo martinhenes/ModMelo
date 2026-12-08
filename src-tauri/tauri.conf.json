@@ -75,12 +75,10 @@
           "modmelo"
         ],
         "conflicts": [
-          "modmelo",
-          "sampl-music-player"
+          "modmelo"
         ],
         "replaces": [
-          "modmelo",
-          "sampl-music-player"
+          "modmelo"
         ]
       },
       "appimage": {

@@ -13,6 +13,11 @@
   freeze while they come in.
 - **Long playlists stay smooth**: adding thousands of songs (a big archive) no longer freezes the window
   while their details are read.
+- **Linux: playlists, settings and archive downloads are saved again.** The app's data folder
+  (`~/.config/ModMelo`) is inside a hidden folder, which the app was not allowed to write to, so songs
+  from the archives could not be downloaded and played and nothing was remembered. The app now also learns
+  the system from its own side instead of from the web view, which on Linux may claim to be a Mac.
+- **Linux packages**: the .deb no longer refers to the old "Sampl Music Player" package.
 
 ## 1.4.0 – 7 December 2026
 

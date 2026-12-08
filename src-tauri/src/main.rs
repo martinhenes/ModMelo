@@ -634,10 +634,12 @@ fn test_log(msg: String) {
 }
 
 fn main() {
-    let init = match local() {
-        Some(l) => format!("window.__MODMELO_LOCAL__={{port:{},token:\"{}\"}};", l.port, l.token),
-        None => String::new(),
-    };
+    // The system for the page (the webview's user agent is no reliable guide: WebKitGTK may
+    // present itself as a Mac) and the loopback server's address
+    let mut init = format!("window.__MODMELO_OS__=\"{}\";", std::env::consts::OS);
+    if let Some(l) = local() {
+        init.push_str(&format!("window.__MODMELO_LOCAL__={{port:{},token:\"{}\"}};", l.port, l.token));
+    }
     let mut builder = tauri::Builder::default();
     // One running copy; a second start focuses it. A test run with its own data folder
     // (MODMELO_USER_DIR) may run next to the installed app.
@@ -664,6 +666,20 @@ fn main() {
             }
         })
         .setup(|_app| {
+            // The app's data folder (playlists, settings, archive cache) may be written by the
+            // page. The fs scope's "**" does not reach into hidden folders on Linux and macOS
+            // (~/.config/ModMelo has a ".config"), so that folder is allowed by its exact path.
+            {
+                use tauri_plugin_fs::FsExt;
+                let dir = std::env::var("MODMELO_USER_DIR")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| _app.path().config_dir().ok().map(|d| d.join("ModMelo")));
+                if let Some(d) = dir {
+                    let _ = _app.fs_scope().allow_directory(&d, true);
+                }
+            }
             // The window starts hidden and the page shows it at its saved size and place;
             // should that not happen (or leave it too small to see), show it here
             if let Some(w) = _app.get_webview_window("main") {

@@ -25,7 +25,8 @@ import { createWebIndexStore } from '../mobile/indexstore-web.js';
 const VERSION = __APP_VERSION__;
 const UA = `ModMelo/${VERSION}`;
 const ua = navigator.userAgent;
-const PLATFORM = /Mac/i.test(ua) ? 'darwin' : /Win/i.test(ua) ? 'win32' : 'linux';
+// The system from the Rust side; the user agent only as a fallback (WebKitGTK may claim a Mac)
+const PLATFORM = { macos: 'darwin', windows: 'win32', linux: 'linux' }[window.__MODMELO_OS__] || (/Win/i.test(ua) ? 'win32' : /Mac/i.test(ua) ? 'darwin' : 'linux');
 const SEP = PLATFORM === 'win32' ? '\\' : '/';
 const HEAD_BYTES = 1024 * 1024; // tags are read from the start of the file
 const COVER_BYTES = 6 * 1024 * 1024; // covers can be large
