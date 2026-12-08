@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.1 – 8 December 2026
+
+### Fixed
+
+- **Nothing played any more after some archives.** A file with a "%" in its name (for example in melcom's
+  chiptune archive on Scene.org) broke the playlist, and with it every song started afterwards. Such names
+  are fine now, and one odd entry can no longer stop the whole list.
+- **Archive downloads can be stopped.** Playing something else, clicking another file or clicking the same
+  file again cancels a download (and unpacking) that is still running; a finished archive no longer takes
+  over playback. Big archives are downloaded by the app itself straight to disk, so the window does not
+  freeze while they come in.
+- **Long playlists stay smooth**: adding thousands of songs (a big archive) no longer freezes the window
+  while their details are read.
+
 ## 1.4.0 – 7 December 2026
 
 ### New
