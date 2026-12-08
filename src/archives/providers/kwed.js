@@ -17,7 +17,13 @@ function parse(html, page) {
       kind: 'file',
       name: arranger ? `${arranger} – ${title}` : title,
       url: BASE + a[2],
-      fileName: decodeURIComponent(a[2].split('/').pop()),
+      fileName: (() => {
+        try {
+          return decodeURIComponent(a[2].split('/').pop());
+        } catch {
+          return a[2].split('/').pop();
+        }
+      })(),
       title,
       artist: arranger,
       info: [composer && `Original: ${composer}`, decode(a[1]).split(' / ').slice(0, 2).join(' · ')].filter(Boolean).join(' · ')

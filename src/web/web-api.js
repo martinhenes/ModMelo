@@ -230,8 +230,8 @@ async function readMeta(path, withCover) {
 // ---------------------------------------------------------------------------
 // Radios and archives: plain fetch (cross-origin rules of the browser apply)
 // ---------------------------------------------------------------------------
-async function httpGet(url, as) {
-  const res = await fetch(url, { headers: { Accept: as === 'json' ? 'application/json' : '*/*' } });
+async function httpGet(url, as, signal) {
+  const res = await fetch(url, { headers: { Accept: as === 'json' ? 'application/json' : '*/*' }, signal });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   if (as === 'json') return res.json();
   if (as === 'bytes') return new Uint8Array(await res.arrayBuffer());
@@ -255,7 +255,7 @@ const archives = createArchives(ctx);
 // Downloads of this session (URL -> tracks), so a song is not fetched twice
 const archiveCache = new Map();
 
-async function archiveGet(id, entry) {
+async function archiveGet(id, entry, { signal } = {}) {
   try {
     const url = entry && entry.url;
     if (!archives.allowed(id, url)) return { ok: false, error: 'not allowed' };
@@ -270,19 +270,20 @@ async function archiveGet(id, entry) {
     const ext = formats.extOf(name);
     let list;
     if (['lha', 'lzh', 'zip'].includes(ext)) {
-      const music = await unpackMusic(name, await httpGet(url, 'bytes'));
+      const music = await unpackMusic(name, await httpGet(url, 'bytes', signal), signal);
       if (!music) return { ok: false, error: 'unsupported' };
       if (!music.length) return { ok: false, error: 'no-music' };
       list = music.map((f) => ({ name: f.name, blob: new Blob([f.data]) }));
     } else {
       const playName = formats.isAudioExt(ext) ? name : playableName(name);
       if (!playName) return { ok: false, error: 'unsupported' };
-      list = [{ name: playName, blob: new Blob([await httpGet(url, 'bytes')]) }];
+      list = [{ name: playName, blob: new Blob([await httpGet(url, 'bytes', signal)]) }];
     }
     const tracks = list.map((f) => makeTrack(f.name, remember(f.name, f.blob)));
     archiveCache.set(url, tracks);
     return { ok: true, tracks };
   } catch (err) {
+    if (signal && signal.aborted) return { ok: false, error: 'cancelled' };
     const msg = String((err && err.message) || err);
     // a request the site does not allow from a web page ends as a TypeError ("Failed to fetch")
     return { ok: false, error: /Failed to fetch|NetworkError|Load failed/i.test(msg) ? 'Not available in the web version (the site does not allow it)' : msg };

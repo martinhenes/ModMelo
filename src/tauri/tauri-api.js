@@ -365,7 +365,11 @@ function urlKey(url) {
   return h.toString(16).padStart(8, '0');
 }
 
-async function archiveGet(id, entry) {
+// archiveGet(id, entry, { signal }): with an AbortSignal the download (native, streamed to
+// disk) and the unpacking stop when it is aborted; the result is then { ok: false, error: 'cancelled' }
+let downloadSeq = 0;
+async function archiveGet(id, entry, { signal } = {}) {
+  const stopped = () => signal && signal.aborted;
   try {
     const url = entry && entry.url;
     if (!archives.allowed(id, url)) return { ok: false, error: 'not allowed' };
@@ -380,26 +384,32 @@ async function archiveGet(id, entry) {
     const file = join(dir, name);
     const unpacked = join(dir, 'files');
     if (await exists(unpacked).catch(() => false)) return { ok: true, tracks: await scanPaths([unpacked]) };
-    let bytes;
-    if (await exists(file).catch(() => false)) {
-      bytes = await readBytes(file);
-    } else {
-      const res = await tfetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(120000) });
-      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-      if (Number(res.headers.get('content-length')) > ARCHIVE_MAX_BYTES) return { ok: false, error: 'too-large' };
-      bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.length > ARCHIVE_MAX_BYTES) return { ok: false, error: 'too-large' };
-      await mkdir(dir, { recursive: true });
-      await writeFile(`${file}.part`, bytes);
-      await rename(`${file}.part`, file);
+    if (!(await exists(file).catch(() => false))) {
+      // Rust downloads it straight to disk (a big archive through the page would freeze it)
+      const dl = `dl${++downloadSeq}`;
+      const onAbort = () => invoke('cancel_download', { id: dl }).catch(() => {});
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      try {
+        await invoke('download_file', { id: dl, url, path: file, max: ARCHIVE_MAX_BYTES });
+      } finally {
+        if (signal) signal.removeEventListener('abort', onAbort);
+      }
     }
-    const music = await unpackMusic(name, bytes);
+    if (stopped()) return { ok: false, error: 'cancelled' };
+    const bytes = await readBytes(file);
+    const music = await unpackMusic(name, bytes, signal);
     if (music) {
       if (!music.length) return { ok: false, error: 'no-music' };
       const tmp = `${unpacked}.part`;
       await remove(tmp, { recursive: true }).catch(() => {});
       await mkdir(tmp, { recursive: true });
-      for (const f of music) await writeFile(join(tmp, safeName(f.name)), f.data);
+      for (const f of music) {
+        if (stopped()) {
+          await remove(tmp, { recursive: true }).catch(() => {});
+          return { ok: false, error: 'cancelled' };
+        }
+        await writeFile(join(tmp, safeName(f.name)), f.data);
+      }
       await rename(tmp, unpacked);
       await remove(file).catch(() => {});
       return { ok: true, tracks: await scanPaths([unpacked]) };
@@ -412,7 +422,9 @@ async function archiveGet(id, entry) {
     await rename(file, renamed);
     return { ok: true, tracks: await scanPaths([renamed]) };
   } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
+    if (stopped()) return { ok: false, error: 'cancelled' };
+    const msg = String((err && err.message) || err);
+    return { ok: false, error: /cancelled/.test(msg) ? 'cancelled' : /too-large/.test(msg) ? 'too-large' : msg };
   }
 }
 

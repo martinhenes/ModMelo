@@ -17,6 +17,13 @@ const Sampl = registerPlugin('Sampl');
 const UA = 'ModMelo/1.4.0 (Android)';
 const HEAD_BYTES = 1024 * 1024; // tags and covers are read from the start of the file
 const STATE_KEY = 'sampl.state';
+const safeDecode = (s) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
 
 // ---------------------------------------------------------------------------
 // HTTP without CORS limits (native), used by the radio providers
@@ -125,7 +132,7 @@ function bytesToDataUrl(bytes, mime) {
 const TAGS_MAX_BYTES = 24 * 1024 * 1024;
 async function readTags(uri) {
   try {
-    const ext = formats.extOf(decodeURIComponent(uri));
+    const ext = formats.extOf(safeDecode(uri));
     if (formats.trackKind(ext).type !== 'local') return { ok: false, error: 'not an audio file' };
     const { bytes, size } = await readHead(uri, TAGS_MAX_BYTES);
     const whole = !size || bytes.length >= size;
@@ -138,7 +145,7 @@ async function readTags(uri) {
 
 async function readMeta(uri, withCover) {
   try {
-    const ext = formats.extOf(decodeURIComponent(uri));
+    const ext = formats.extOf(safeDecode(uri));
     const kind = formats.trackKind(ext);
     if (kind.type === 'module') return formats.moduleHeader((await readHead(uri, 1084)).bytes, ext);
     if (kind.type === 'chip') return formats.chipHeader((await readHead(uri, 256)).bytes, ext);
@@ -194,7 +201,8 @@ function urlKey(url) {
 
 const safeName = (s) => String(s || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 120) || 'file';
 
-async function archiveGet(id, entry) {
+async function archiveGet(id, entry, { signal } = {}) {
+  const stopped = () => signal && signal.aborted;
   try {
     const url = entry && entry.url;
     if (!archives.allowed(id, url)) return { ok: false, error: 'not allowed' };
@@ -213,11 +221,15 @@ async function archiveGet(id, entry) {
       const res = await CapacitorHttp.get({ url, headers: { 'User-Agent': UA }, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 60000 });
       if (res.status < 200 || res.status >= 300) return { ok: false, error: `HTTP ${res.status}` };
       const bytes = typeof res.data === 'string' ? b64ToBytes(res.data) : new Uint8Array(res.data);
-      const music = await unpackMusic(name, bytes);
+      if (stopped()) return { ok: false, error: 'cancelled' };
+      const music = await unpackMusic(name, bytes, signal);
       if (!music) return { ok: false, error: 'unsupported' };
       if (!music.length) return { ok: false, error: 'no-music' };
       const files = [];
-      for (const f of music) files.push(await Sampl.archiveWrite({ path: `${dir}/${safeName(f.name)}`, data: bytesToB64(f.data) }));
+      for (const f of music) {
+        if (stopped()) return { ok: false, error: 'cancelled' };
+        files.push(await Sampl.archiveWrite({ path: `${dir}/${safeName(f.name)}`, data: bytesToB64(f.data) }));
+      }
       return { ok: true, tracks: toTracks(files) };
     }
     const playName = formats.isAudioExt(ext) ? name : playableName(name);
@@ -225,6 +237,7 @@ async function archiveGet(id, entry) {
     const file = await Sampl.archiveDownload({ url, path: `${dir}/${safeName(playName)}` });
     return { ok: true, tracks: toTracks([file]) };
   } catch (err) {
+    if (stopped()) return { ok: false, error: 'cancelled' };
     const msg = String((err && err.message) || err);
     return { ok: false, error: /too-large/.test(msg) ? 'too-large' : msg };
   }

@@ -38,7 +38,9 @@ async function inflateRaw(data) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-async function extractZip(bytes, wanted) {
+const cancelled = () => Object.assign(new Error('cancelled'), { name: 'AbortError' });
+
+async function extractZip(bytes, wanted, signal) {
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
     if (u32(bytes, i) === 0x06054b50) {
@@ -51,6 +53,7 @@ async function extractZip(bytes, wanted) {
   let o = u32(bytes, eocd + 16);
   const files = [];
   for (let k = 0; k < count && u32(bytes, o) === 0x02014b50; k++) {
+    if (signal && signal.aborted) throw cancelled();
     const method = u16(bytes, o + 10);
     const csize = u32(bytes, o + 20);
     const size = u32(bytes, o + 24);
@@ -75,13 +78,15 @@ async function extractZip(bytes, wanted) {
 
 /**
  * Music files inside an archive, renamed to playable names: [{ name, data }].
- * Returns null when `name`/`bytes` is not an archive.
+ * Returns null when `name`/`bytes` is not an archive. With an AbortSignal it stops
+ * (throws an AbortError) when the signal is aborted.
  */
-async function unpackMusic(name, bytes) {
+async function unpackMusic(name, bytes, signal) {
   const kind = archiveKind(name, bytes);
   if (!kind) return null;
   const wanted = (n) => !!playableName(n);
-  const files = kind === 'zip' ? await extractZip(bytes, wanted) : extractLha(bytes, wanted);
+  const files = kind === 'zip' ? await extractZip(bytes, wanted, signal) : extractLha(bytes, wanted);
+  if (signal && signal.aborted) throw cancelled();
   const used = new Set();
   return files.map((f) => {
     let out = playableName(f.name);

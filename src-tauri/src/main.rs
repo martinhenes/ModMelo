@@ -362,6 +362,83 @@ fn serve_tap(s: &mut TcpStream, query: &str) -> io::Result<()> {
 // Google sign-in: the browser comes back to /oauth/<token>?code=…&state=…; the code
 // waits here (by state) until the window asks for it with oauth_result
 // ---------------------------------------------------------------------------
+// Downloads into the archive cache (streamed to disk, off the page). A download can be
+// cancelled by its id: the page cancels it when something else is played meanwhile.
+static DOWNLOADS: OnceLock<Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>>> = OnceLock::new();
+fn downloads() -> &'static Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>> {
+    DOWNLOADS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Downloads `url` to `path` (through `path.part`); errors: "cancelled", "too-large",
+/// "HTTP <status>" or the I/O error. Returns the size in bytes.
+#[tauri::command]
+async fn download_file(id: String, url: String, path: String, max: u64) -> Result<u64, String> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("not a web address".into());
+    }
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    downloads().lock().unwrap().insert(id.clone(), cancel.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(60))
+            .redirects(8)
+            .build();
+        let resp = match agent.get(&url).set("User-Agent", USER_AGENT).call() {
+            Ok(r) => r,
+            Err(ureq::Error::Status(code, _)) => return Err(format!("HTTP {code}")),
+            Err(e) => return Err(e.to_string()),
+        };
+        if resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok()).map_or(false, |n| n > max) {
+            return Err("too-large".into());
+        }
+        let part = format!("{path}.part");
+        if let Some(dir) = Path::new(&path).parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
+        let mut reader = resp.into_reader();
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut total: u64 = 0;
+        let fail = |msg: String| {
+            let _ = fs::remove_file(&part);
+            Err(msg)
+        };
+        loop {
+            if cancel.load(Relaxed) {
+                return fail("cancelled".into());
+            }
+            let n = match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) => return fail(e.to_string()),
+            };
+            total += n as u64;
+            if total > max {
+                return fail("too-large".into());
+            }
+            if let Err(e) = out.write_all(&buf[..n]) {
+                return fail(e.to_string());
+            }
+        }
+        drop(out);
+        fs::rename(&part, &path).map_err(|e| e.to_string())?;
+        Ok(total)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    downloads().lock().unwrap().remove(&id);
+    result
+}
+
+#[tauri::command]
+fn cancel_download(id: String) {
+    if let Some(flag) = downloads().lock().unwrap().get(&id) {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 static OAUTH: OnceLock<Mutex<HashMap<String, (String, String)>>> = OnceLock::new();
 fn oauth_codes() -> &'static Mutex<HashMap<String, (String, String)>> {
     OAUTH.get_or_init(|| Mutex::new(HashMap::new()))
@@ -634,6 +711,8 @@ fn main() {
             scan_files,
             list_dir,
             set_window_buttons,
+            download_file,
+            cancel_download,
             test_log,
             user_dir_override
         ])

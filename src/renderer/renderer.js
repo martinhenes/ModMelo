@@ -329,16 +329,32 @@ class ChipEngine extends EventTarget {
       this.gain = ctx.createGain();
       this.node.connect(this.gain);
       this.gain.connect(ctx.destination);
-      this.worker = new Worker('chip.worker.js', { type: 'module' });
-      const ch = new MessageChannel();
-      this.worker.postMessage({ cmd: 'feed', port: ch.port1 }, [ch.port1]);
-      this.node.port.postMessage({ cmd: 'feed', port: ch.port2 }, [ch.port2]);
-      this.worker.onmessage = (e) => this.onWorker(e.data);
-      this.worker.onerror = (e) => this.fail(e.message || 'Player error');
+      this.startWorker();
       this.node.port.onmessage = (e) => this.onWorklet(e.data);
       this.applyVolume();
     })();
     return this._init;
+  }
+
+  // The engines run in a Worker that feeds pcm.worklet.js through a MessageChannel
+  startWorker() {
+    this.worker = new Worker('chip.worker.js', { type: 'module' });
+    const ch = new MessageChannel();
+    this.worker.postMessage({ cmd: 'feed', port: ch.port1 }, [ch.port1]);
+    this.node.port.postMessage({ cmd: 'feed', port: ch.port2 }, [ch.port2]);
+    this.worker.onmessage = (e) => this.onWorker(e.data);
+    this.worker.onerror = (e) => this.fail(e.message || 'Player error');
+  }
+
+  // A file that never finished loading may have the engine stuck (it runs synchronously in
+  // the Worker, so later messages would wait behind it forever): stop that Worker, take a new one
+  restartWorker() {
+    if (this.worker) this.worker.terminate();
+    if (this._load) {
+      this._load.reject(new Error('cancelled'));
+      this._load = null;
+    }
+    this.startWorker();
   }
 
   emit(type) {
@@ -386,6 +402,7 @@ class ChipEngine extends EventTarget {
 
   async load(url, engine, ext, sub, filePath, opts = null) {
     await this.init();
+    if (this._load) this.restartWorker(); // the previous file is still loading: maybe stuck
     this.stop();
     const res = await fetch(url);
     if (!res.ok) throw new Error(T('err.load', { status: res.status }));
@@ -756,7 +773,16 @@ function isLive() {
 }
 
 // File name for display (Android tracks carry it; content:// URIs are encoded)
-const fileNameOf = (t) => t.fileName || decodeURIComponent((t.path || '').split(/[\\/]/).pop() || '').split(/[\\/:]/).pop();
+// A path's last part decoded when it is a URI (Android content://…); a file name with a
+// "%" of its own ("chi%.mod") is no valid escape and stays as it is
+const safeDecode = (s) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+const fileNameOf = (t) => t.fileName || safeDecode((t.path || '').split(/[\\/]/).pop() || '').split(/[\\/:]/).pop();
 
 const isFileTrack = (t) => !!t && (t.type === 'local' || t.type === 'module' || t.type === 'chip');
 
@@ -1364,9 +1390,19 @@ async function queueMetadata() {
   if (metaRunning) return;
   metaRunning = true;
   try {
-    let pending;
     let n = 0;
-    while ((pending = state.playlist.find((t) => isFileTrack(t) && !t.metaLoaded))) {
+    let todo = [];
+    let pending;
+    // the tracks to read, taken again when the list ran out (tracks added meanwhile)
+    const nextPending = () => {
+      while (todo.length) {
+        const t = todo.shift();
+        if (!t.metaLoaded) return t; // a track removed meanwhile is harmless (no row)
+      }
+      todo = state.playlist.filter((t) => isFileTrack(t) && !t.metaLoaded);
+      return todo.shift();
+    };
+    while ((pending = nextPending())) {
       const m = await api.readMeta(pending.path, false);
       pending.metaLoaded = true;
       pending.metaVersion = 2;
@@ -2053,6 +2089,8 @@ async function loadChip(track, sub) {
 async function playTrack(id, { fromHistory = false } = {}) {
   const track = state.playlist.find((t) => t.id === id);
   if (!track) return;
+  // something else plays now: an archive still downloading to be played is not wanted any more
+  archivesView.cancelPlayJob();
   if (!fromHistory && state.currentId && state.currentId !== id) {
     state.history.push(state.currentId);
     if (state.history.length > 200) state.history.shift();
@@ -2424,7 +2462,7 @@ function thumbHtml(t) {
 }
 
 function updateThumb(t) {
-  const row = document.querySelector(`#playlistBody .row[data-id="${CSS.escape(t.id)}"]`);
+  const row = rowOf(t.id);
   if (row) row.querySelector('.r-thumb').outerHTML = thumbHtml(t);
   if (upNextIds.includes(t.id)) renderUpNext();
 }
@@ -2922,11 +2960,19 @@ function rowClass(t) {
   ].join(' ');
 }
 
+// The playlist's rows by track id (looking a row up in a long list is then instant)
+const rowEls = new Map();
+const rowOf = (id) => {
+  const row = rowEls.get(id);
+  return row && row.isConnected ? row : null;
+};
+
 function renderPlaylist() {
   const body = $('#playlistBody');
   const f = state.filter.trim().toLowerCase();
   const frag = document.createDocumentFragment();
   thumbObserver.disconnect();
+  rowEls.clear();
   state.playlist.forEach((t, i) => {
     if (!trackMatches(t, f)) return;
     const row = document.createElement('div');
@@ -2935,8 +2981,9 @@ function renderPlaylist() {
     row.className = rowClass(t);
     row.title = t.path || t.src;
     row.setAttribute('role', 'option');
-    row.innerHTML = rowHtml(t, i);
+    row.innerHTML = safeRowHtml(t, i);
     if (t.type === 'local' && !thumbCache.has(t.id)) thumbObserver.observe(row);
+    rowEls.set(t.id, row);
     frag.appendChild(row);
   });
   body.replaceChildren(frag);
@@ -2949,10 +2996,20 @@ function renderPlaylist() {
   renderPlaylistPicker();
 }
 
+// One odd entry must not break the whole list (and with it playback): it gets a plain row
+function safeRowHtml(t, i) {
+  try {
+    return rowHtml(t, i);
+  } catch (err) {
+    console.error('playlist row', err);
+    return `<span class="r-title">${esc(String(t.title || t.path || t.src || '?'))}</span>`;
+  }
+}
+
 function updateRow(t) {
-  const row = document.querySelector(`#playlistBody .row[data-id="${CSS.escape(t.id)}"]`);
+  const row = rowOf(t.id);
   if (!row) return;
-  row.innerHTML = rowHtml(t, state.playlist.indexOf(t));
+  row.innerHTML = safeRowHtml(t, state.playlist.indexOf(t));
   row.className = rowClass(t);
 }
 
@@ -5817,14 +5874,35 @@ const archivesView = {
     </li>`;
   },
 
-  // Download (cached by the main process), then play or just add
+  // Download (cached by the main process), then play or just add. A download to play is
+  // cancelled when something else is played or another one is clicked (cancelPlayJob);
+  // clicking a file that is still downloading cancels it too.
+  playJob: null, // { url, ctrl }
+  cancelPlayJob(exceptUrl) {
+    if (this.playJob && this.playJob.url !== exceptUrl) {
+      this.playJob.ctrl.abort();
+      this.playJob = null;
+    }
+  },
+
   async get(e, play) {
-    if (!e || !e.playable || this.busy.has(e.url)) return [];
+    if (!e || !e.playable) return [];
+    if (this.busy.has(e.url)) {
+      if (play && this.playJob && this.playJob.url === e.url) this.cancelPlayJob(); // a second click stops it
+      return [];
+    }
     const a = this.archive(e.archiveId || this.cur.archiveId || this.sel);
+    const ctrl = new AbortController();
+    if (play) {
+      this.cancelPlayJob();
+      this.playJob = { url: e.url, ctrl };
+    }
     this.busy.add(e.url);
     this.refreshRows(e.url);
     try {
-      const res = await api.archiveGet(a.id, { url: e.url, name: e.name, fileName: e.fileName || '' });
+      const res = await api.archiveGet(a.id, { url: e.url, name: e.name, fileName: e.fileName || '' }, { signal: ctrl.signal });
+      if (ctrl.signal.aborted || (res && res.error === 'cancelled')) return [];
+      if (this.playJob && this.playJob.ctrl === ctrl) this.playJob = null; // done: its own playTrack must not cancel it
       if (!res || !res.ok) {
         const key = { 'no-music': 'ar.errNoMusic', unsupported: 'ar.unsupported', 'too-large': 'ar.errTooLarge' }[res && res.error];
         toast(key ? T(key) : T('ar.error', { error: (res && res.error) || '?' }), 'error');
@@ -5839,6 +5917,7 @@ const archivesView = {
       if (tracks.length && play !== null) addTracks(tracks, { playFirst: !!play });
       return tracks;
     } finally {
+      if (this.playJob && this.playJob.ctrl === ctrl) this.playJob = null;
       this.busy.delete(e.url);
       this.refreshRows(e.url);
     }
