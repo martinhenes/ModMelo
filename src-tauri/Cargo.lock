@@ -2202,7 +2202,7 @@ dependencies = [
 
 [[package]]
 name = "modmelo"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "getrandom 0.2.17",
  "objc2-app-kit",

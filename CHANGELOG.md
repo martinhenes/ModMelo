@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.2 – 10 December 2026
+
+### New
+
+- **Three new players.** [libtfmxaudiodecoder](https://github.com/mschwendt/libtfmxaudiodecoder) plays Jochen
+  Hippel's TFMX (also COSO and 7 voices), Future Composer, MCMD and Chris Hülsbeck's TFMX (from the archives
+  the sample file of an `mdat.` song is downloaded with it);
+  [ASAP](https://asap.sourceforge.net/) plays Atari 8-bit music, SAP files with digitized sound ("type D")
+  included, plus CMC, RMT, TMC, MPT and the rest; ZX Spectrum Pro Tracker 3 / Vortex Tracker II modules (also
+  TurboSound) play with Volutar's pt3player on the Ayumi AY/YM emulator. ProRunner modules play with libxmp.
+- **Settings for every player.** The panel next to the ♥ now also has the options of the chip players:
+  Game Music Emu – surround echo, tempo, accurate emulation; ASAP – end after silence; TFMX – stereo separation
+  and the Amiga filter; PT3 – AY or YM chip, channel layout and chip clock; HivelyTracker – stereo separation;
+  StSound – low-pass filter; psgplay – how the three channels are mixed; AdPlug – Nuked, DOSBox or Ken
+  Silverman's OPL emulator; and a stereo width for the players that need one. Changes apply while the song
+  plays; the defaults sound as before.
+- **Amiga file names from your own disk.** Songs named the Amiga way ("XM.song", "MED.title", "OSS.track",
+  "ok.jimi") are found when you add files or folders, not only in the archives. More names of known formats are
+  understood too: .mmd0–.mmd3, OSS./OCSS./med6./med8. (OctaMED), ok. (Oktalyzer), .fst (MOD), .thx (AHX),
+  XPK-packed modules, DigiBooster 1 (.digi), Symphonie (.symmod) and MadTracker 2 (.mt2).
+- **CZ tunes**, a new archive: modules from the Czech scene on sampl.cz, by artist, with search.
+- **Online playlists moved to Playlist.** The playlist picker has two groups, "My playlists" and "Online
+  playlists" (🌐); a chip next to it says Local or Online, and an online list shows where it comes from and when
+  it was updated. Opening one always fetches its current version (offline: the last copy); saving it makes a
+  local copy. New online playlist: **Guru diskmag music**.
+
 ## 1.4.1 – 8 December 2026
 
 ### Fixed
