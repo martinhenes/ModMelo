@@ -347,6 +347,31 @@ symbol .f { fill: currentColor; stroke: none; }
 }
 .pl-bar .select { flex: 1 1 auto; min-width: 0; max-width: 360px; margin-right: 4px; }
 .pl-bar .icon-btn:disabled { opacity: .35; pointer-events: none; }
+/* Whose list is on screen: the user's own (local) or an online one */
+.pl-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  margin-right: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pl-kind svg { width: 14px; height: 14px; }
+.pl-kind.online { color: var(--accent-2, var(--accent)); background: var(--accent-soft); border-color: transparent; }
+.pl-online {
+  margin: -4px calc(var(--gap) + 4px) 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pl-online a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.pl-online-desc { color: var(--text); }
 
 .card {
   background: var(--panel);

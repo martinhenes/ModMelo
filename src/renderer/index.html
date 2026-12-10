@@ -202,10 +202,12 @@
         </header>
 
         <div class="pl-bar">
+          <span class="pl-kind" id="plKind"><svg><use href="#i-list"/></svg><span>Local</span></span>
           <select class="select" id="plSelect" title="Saved playlists" data-i18n-title="pls.choose"></select>
           <button class="icon-btn" id="plSave" title="Save playlist" data-i18n-title="pls.save"><svg><use href="#i-save"/></svg></button>
           <button class="icon-btn danger" id="plDelete" title="Delete saved playlist" data-i18n-title="pls.delete"><svg><use href="#i-x"/></svg></button>
         </div>
+        <p class="pl-online muted hidden" id="plOnline"></p>
 
         <div class="list-wrap" id="listWrap">
           <div class="track-list" id="playlistBody" role="listbox" aria-multiselectable="true"></div>
@@ -311,7 +313,6 @@
                   <label class="ar-scope-opt"><input type="checkbox" id="arComposer" /> <span><span data-i18n="ar.composer">Composer only</span><span class="ar-scope-hint" data-i18n="ar.composerHint">Music written by the artist, not remixes the artist made of others</span></span></label>
                 </div>
               </form>
-              <button class="btn primary hidden" id="arOpenPl" title="Load the whole playlist; each song downloads when it plays" data-i18n-title="ar.openPlTip"><svg><use href="#i-list"/></svg><span data-i18n="ar.openPl">Open as playlist</span></button>
               <button class="btn" id="arAddAll"><svg><use href="#i-plus"/></svg><span data-i18n="ar.addAll">Add all</span></button>
             </div>
             <ol class="ar-entries" id="arEntries"></ol>

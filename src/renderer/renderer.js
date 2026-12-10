@@ -938,25 +938,104 @@ function playlistDirty() {
   return saved.tracks.some((t, i) => trackKey(t) !== trackKey(state.playlist[i]));
 }
 
+// ---------------------------------------------------------------------------
+// Online playlists (sampl.cz/modmelo/playlist/, read through the hidden "playlists" archive).
+// Opening one keeps a copy among the saved playlists (id "online:<id>", with `online` set),
+// refreshed each time it is opened, so it also works offline. It cannot be overwritten or
+// deleted: saving it makes a local copy.
+// ---------------------------------------------------------------------------
+const ONLINE_PREFIX = 'online:';
+const isOnlineId = (id) => typeof id === 'string' && id.startsWith(ONLINE_PREFIX);
+const online = { lists: [], loaded: false, loading: null };
+
+function loadOnlineLists(force = false) {
+  if (online.loading || (online.loaded && !force)) return online.loading;
+  online.loading = (async () => {
+    try {
+      const res = await api.archiveBrowse('playlists', '', 1);
+      if (res && res.ok) {
+        online.lists = res.entries.filter((e) => e.kind === 'dir').map((e) => ({ id: ONLINE_PREFIX + e.path, name: e.name, info: e.info || '' }));
+        online.loaded = true;
+      }
+    } catch (err) {
+      console.warn('online playlists', err);
+    } finally {
+      online.loading = null;
+      renderPlaylistPicker();
+    }
+  })();
+  return online.loading;
+}
+
+// Download an online playlist into its saved copy; false when it could not be fetched
+async function refreshOnlinePlaylist(id) {
+  const res = await api.archiveBrowse('playlists', id.slice(ONLINE_PREFIX.length), 1).catch(() => null);
+  const pl = res && res.ok && res.playlist;
+  if (!pl) return false;
+  const tracks = res.entries.filter((e) => e.kind === 'file' && e.playable && e.archiveId).map((e) => remoteTrack(e));
+  let target = state.playlists.find((p) => p.id === id);
+  if (!target) {
+    target = { id, name: pl.title, tracks: [] };
+    state.playlists.push(target);
+  }
+  const changed = trackSnapshot(tracks).map(trackKey).join('\n') !== target.tracks.map(trackKey).join('\n');
+  target.name = pl.title;
+  target.online = { id: pl.id, updated: pl.updated || '', description: pl.description || '', source: pl.source || null };
+  if (changed) {
+    target.tracks = trackSnapshot(tracks);
+    target.updated = Date.now();
+    syncView.changed();
+  }
+  return true;
+}
+
 function renderPlaylistPicker() {
   const sel = $('#plSelect');
   if (!sel) return;
+  if (!online.loaded && !online.loading) loadOnlineLists();
   const active = activeSaved();
   const dirty = playlistDirty();
-  const opts = [];
-  if (!active) opts.push(`<option value="">${esc(T('pls.unsaved'))}</option>`);
+  const opt = (id, label) => `<option value="${esc(id)}">${esc(label)}</option>`;
+  const mine = [];
+  if (!active) mine.push(opt('', T('pls.unsaved')));
   const favMark = state.activePlaylist === PL_FAV && dirty ? ' •' : '';
-  opts.push(`<option value="${PL_FAV}">♥ ${esc(T('fav.name'))}${favMark} (${esc(T('pls.count', { n: state.favorites.length }))})</option>`);
-  const sorted = [...state.playlists].sort((a, b) => a.name.localeCompare(b.name, I18N.lang, { sensitivity: 'base' }));
-  for (const p of sorted) {
+  mine.push(opt(PL_FAV, `♥ ${T('fav.name')}${favMark} (${T('pls.count', { n: state.favorites.length })})`));
+  const byName = (a, b) => a.name.localeCompare(b.name, I18N.lang, { sensitivity: 'base' });
+  for (const p of state.playlists.filter((x) => !x.online).sort(byName)) {
     const mark = p.id === state.activePlaylist && dirty ? ' •' : '';
-    const n = T('pls.count', { n: p.tracks.length });
-    opts.push(`<option value="${esc(p.id)}">${esc(p.name)}${mark} (${esc(n)})</option>`);
+    mine.push(opt(p.id, `${p.name}${mark} (${T('pls.count', { n: p.tracks.length })})`));
   }
-  opts.push(`<option value="${PL_NEW}">${esc(T('pls.new'))}</option>`);
-  sel.innerHTML = opts.join('');
+  mine.push(opt(PL_NEW, T('pls.new')));
+  // Online: what the server lists, plus copies of lists it no longer has (still playable)
+  const onl = new Map(online.lists.map((o) => [o.id, { id: o.id, name: o.name, n: null }]));
+  for (const p of state.playlists.filter((x) => x.online)) onl.set(p.id, { id: p.id, name: p.name, n: p.tracks.length });
+  const onlineOpts = [...onl.values()].sort(byName).map((o) => {
+    const mark = o.id === state.activePlaylist && dirty ? ' •' : '';
+    return opt(o.id, `🌐 ${o.name}${mark}${o.n != null ? ` (${T('pls.count', { n: o.n })})` : ''}`);
+  });
+  if (!onlineOpts.length) onlineOpts.push(`<option value="" disabled>${esc(T(online.loading ? 'pls.onlineLoading' : 'pls.onlineNone'))}</option>`);
+  sel.innerHTML = `<optgroup label="${esc(T('pls.mine'))}">${mine.join('')}</optgroup><optgroup label="${esc(T('pls.online'))}">${onlineOpts.join('')}</optgroup>`;
   sel.value = active ? active.id : '';
-  $('#plDelete').disabled = !active || active.id === PL_FAV;
+  $('#plDelete').disabled = !active || active.id === PL_FAV || !!active.online;
+  renderPlaylistKind(active);
+}
+
+// Shows whether the list on screen is one of the user's own or an online one (and where from)
+function renderPlaylistKind(active) {
+  const isOnline = !!(active && active.online);
+  const kind = $('#plKind');
+  kind.classList.toggle('online', isOnline);
+  kind.querySelector('use').setAttribute('href', isOnline ? '#i-globe' : active && active.id === PL_FAV ? '#i-heart' : '#i-list');
+  kind.querySelector('span').textContent = T(isOnline ? 'pls.kindOnline' : 'pls.kindLocal');
+  kind.title = T(isOnline ? 'pls.kindOnlineTip' : 'pls.kindLocalTip');
+  const box = $('#plOnline');
+  box.classList.toggle('hidden', !isOnline);
+  if (!isOnline) return;
+  const o = active.online;
+  const src = o.source && o.source.name
+    ? `${esc(T('pls.source'))} ${/^https:\/\//.test(o.source.url || '') ? `<a href="${esc(o.source.url)}" target="_blank" rel="noopener">${esc(o.source.name)}</a>` : esc(o.source.name)}`
+    : '';
+  box.innerHTML = [o.description && `<span class="pl-online-desc">${esc(o.description)}</span>`, src, o.updated && esc(T('pls.updatedOn', { date: o.updated }))].filter(Boolean).join(' · ');
 }
 
 function openSavePlaylistDialog() {
@@ -965,7 +1044,8 @@ function openSavePlaylistDialog() {
     return;
   }
   const active = activeSaved();
-  $('#plName').value = active ? active.name : '';
+  // An online playlist is saved as a local copy of its own
+  $('#plName').value = active ? (active.online ? T('pls.copyName', { name: active.name }) : active.name) : '';
   $('#plDialog').showModal();
   $('#plName').focus();
   $('#plName').select();
@@ -986,7 +1066,7 @@ function savePlaylistAs(name) {
     toast(T('pls.saved', { name: T('fav.name') }), 'ok');
     return true;
   }
-  let target = state.playlists.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  let target = state.playlists.find((p) => !p.online && p.name.toLowerCase() === name.toLowerCase());
   if (target && target.id !== state.activePlaylist && !confirm(T('pls.confirmOverwrite', { name: target.name }))) return false;
   if (!target) {
     target = { id: uid(), name, tracks: [] };
@@ -1003,11 +1083,32 @@ function savePlaylistAs(name) {
   return true;
 }
 
-function loadSavedPlaylist(id) {
+async function loadSavedPlaylist(id) {
+  let asked = false;
+  if (isOnlineId(id)) {
+    // Ask before the download, so the answer is not followed by a wait
+    asked = playlistDirty();
+    if (asked && !confirm(T('pls.confirmDiscard'))) {
+      renderPlaylistPicker();
+      return;
+    }
+    $('#plSelect').disabled = true;
+    const ok = await refreshOnlinePlaylist(id).finally(() => {
+      $('#plSelect').disabled = false;
+    });
+    const cached = state.playlists.find((p) => p.id === id);
+    if (!ok && !cached) {
+      toast(T('pls.onlineErr'), 'error');
+      renderPlaylistPicker();
+      return;
+    }
+    if (!ok) toast(T('pls.onlineOffline'));
+  }
   const target = id === PL_NEW ? null : id === PL_FAV ? favPlaylist() : state.playlists.find((p) => p.id === id);
   if (id !== PL_NEW && !target) return;
-  if (target && target.id === state.activePlaylist && !playlistDirty()) return;
-  if (playlistDirty() && !confirm(T('pls.confirmDiscard'))) {
+  // An online list is always loaded fresh (it may just have been updated)
+  if (!isOnlineId(id) && target && target.id === state.activePlaylist && !playlistDirty()) return;
+  if (!asked && playlistDirty() && !confirm(T('pls.confirmDiscard'))) {
     renderPlaylistPicker();
     return;
   }
@@ -5739,7 +5840,6 @@ const archivesView = {
     $('#arEntries').innerHTML = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
-    $('#arOpenPl').classList.add('hidden');
     this.renderBar();
     const res = query ? await api.archiveSearch(a.id, query, page, { composer: !!composer }) : await api.archiveBrowse(a.id, path, page);
     if (token !== this.loadToken) return;
@@ -5763,7 +5863,6 @@ const archivesView = {
     $('#arStatus').textContent = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
-    $('#arOpenPl').classList.add('hidden');
     this.renderBar();
     const groups = multi.map((id) => ({ id, res: null }));
     const publish = () => {
@@ -5832,7 +5931,6 @@ const archivesView = {
     $('#arPrev').disabled = res.page <= 1;
     $('#arNext').disabled = res.page >= res.pages;
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
-    $('#arOpenPl').classList.toggle('hidden', !(res.playlist && res.entries.some((e) => e.kind === 'file' && e.playable)));
   },
 
   renderGroups() {
@@ -5923,39 +6021,7 @@ const archivesView = {
     }
   },
 
-  // The songs of an online playlist, as remote tracks (nothing is downloaded yet)
-  playlistTracks() {
-    return ((this.data && this.data.entries) || []).filter((e) => e.kind === 'file' && e.playable && e.archiveId).map((e) => remoteTrack(e));
-  },
-
-  // Online playlist -> a saved playlist of its own (updated when opened again), loaded now
-  openAsPlaylist() {
-    const pl = this.data && this.data.playlist;
-    const tracks = this.playlistTracks();
-    if (!pl || !tracks.length) return;
-    const id = `online:${pl.id}`;
-    let target = state.playlists.find((p) => p.id === id);
-    if (!target) {
-      target = { id, name: pl.title, tracks: [] };
-      state.playlists.push(target);
-    }
-    target.name = pl.title;
-    target.online = { id: pl.id, updated: pl.updated };
-    target.tracks = trackSnapshot(tracks);
-    target.updated = Date.now();
-    syncView.changed();
-    if (state.activePlaylist === id && !playlistDirty()) state.activePlaylist = null; // load the fresh copy
-    loadSavedPlaylist(id);
-    showView('playlist');
-  },
-
   async addAll() {
-    if (this.data && this.data.playlist) {
-      // Online playlist: add at once, each song downloads when it plays
-      const tracks = this.playlistTracks();
-      if (tracks.length) addTracks(tracks);
-      return;
-    }
     const files = ((this.data && this.data.entries) || []).filter((e) => e.kind === 'file' && e.playable);
     const all = [];
     $('#arAddAll').disabled = true;
@@ -6001,7 +6067,6 @@ const archivesView = {
     $('#arPrev').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page - 1 }, false));
     $('#arNext').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page + 1 }, false));
     $('#arAddAll').addEventListener('click', () => this.addAll());
-    $('#arOpenPl').addEventListener('click', () => this.openAsPlaylist());
     $('#arSearch').addEventListener('submit', (ev) => {
       ev.preventDefault();
       this.toggleScopeMenu(false);

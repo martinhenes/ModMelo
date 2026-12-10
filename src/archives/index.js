@@ -78,8 +78,9 @@ function createArchives(ctx) {
   });
 
   return {
+    // Hidden providers (the online playlists, shown on the Playlist screen) are only browsed
     list() {
-      return providers.map((p) => ({
+      return providers.filter((p) => !p.hidden).map((p) => ({
         id: p.id,
         name: p.name,
         tagline: p.tagline || '',

@@ -26,6 +26,8 @@ module.exports = {
   color: '#0f766e',
   hosts: ['sampl.cz', 'www.sampl.cz'],
   base: BASE,
+  // Not one of the Archives: the Playlist screen lists these lists among the user's own
+  hidden: true,
 
   async list(ctx, path = '') {
     const lists = await index(ctx);
