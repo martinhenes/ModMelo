@@ -7,12 +7,19 @@
 // Formats played by WebAssembly engines in the renderer (list follows Open Cubic Player).
 // 'openmpt' = tracker modules with pattern view; the rest run in chip.worker.js.
 const ENGINE_FORMATS = {
-  openmpt: 'mod xm s3m it mptm 669 med mtm okt stm ult far ams dmf mdl nst ptm wow umx dbm dsm psm gdm',
-  gme: 'nsf nsfe gbs gym hes kss sap spc vgm vgz ay',
+  // tracker modules (prorunner: libxmp only, see TRK_ONLY_XMP in the renderer)
+  openmpt: 'mod xm s3m it mptm 669 med mtm okt stm ult far ams dmf mdl nst ptm wow umx dbm dsm psm gdm digi symmod mt2 prorunner',
+  gme: 'nsf nsfe gbs gym hes kss spc vgm vgz ay',
+  // Atari 8-bit (ASAP is the reference SAP player, type D digimusic included; Atari "fc" is left to TFMX)
+  asap: 'sap cmc cm3 cmr cms dmc dlt mpt mpd md1 md2 rmt tmc tm8 tm2',
   sidplayfp: 'sid psid rsid',
   adplug: 'a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm',
   hively: 'hvl ahx',
+  // Hippel TFMX (+ COSO, 7V), Future Composer, MCMD, Huelsbeck TFMX (mdat + smpl), Dynamic Synthesizer
+  tfmx: 'tfx tfm mdat tfmx hip hipc hip7 mcmd fc fc3 fc4 fc13 fc14 smod sog soc s7g dns',
   stsound: 'ym',
+  // ZX Spectrum Pro Tracker 3 / Vortex Tracker II
+  pt3: 'pt3',
   psgplay: 'sndh',
   decoders: 'mp1 mp2 wv spx qoa'
 };
@@ -40,10 +47,13 @@ for (const [engine, list] of Object.entries(ENGINE_FORMATS)) {
 const FORMAT_NAMES = {
   sid: 'Commodore 64 SID', psid: 'Commodore 64 SID', rsid: 'Commodore 64 RSID',
   nsf: 'Nintendo NSF', nsfe: 'Nintendo NSFe', gbs: 'Game Boy GBS', gym: 'Sega Genesis GYM',
-  hes: 'PC Engine HES', kss: 'MSX KSS', sap: 'Atari 8-bit SAP', spc: 'Super Nintendo SPC',
+  hes: 'PC Engine HES', kss: 'MSX KSS', sap: 'Atari 8-bit SAP', cmc: 'Chaos Music Composer', rmt: 'Raster Music Tracker', tmc: 'Theta Music Composer', mpt: 'Music ProTracker', spc: 'Super Nintendo SPC',
   vgm: 'Video Game Music', vgz: 'Video Game Music', ay: 'ZX Spectrum AY', ym: 'Atari ST YM',
   sndh: 'Atari ST SNDH', hvl: 'HivelyTracker', ahx: 'AHX', mp1: 'MPEG-1 Layer I',
-  mp2: 'MPEG-1 Layer II', wv: 'WavPack', spx: 'Speex', qoa: 'QOA'
+  mp2: 'MPEG-1 Layer II', wv: 'WavPack', spx: 'Speex', qoa: 'QOA',
+  pt3: 'Pro Tracker 3 (ZX Spectrum)', tfx: 'TFMX', tfm: 'TFMX', mdat: 'TFMX', tfmx: 'TFMX', dns: 'Dynamic Synthesizer', mcmd: 'MCMD',
+  hip: 'Hippel TFMX', sog: 'Hippel TFMX', hipc: 'Hippel COSO', soc: 'Hippel COSO', hip7: 'Hippel 7V', s7g: 'Hippel 7V',
+  fc: 'Future Composer', fc3: 'Future Composer', fc4: 'Future Composer', fc13: 'Future Composer', fc14: 'Future Composer', smod: 'Future Composer'
 };
 
 /** Lowercase extension without the dot ("song.MOD" -> "mod"). */
@@ -54,6 +64,73 @@ function extOf(name) {
 
 function isAudioExt(ext) {
   return ENGINE_BY_EXT.has(ext) || Object.prototype.hasOwnProperty.call(NATIVE_AUDIO, ext);
+}
+
+// Other names of a format, as an extension or an Amiga-style prefix ("OSS.song", "ok.jimi"):
+// OctaMED (MMD0–3, SoundStudio), Oktalyzer, StarTrekker/FastTracker 1 MODs, AHX (formerly THX)
+const FORMAT_ALIASES = {
+  mmd0: 'med', mmd1: 'med', mmd2: 'med', mmd3: 'med', oss: 'med', ocss: 'med', med6: 'med', med8: 'med',
+  ok: 'okt', fst: 'mod', thx: 'ahx', pru1: 'prorunner', pru2: 'prorunner'
+};
+// Not music even when the name starts like a format ("it.txt", "mod.info")
+const NOT_MUSIC = new Set('txt nfo diz doc ini info md pdf htm html jpg jpeg png gif iff ilbm lha lzh zip exe samp smpl sam smp'.split(' '));
+const knownFormat = (s) => (isAudioExt(s) ? s : FORMAT_ALIASES[s] || '');
+
+/**
+ * The format a file is played as ('' when it is not music the app plays): its extension,
+ * an alias of it, or the Amiga-style prefix ("XM.song", "MED.title"). XPK-packed modules
+ * ("song.s3m.xpk") are unpacked by libopenmpt, so they count as the format inside.
+ */
+function formatOf(name) {
+  let base = String(name || '').split(/[\\/]/).pop();
+  if (/\.xpk$/i.test(base)) {
+    base = base.slice(0, -4);
+    const inner = formatOf(base);
+    return ENGINE_BY_EXT.get(inner) === 'openmpt' ? inner : '';
+  }
+  const ext = extOf(base);
+  const byExt = knownFormat(ext);
+  if (byExt) return byExt;
+  if (NOT_MUSIC.has(ext)) return '';
+  const m = /^([a-z0-9]{2,6})\.(.+)$/i.exec(base);
+  return m ? knownFormat(m[1].toLowerCase()) : '';
+}
+
+/**
+ * Possible names of the sample file that goes with a two-file song (Huelsbeck TFMX,
+ * Dynamic Synthesizer): "mdat.X" -> "smpl.X", "X.mdat" -> "X.smpl", "X.tfx" -> "X.sam".
+ * Empty for every other file. The prefix keeps its case ("MDAT.X" -> "SMPL.X").
+ */
+function sampleFileNames(name) {
+  const base = String(name || '').split(/[\\/]/).pop();
+  const pre = /^(mdat|mdst|dns)\.(.+)$/i.exec(base);
+  if (pre) {
+    const p = pre[1].toLowerCase();
+    const want = p === 'dns' ? 'smp' : p === 'mdst' ? 'smst' : 'smpl';
+    return [(pre[1] === pre[1].toUpperCase() ? want.toUpperCase() : want) + '.' + pre[2]];
+  }
+  const m = /^(.+)\.(mdat|tfx|tfm|tfmx)$/i.exec(base);
+  if (m) return [`${m[1]}.smpl`, `${m[1]}.sam`, `${m[1]}.SMPL`, `${m[1]}.SAM`];
+  return [];
+}
+
+// The sample file's URLs next to a song's URL (same folder)
+function sampleFileUrls(url) {
+  const m = /^(.*\/)([^/?#]+)$/.exec(String(url || ''));
+  if (!m) return [];
+  let name;
+  try {
+    name = decodeURIComponent(m[2]);
+  } catch {
+    return [];
+  }
+  return sampleFileNames(name).map((n) => m[1] + encodeURIComponent(n));
+}
+
+// What folder scans let through (the app then checks formatOf): extensions, and prefixes as "xm."
+function scanPatterns() {
+  const names = [...ENGINE_BY_EXT.keys(), ...Object.keys(NATIVE_AUDIO), ...Object.keys(FORMAT_ALIASES)];
+  return [...names, 'xpk', ...names.map((n) => `${n}.`)];
 }
 
 /** Track type for a file: 'module' (libopenmpt), 'chip' (worker engine) or 'local' (Chromium). */
@@ -153,6 +230,10 @@ module.exports = {
   FORMAT_NAMES,
   extOf,
   isAudioExt,
+  formatOf,
+  scanPatterns,
+  sampleFileNames,
+  sampleFileUrls,
   trackKind,
   moduleHeader,
   chipHeader,

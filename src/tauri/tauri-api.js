@@ -133,13 +133,17 @@ const archives = createArchives(ctx);
 const AUDIO_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...Object.keys(formats.NATIVE_AUDIO)];
 const MODULE_EXTS = [...formats.ENGINE_BY_EXT].filter(([, e]) => e === 'openmpt').map(([x]) => x);
 const CHIP_EXTS = [...formats.ENGINE_BY_EXT].filter(([, e]) => e !== 'openmpt').map(([x]) => x);
+// Other extensions of a format ("trash.mmd1", "turrican.thx", "song.s3m.xpk") for the file dialog
+const FORMAT_ALIAS_EXTS = formats.scanPatterns().filter((p) => !p.endsWith('.') && !AUDIO_EXTS.includes(p));
 const CUE_AUDIO = new Set(['wav', 'flac', 'mp3', 'ogg', 'oga', 'opus', 'm4a', 'bin', 'raw', 'img']);
 
 function makeLocalTrack(path) {
   const name = baseOf(path);
   return {
     id: crypto.randomUUID(),
-    ...formats.trackKind(formats.extOf(name)),
+    // The format, also for Amiga-style names ("XM.song") and other names of a format
+    ...formats.trackKind(formats.formatOf(name)),
+    format: formats.formatOf(name),
     path,
     src: path,
     title: name.replace(/\.[^.]+$/, ''),
@@ -246,7 +250,9 @@ async function expandSheet(sheetPath) {
 
 // Files and folders (recursive) → playlist entries; audio covered by a sheet is not added twice
 async function scanPaths(paths) {
-  const files = await invoke('scan_files', { paths: paths.filter((p) => typeof p === 'string' && p), exts: [...AUDIO_EXTS, 'cue', 'toc'] });
+  // The scan also lets prefixed names through ("xm."); only music the app plays is kept
+  const found = await invoke('scan_files', { paths: paths.filter((p) => typeof p === 'string' && p), exts: [...formats.scanPatterns(), 'cue', 'toc'] });
+  const files = found.filter((f) => /\.(cue|toc)$/i.test(f) || formats.formatOf(f));
   const sheets = new Map();
   const covered = new Set();
   for (const f of files) {
@@ -276,7 +282,7 @@ function bytesToDataUrl(bytes, mime) {
 
 async function readMeta(path, withCover) {
   try {
-    const ext = formats.extOf(path);
+    const ext = formats.formatOf(path) || formats.extOf(path);
     const kind = formats.trackKind(ext);
     if (kind.type === 'module') return formats.moduleHeader(await readHead(path, 1084), ext);
     if (kind.type === 'chip') return formats.chipHeader(await readHead(path, 0x100), ext);
@@ -317,7 +323,7 @@ async function readMeta(path, withCover) {
 const TAGS_MAX_BYTES = 96 * 1024 * 1024;
 async function readTags(path) {
   try {
-    const ext = formats.extOf(path);
+    const ext = formats.formatOf(path) || formats.extOf(path);
     if (formats.trackKind(ext).type !== 'local') return { ok: false, error: 'not an audio file' };
     const size = await invoke('file_size', { path });
     const whole = size <= TAGS_MAX_BYTES;
@@ -336,9 +342,12 @@ async function companions(songPath) {
   const song = baseOf(songPath).toLowerCase();
   const base = song.replace(/\.[^.]+$/, '');
   const names = await invoke('list_dir', { path: dir }).catch(() => []);
+  // TFMX: the sample file of "mdat.X" is "smpl.X", of "X.mdat" / "X.tfx" it is "X.smpl" / "X.sam"
+  const tfmx = formats.sampleFileNames(song).map((n) => n.toLowerCase());
   const wanted = names.filter((n) => {
     const l = n.toLowerCase();
     if (l === song) return false;
+    if (tfmx.includes(l)) return true;
     if (['standard.bnk', 'implay.bnk', 'insts.dat', 'timbres.snd', 'timbres.tim', 'timbres.tbr'].includes(l)) return true;
     if (l.endsWith('patch.003')) return true;
     const ext = formats.extOf(l);
@@ -347,7 +356,7 @@ async function companions(songPath) {
   const out = [];
   for (const n of wanted.slice(0, 16)) {
     try {
-      out.push({ name: n, data: await readBytes(join(dir, n), 4 * 1024 * 1024) });
+      out.push({ name: n, data: await readBytes(join(dir, n), 8 * 1024 * 1024) });
     } catch {
       /* skip */
     }
@@ -364,6 +373,24 @@ function urlKey(url) {
   let h = 0x811c9dc5;
   for (let i = 0; i < url.length; i++) h = Math.imul(h ^ url.charCodeAt(i), 0x01000193) >>> 0;
   return h.toString(16).padStart(8, '0');
+}
+
+// A two-file song (TFMX mdat + smpl): its sample file from the same folder of the archive, saved
+// next to the song under the name companions() looks for. Missing on the server: the song alone.
+async function fetchSampleFile(url, dir, songName, signal) {
+  const names = formats.sampleFileNames(songName);
+  if (!names.length) return;
+  const target = join(dir, safeName(names[0]));
+  if (await exists(target).catch(() => false)) return;
+  for (const u of formats.sampleFileUrls(url)) {
+    if (signal && signal.aborted) return;
+    try {
+      await invoke('download_file', { id: `dl${++downloadSeq}`, url: u, path: target, max: ARCHIVE_MAX_BYTES });
+      return;
+    } catch {
+      /* try the next spelling */
+    }
+  }
 }
 
 // archiveGet(id, entry, { signal }): with an AbortSignal the download (native, streamed to
@@ -415,12 +442,16 @@ async function archiveGet(id, entry, { signal } = {}) {
       await remove(file).catch(() => {});
       return { ok: true, tracks: await scanPaths([unpacked]) };
     }
-    if (formats.isAudioExt(formats.extOf(name))) return { ok: true, tracks: await scanPaths([file]) };
+    if (formats.isAudioExt(formats.extOf(name))) {
+      await fetchSampleFile(url, dir, name, signal);
+      return { ok: true, tracks: await scanPaths([file]) };
+    }
     // Amiga style "mod.Title": store it under a name the player recognises
     const playName = playableName(name);
     if (!playName) return { ok: false, error: 'unsupported' };
     const renamed = join(dir, safeName(playName));
     await rename(file, renamed);
+    await fetchSampleFile(url, dir, playName, signal);
     return { ok: true, tracks: await scanPaths([renamed]) };
   } catch (err) {
     if (stopped()) return { ok: false, error: 'cancelled' };
@@ -479,7 +510,7 @@ async function pick(directory) {
     filters: directory
       ? undefined
       : [
-          { name: STR['flt.all'], extensions: [...AUDIO_EXTS, 'cue', 'toc'] },
+          { name: STR['flt.all'], extensions: [...AUDIO_EXTS, ...FORMAT_ALIAS_EXTS, 'cue', 'toc'] },
           { name: STR['flt.modules'], extensions: MODULE_EXTS },
           { name: STR['flt.cd'], extensions: ['cue', 'toc'] },
           { name: STR['flt.chip'], extensions: CHIP_EXTS },

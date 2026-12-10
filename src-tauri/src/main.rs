@@ -565,7 +565,10 @@ fn walk(p: &Path, depth: usize, exts: &[String], out: &mut Vec<String>) {
         }
     } else if meta.is_file() {
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        if exts.iter().any(|e| *e == ext) {
+        // "xm." in `exts` stands for Amiga-style names that start with the format ("XM.song")
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+        let prefix = name.find('.').map(|i| &name[..=i]).unwrap_or("");
+        if exts.iter().any(|e| *e == ext || (!prefix.is_empty() && *e == prefix)) {
             out.push(p.to_string_lossy().into_owned());
         }
     }

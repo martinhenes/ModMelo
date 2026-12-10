@@ -1,5 +1,5 @@
 /* AdPlug engine (AdLib / OPL2 / OPL3 music; github.com/adplug/adplug, LGPL-2.1)
-   Uses the Nuked OPL3 emulator (CNemuopl) in stereo. Files are loaded through
+   Uses the Nuked OPL3 emulator (CNemuopl) in stereo, or DOSBox / Ken Silverman's (option 1). Files are loaded through
    Emscripten's MEMFS so AdPlug's filename-based CFileProvider works unchanged.
 
    Companion files (instrument banks etc.): the app calls
@@ -16,12 +16,27 @@
 #include "engine.h"
 #include "adplug.h"
 #include "nemuopl.h"
+#include "wemuopl.h"
+#include "kemuopl.h"
 #include "silentopl.h"
 
 static const char *TUNE_DIR = "/tune";
 static std::string path;          /* MEMFS path of the loaded file */
 static std::string ext_s;
-static CNemuopl *opl = NULL;
+static Copl *opl = NULL;
+/* Options: 1 OPL emulator: 0 Nuked OPL3 (exact), 1 DOSBox / Woody OPL3, 2 Ken Silverman's OPL2 */
+static int opt_emu = 0;
+static int cur_index = 0;    /* the app's subsong number (eng_start) */
+
+/* Ken's emulator in stereo puts its first OPL2 left and the second right (a one-chip song
+   would be left only): it runs mono and the samples are spread to both sides here */
+static bool opl_mono = false;
+static Copl *new_opl(int r) {
+  opl_mono = opt_emu == 2;
+  if (opt_emu == 1) return new CWemuopl(r, true, true);
+  if (opt_emu == 2) return new CKemuopl(r, true, false);
+  return new CNemuopl(r);
+}
 static CPlayer *player = NULL;
 static int rate = 48000;
 static int subsong = 0;      /* AdPlug subsong number (after remapping) */
@@ -134,7 +149,7 @@ int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
   fwrite(data, 1, size, f);
   fclose(f);
 
-  opl = new CNemuopl(rate);
+  opl = new_opl(rate);
   player = CAdPlug::factory(path, opl, CAdPlug::players, provider);
   if (!player) {
     err = std::string("AdPlug could not load this file (unknown or unsupported format).") + companion_hint(ext_s);
@@ -195,6 +210,7 @@ static double measure(int sub) {
 int eng_start(int sub) {
   if (!player) return -1;
   if (sub < 0 || sub >= eng_subsong_count()) sub = 0;
+  cur_index = sub;
   /* index 0 -> default subsong, others keep their order skipping the default */
   subsong = sub == 0 ? def_sub : (sub <= def_sub ? sub - 1 : sub);
   duration = measure(subsong);
@@ -222,6 +238,13 @@ int eng_render(float *out, int frames) {
     if (n > frames - done) n = frames - done;
     if (n > 4096) n = 4096;
     opl->update(buf, n);
+    if (opl_mono) {
+      /* mono -> stereo, from the end (Ken's level is then about Nuked's) */
+      for (int i = n - 1; i >= 0; i--) {
+        buf[i * 2] = buf[i];
+        buf[i * 2 + 1] = buf[i];
+      }
+    }
     int loud = 0;
     for (int i = 0; i < n * 2; i++) { out[done * 2 + i] = buf[i] / 32768.0f; loud |= buf[i] > 2 || buf[i] < -2; }
     if (endless) {
@@ -311,4 +334,23 @@ void eng_close(void) {
   free_song();
   clear_dir();          /* drop companion files so the next song starts clean */
   song_name.clear();
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  int v = (int)value;
+  if (key != 1 || v == opt_emu || v < 0 || v > 2) return 0;
+  opt_emu = v;
+  return player ? 1 : 0;
+}
+
+/* A new emulator: load the song into it again, same subsong (the app seeks back) */
+extern "C" EMSCRIPTEN_KEEPALIVE int eng_reconfigure(void) {
+  if (!player || path.empty()) return -1;
+  int keep_def = def_sub, sub = cur_index;
+  free_player();
+  opl = new_opl(rate);
+  player = CAdPlug::factory(path, opl, CAdPlug::players, provider);
+  if (!player) { err = "AdPlug could not load this file again"; free_player(); return -1; }
+  def_sub = keep_def;
+  return eng_start(sub);
 }

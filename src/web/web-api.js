@@ -59,6 +59,8 @@ function remember(name, blob, id = uuid()) {
   return id;
 }
 
+// The sample file of a two-file song (TFMX mdat + smpl) is stored under the song's id + this
+const SAMPLES_SUFFIX = '~samples';
 const fileOf = (path) => (typeof path === 'string' && path.startsWith(FILE_PREFIX) ? files.get(path.slice(FILE_PREFIX.length)) : null);
 
 function urlOf(path) {
@@ -89,7 +91,7 @@ function collectGarbage(state) {
     (state.favorites || []).forEach(add);
     (state.playlists || []).forEach((p) => (p.tracks || []).forEach(add));
     for (const [id, f] of files) {
-      if (used.has(id)) continue;
+      if (used.has(id) || (id.endsWith(SAMPLES_SUFFIX) && used.has(id.slice(0, -SAMPLES_SUFFIX.length)))) continue;
       if (f.url) URL.revokeObjectURL(f.url);
       files.delete(id);
       dbRun('readwrite', (s) => s.delete(id)).catch(() => {});
@@ -98,11 +100,12 @@ function collectGarbage(state) {
 }
 
 function makeTrack(name, id) {
-  const ext = formats.extOf(name);
+  const ext = formats.formatOf(name);
   const path = FILE_PREFIX + id;
   return {
     id: uuid(),
     ...formats.trackKind(ext),
+    format: ext,
     path,
     fileName: name,
     src: path,
@@ -118,10 +121,18 @@ const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true
 
 // Picked or dropped files -> tracks (only the formats the app plays)
 function tracksOf(list) {
-  return [...list]
-    .filter((f) => formats.isAudioExt(formats.extOf(f.name)))
+  const all = [...list];
+  // Sample files picked with their song (TFMX "mdat.X" + "smpl.X") go with it
+  const byLower = new Map(all.map((f) => [f.name.toLowerCase(), f]));
+  return all
+    .filter((f) => formats.formatOf(f.name))
     .sort(byName)
-    .map((f) => makeTrack(f.name, remember(f.name, f)));
+    .map((f) => {
+      const id = remember(f.name, f);
+      const smp = formats.sampleFileNames(f.name).map((n) => byLower.get(n.toLowerCase())).find(Boolean);
+      if (smp) remember(smp.name, smp, id + SAMPLES_SUFFIX);
+      return makeTrack(f.name, id);
+    });
 }
 
 const AUDIO_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...Object.keys(formats.NATIVE_AUDIO)];
@@ -132,7 +143,8 @@ function pick({ folder = false } = {}) {
     input.type = 'file';
     input.multiple = true;
     if (folder) input.webkitdirectory = true;
-    else input.accept = AUDIO_EXTS.map((e) => `.${e}`).join(',');
+    // Amiga-style names ("XM.song") have no extension to filter by: those are picked with a folder
+    else input.accept = [...AUDIO_EXTS, ...formats.scanPatterns().filter((x) => !x.endsWith('.') && !AUDIO_EXTS.includes(x))].map((e) => `.${e}`).join(',');
     input.style.display = 'none';
     let done = false;
     const finish = (list) => {
@@ -179,7 +191,7 @@ const TAGS_MAX_BYTES = 64 * 1024 * 1024;
 async function readTags(path) {
   try {
     const { bytes, size, name } = await readHead(path, TAGS_MAX_BYTES);
-    const ext = formats.extOf(name);
+    const ext = formats.formatOf(name) || formats.extOf(name);
     if (formats.trackKind(ext).type !== 'local') return { ok: false, error: 'not an audio file' };
     const whole = bytes.length >= size;
     const meta = await parseBuffer(bytes, { mimeType: formats.NATIVE_AUDIO[ext], size }, { skipPostHeaders: !whole, duration: false });
@@ -193,7 +205,7 @@ async function readMeta(path, withCover) {
   try {
     const f = fileOf(path);
     if (!f) return { ok: false, error: 'File not found' };
-    const ext = formats.extOf(f.name);
+    const ext = formats.formatOf(f.name) || formats.extOf(f.name);
     const kind = formats.trackKind(ext);
     if (kind.type === 'module') return formats.moduleHeader((await readHead(path, 1084)).bytes, ext);
     if (kind.type === 'chip') return formats.chipHeader((await readHead(path, 256)).bytes, ext);
@@ -278,8 +290,21 @@ async function archiveGet(id, entry, { signal } = {}) {
       const playName = formats.isAudioExt(ext) ? name : playableName(name);
       if (!playName) return { ok: false, error: 'unsupported' };
       list = [{ name: playName, blob: new Blob([await httpGet(url, 'bytes', signal)]) }];
+      // A two-file song (TFMX mdat + smpl): its sample file from the same folder
+      for (const u of formats.sampleFileUrls(url)) {
+        try {
+          list[0].samples = new Blob([await httpGet(u, 'bytes', signal)]);
+          break;
+        } catch {
+          if (signal && signal.aborted) throw new Error('cancelled');
+        }
+      }
     }
-    const tracks = list.map((f) => makeTrack(f.name, remember(f.name, f.blob)));
+    const tracks = list.map((f) => {
+      const id = remember(f.name, f.blob);
+      if (f.samples) remember(`${f.name}.samples`, f.samples, id + SAMPLES_SUFFIX);
+      return makeTrack(f.name, id);
+    });
     archiveCache.set(url, tracks);
     return { ok: true, tracks };
   } catch (err) {
@@ -361,7 +386,11 @@ window.api = {
     const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';
     return { version: VERSION, electron: '', chrome, platform: 'Web', arch: '', userData: '' };
   },
-  companions: async () => [],
+  // Files a song loads besides itself: the sample file of a two-file TFMX song
+  companions: async (path) => {
+    const f = typeof path === 'string' ? files.get(path.slice(FILE_PREFIX.length) + SAMPLES_SUFFIX) : null;
+    return f ? [{ name: f.name, data: await f.blob.arrayBuffer() }] : [];
+  },
   setStrings: async () => {},
   setMini: async () => {},
   setAlwaysOnTop: async () => {},

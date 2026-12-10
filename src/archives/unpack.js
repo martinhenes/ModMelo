@@ -26,10 +26,15 @@ function archiveKind(name, bytes) {
  */
 function playableName(name) {
   const base = name.split('/').pop();
-  if (formats.isAudioExt(formats.extOf(base))) return base;
-  const m = /^([a-z0-9]{2,5})\.(.+)$/i.exec(base);
-  if (m && formats.isAudioExt(m[1].toLowerCase())) return `${m[2]}.${m[1].toLowerCase()}`;
-  return null;
+  const fmt = formats.formatOf(base);
+  if (!fmt) return null;
+  if (formats.extOf(base) === fmt) return base;
+  // Amiga style "mod.Title" -> "Title.mod"; other names keep theirs with the format added
+  const m = /^([a-z0-9]{2,6})\.(.+)$/i.exec(base);
+  if (m && formats.formatOf(`${m[1]}.x`) === fmt && !formats.formatOf(m[2])) return `${m[2]}.${fmt}`;
+  // "song.s3m.xpk" -> "song.s3m"; another name of the format ("trash.mmd1") -> "trash.med"
+  if (/\.xpk$/i.test(base)) return playableName(base.slice(0, -4));
+  return `${base.replace(/\.[^.]+$/, '')}.${fmt}`;
 }
 
 async function inflateRaw(data) {

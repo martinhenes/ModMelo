@@ -295,6 +295,9 @@ const ENGINE_LIBS = {
   adplug: 'AdPlug 2.4',
   hively: 'HivelyTracker replayer 1.9',
   stsound: 'StSound (Leonard)',
+  tfmx: 'libtfmxaudiodecoder 1.0.14',
+  asap: 'ASAP 8.0.1',
+  pt3: 'pt3player (Volutar) · Ayumi',
   psgplay: 'psgplay 1.0.1',
   decoders: 'minimp3 · WavPack 5.9 · Speex 1.2.1 · QOA'
 };
@@ -407,7 +410,8 @@ class ChipEngine extends EventTarget {
     const res = await fetch(url);
     if (!res.ok) throw new Error(T('err.load', { status: res.status }));
     const buf = await res.arrayBuffer();
-    const files = engine === 'adplug' && filePath ? await api.companions(filePath) : [];
+    // Files some formats load from the song's folder: AdLib banks, the samples of a two-file TFMX song
+    const files = (engine === 'adplug' || engine === 'tfmx') && filePath ? await api.companions(filePath) : [];
     const filename = filePath ? filePath.split(/[\\/]/).pop() : '';
     this.engineName = engine;
     this.sidMutes = new Set(); // the engine starts every file with all voices on
@@ -1696,7 +1700,9 @@ async function exportModuleWav() {
 // choice and each engine's options are set in the popup next to the ♥ (and the .MOD one
 // in Settings). A file the chosen engine cannot open plays with libopenmpt.
 // ---------------------------------------------------------------------------
-const TRK_FORMATS_XMP = 'mod nst xm s3m it 669 mtm okt stm ult far mdl ptm dbm gdm umx psm imf amf stx med'.split(' ');
+// Formats only libxmp plays (its ProWizard loaders), not libopenmpt
+const TRK_ONLY_XMP = ['prorunner'];
+const TRK_FORMATS_XMP = ['mod', 'nst', 'xm', 's3m', 'it', '669', 'mtm', 'okt', 'stm', 'ult', 'far', 'mdl', 'ptm', 'dbm', 'gdm', 'umx', 'psm', 'imf', 'amf', 'stx', 'med', ...TRK_ONLY_XMP];
 const TRK_FORMATS_MIKMOD = 'mod nst xm s3m it 669 mtm okt stm ult far med umx amf dsm gdm imf stx'.split(' ');
 const ONOFF = [[false, 'opt.off'], [true, 'opt.on']];
 // Option: key, label, kind ('select' | 'toggle' | 'range'), default; `reload`: applies by
@@ -1707,7 +1713,8 @@ const MOD_ENGINES = {
     name: 'libopenmpt',
     lib: 'libopenmpt 0.8.10',
     desc: 'eng.openmpt',
-    formats: null, // every module format
+    formats: null, // every module format…
+    skip: TRK_ONLY_XMP, // …but these
     opts: [
       { key: 'resampler', label: 'ep.resampler', kind: 'select', def: 'amiga', options: [
         ['amiga', 'opt.amigaAuto'], ['a500', '=Amiga 500'], ['a1200', '=Amiga 1200'], ['unfiltered', 'opt.amigaRaw'],
@@ -1806,7 +1813,100 @@ const SID_ENGINES = {
     opts: [...SID_COMMON]
   }
 };
-const ENGINES = { ...MOD_ENGINES, ...SID_ENGINES };
+
+// The other chip players (one per format): their options, set with eng_set_option(id, value)
+// like the SID ones. Id 100 (CHIP_WIDTH) is done by chip.worker.js itself: the output's stereo width.
+const CHIP_WIDTH = { key: 'width', id: 100, label: 'ep.width', kind: 'range', def: 100, min: 0, max: 200, step: 10, scale: 0.01, hint: 'ep.widthHint' };
+const CHIP_ENGINES = {
+  gme: {
+    name: 'Game Music Emu',
+    lib: ENGINE_LIBS.gme,
+    desc: 'eng.gme',
+    opts: [
+      { key: 'echo', id: 1, label: 'ep.echo', kind: 'range', def: 0, min: 0, max: 100, step: 5, scale: 0.01, hint: 'ep.echoHint' },
+      { key: 'tempo', id: 2, label: 'ep.tempo', kind: 'range', def: 100, min: 50, max: 200, step: 5, scale: 0.01, hint: 'ep.tempoHint' },
+      { key: 'accuracy', id: 3, label: 'ep.accuracy', kind: 'toggle', def: false, hint: 'ep.accuracyHint' },
+      CHIP_WIDTH
+    ]
+  },
+  asap: {
+    name: 'ASAP',
+    lib: ENGINE_LIBS.asap,
+    desc: 'eng.asap',
+    opts: [
+      { key: 'silence', id: 1, label: 'ep.silence', kind: 'select', def: 0, options: [[0, 'opt.off'], [3, '=3 s'], [5, '=5 s'], [10, '=10 s']], hint: 'ep.silenceHint' },
+      CHIP_WIDTH
+    ]
+  },
+  tfmx: {
+    name: 'libtfmxaudiodecoder',
+    lib: ENGINE_LIBS.tfmx,
+    desc: 'eng.tfmx',
+    opts: [
+      { key: 'pan', id: 1, label: 'ep.stereo', kind: 'range', def: 50, min: 0, max: 100, step: 5, hint: 'ep.panHint' },
+      { key: 'filter', id: 2, label: 'ep.amigaFilter', kind: 'toggle', def: false, hint: 'ep.amigaFilterHint' }
+    ]
+  },
+  pt3: {
+    name: 'pt3player',
+    lib: ENGINE_LIBS.pt3,
+    desc: 'eng.pt3',
+    opts: [
+      { key: 'chip', id: 1, label: 'ep.psgChip', kind: 'select', def: 0, options: [[0, '=AY-3-8912'], [1, '=Yamaha YM2149']], hint: 'ep.psgChipHint' },
+      { key: 'layout', id: 2, label: 'ep.layout', kind: 'select', def: 0, options: [[0, '=ABC'], [1, '=ACB'], [2, '=BAC'], [3, 'opt.mono']], hint: 'ep.layoutHint' },
+      { key: 'clock', id: 3, label: 'ep.chipClock', kind: 'select', def: 0, options: [[0, '=ZX Spectrum 128 · 1.77 MHz'], [1, '=Pentagon · 1.75 MHz'], [2, '=Atari ST · 2 MHz']] }
+    ]
+  },
+  hively: {
+    name: 'HivelyTracker',
+    lib: ENGINE_LIBS.hively,
+    desc: 'eng.hively',
+    opts: [
+      { key: 'stereo', id: 1, label: 'ep.stereo', kind: 'select', def: 0, options: [[0, 'opt.mono'], [1, '=25 %'], [2, '=50 %'], [3, '=75 %'], [4, '=100 %']] }
+    ]
+  },
+  stsound: {
+    name: 'StSound',
+    lib: ENGINE_LIBS.stsound,
+    desc: 'eng.stsound',
+    opts: [{ key: 'lowpass', id: 1, label: 'ep.lowpass', kind: 'toggle', def: true, hint: 'ep.ymLowpassHint' }]
+  },
+  psgplay: {
+    name: 'psgplay',
+    lib: ENGINE_LIBS.psgplay,
+    desc: 'eng.psgplay',
+    opts: [
+      { key: 'mix', id: 1, label: 'ep.mix', kind: 'select', def: 0, options: [[0, 'opt.mixSt'], [1, 'opt.mixLinear'], [2, 'opt.mixStereo'], [3, 'opt.mixWide']], hint: 'ep.mixHint' }
+    ]
+  },
+  adplug: {
+    name: 'AdPlug',
+    lib: ENGINE_LIBS.adplug,
+    desc: 'eng.adplug',
+    opts: [
+      { key: 'emu', id: 1, label: 'ep.oplEmu', kind: 'select', def: 0, options: [[0, '=Nuked OPL3'], [1, '=DOSBox (Woody OPL)'], [2, '=Ken Silverman (OPL2)']], hint: 'ep.oplEmuHint' },
+      CHIP_WIDTH
+    ]
+  }
+};
+const ENGINES = { ...MOD_ENGINES, ...SID_ENGINES, ...CHIP_ENGINES };
+
+// A chip player's options in eng_set_option's form: [[id, value]…]
+function chipOptionList(id) {
+  const e = CHIP_ENGINES[id];
+  if (!e) return null;
+  const opts = engineOpts(id, id);
+  return e.opts.map((o) => {
+    const v = opts[o.key];
+    return [o.id, typeof v === 'boolean' ? (v ? 1 : 0) : Number(v) * (o.scale || 1)];
+  });
+}
+
+// A chip player's options changed: the song that plays with it gets them
+function applyChipOpts(id) {
+  const t = currentTrack();
+  if (media === chip && chip.loaded && t && t.type === 'chip' && !isSidTrack(t) && t.engine === id) chip.setOpts(chipOptionList(id));
+}
 
 // The SID options for the engine in eng_set_option's form: [[id, value]…]
 function sidOptionList(id) {
@@ -1829,6 +1929,7 @@ function formatOf(track) {
 // The format key of a module: its extension, or the Amiga prefix ("mod.title")
 function moduleFormat(track) {
   if (!track) return '';
+  if (track.format) return track.format;
   const name = String(fileNameOf(track) || track.path || '').toLowerCase();
   const m = /^(mod|xm|s3m|it|med|okt)\.[^.]+$/.exec(name);
   if (m) return m[1];
@@ -1838,7 +1939,10 @@ function moduleFormat(track) {
 
 function enginesForFormat(fmt) {
   if (fmt === 'sid') return Object.keys(SID_ENGINES);
-  return Object.keys(MOD_ENGINES).filter((id) => !MOD_ENGINES[id].formats || MOD_ENGINES[id].formats.includes(fmt));
+  return Object.keys(MOD_ENGINES).filter((id) => {
+    const e = MOD_ENGINES[id];
+    return (!e.formats || e.formats.includes(fmt)) && !(e.skip && e.skip.includes(fmt));
+  });
 }
 
 // The engine chosen for a format (the first one when none was chosen or it does not know the format)
@@ -1891,6 +1995,10 @@ function setEngineOpt(id, key, value, fmt = currentFormat()) {
     if (engineForFormat('sid') === id) applySidOpts();
     return;
   }
+  if (CHIP_ENGINES[id]) {
+    applyChipOpts(id);
+    return;
+  }
   tracker.setOpts(id, engineOpts(id, fmt));
   if (o.reload && tracker.meta && tracker.meta.engine === id) reloadModule(false);
 }
@@ -1905,6 +2013,10 @@ function resetEngineOpts(id, fmt = currentFormat()) {
   setSetting('engineOpts', all);
   if (SID_ENGINES[id]) {
     if (before !== JSON.stringify(engineOpts(id, fmt))) applySidOpts();
+    return;
+  }
+  if (CHIP_ENGINES[id]) {
+    if (before !== JSON.stringify(engineOpts(id, fmt))) applyChipOpts(id);
     return;
   }
   tracker.setOpts(id, engineOpts(id, fmt));
@@ -1946,7 +2058,7 @@ const enginePop = {
     this.el.addEventListener('click', (e) => {
       if (e.target.closest('[data-reset]') && this.ctx && this.ctx.engine) {
         resetEngineOpts(this.ctx.engine, this.ctx.fmt);
-        if (this.ctx.fmt !== 'sid') {
+        if (this.ctx.kind === 'choice' && this.ctx.fmt !== 'sid') {
           setSetting('modStereo', 100);
           tracker.setStereo(100);
         }
@@ -2033,6 +2145,8 @@ const enginePop = {
       const fmt = t ? formatOf(t) : 'mod';
       return { kind: 'choice', fmt, track: t, engine: engineForFormat(fmt) };
     }
+    // a chip player with options: its own settings (options kept per player)
+    if (t.type === 'chip' && CHIP_ENGINES[t.engine]) return { kind: 'chip', fmt: t.engine, track: t, engine: t.engine };
     return { kind: 'other', track: t };
   },
 
@@ -2054,16 +2168,18 @@ const enginePop = {
     }
     const fmt = ctx.fmt;
     const sid = fmt === 'sid';
-    const playing = !sid && t && media === tracker && tracker.meta ? tracker.meta : null;
+    const choice = ctx.kind === 'choice';
+    const playing = choice && !sid && t && media === tracker && tracker.meta ? tracker.meta : null;
     // The players for this format in a select box, the chosen one's description below it
-    const items = enginesForFormat(fmt)
+    const items = (choice ? enginesForFormat(fmt) : [ctx.engine])
       .map((id) => {
         const e = ENGINES[id];
         const label = e.lib.startsWith(e.name) ? e.lib : `${e.name} (${e.lib})`;
         return `<option value="${id}"${id === ctx.engine ? ' selected' : ''}>${esc(label)}</option>`;
       })
       .join('');
-    html += `<div class="ep-engine-pick"><select class="select" data-engine-select aria-label="${esc(T('ep.title', { fmt: `.${fmt.toUpperCase()}` }))}">${items}</select>
+    const title = T('ep.title', { fmt: choice ? `.${fmt.toUpperCase()}` : codecName(t) });
+    html += `<div class="ep-engine-pick"><select class="select" data-engine-select${choice ? '' : ' disabled'} aria-label="${esc(title)}">${items}</select>
       <div class="ep-edesc">${esc(T(ENGINES[ctx.engine].desc))}</div></div>`;
     if (playing && playing.engine !== ctx.engine) {
       html += `<div class="ep-note warn">${esc(T('ep.fallback', { name: MOD_ENGINES[ctx.engine].name }))}</div>`;
@@ -2071,7 +2187,7 @@ const enginePop = {
     const eng = ENGINES[ctx.engine];
     const opts = engineOpts(ctx.engine, fmt);
     html += `<div class="ep-sec">${esc(T('ep.settings', { name: eng.name }))}</div><div class="ep-opts">`;
-    if (!sid) {
+    if (choice && !sid) {
       // shared by the module players
       const st = state.settings.modStereo;
       html += `<label class="ep-row"><span class="ep-lab">${esc(T('ep.stereo'))}</span>
@@ -2166,8 +2282,8 @@ async function loadChip(track, sub) {
   corsFallback = false;
   setLoading(true);
   try {
-    const ext = fileNameOf(track).split('.').pop().toLowerCase();
-    const opts = isSidTrack(track) ? sidOptionList(engineForFormat('sid')) : null;
+    const ext = track.format || fileNameOf(track).split('.').pop().toLowerCase();
+    const opts = isSidTrack(track) ? sidOptionList(engineForFormat('sid')) : chipOptionList(track.engine);
     const meta = await chip.load(mediaUrl(track), track.engine, ext, sub, track.path, opts);
     if (token !== loadToken) return false;
     applyChipMeta(track, meta);

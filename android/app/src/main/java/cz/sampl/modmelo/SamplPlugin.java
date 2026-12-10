@@ -181,7 +181,10 @@ public class SamplPlugin extends Plugin {
                     }
                     int dot = name.lastIndexOf('.');
                     String ext = dot >= 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
-                    if (!exts.isEmpty() && !exts.contains(ext)) continue;
+                    // "xm." in exts stands for Amiga-style names that start with the format ("XM.song")
+                    int first = name.indexOf('.');
+                    String prefix = first > 0 ? name.substring(0, first + 1).toLowerCase(Locale.ROOT) : "";
+                    if (!exts.isEmpty() && !exts.contains(ext) && !exts.contains(prefix)) continue;
                     JSObject f = new JSObject();
                     f.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString());
                     f.put("name", name);

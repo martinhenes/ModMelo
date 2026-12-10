@@ -20,12 +20,15 @@ static int ended = 0;
 static char info[1024];
 static const char *err = "";
 static int is_ahx = 0;
+/* Options: 1 stereo separation step 0..4 (0 = centre/mono .. 4 = hard left/right, the
+   replayer's "defstereo") */
+static int opt_stereo = 0;
 
 static struct hvl_tune *load_copy(void) {
   /* hvl_reset parses a buffer; it frees it when freeit is TRUE, so hand it a copy */
   uint8 *copy = malloc(filelen);
   memcpy(copy, filebuf, filelen);
-  return hvl_reset(copy, filelen, 0, rate, TRUE);
+  return hvl_reset(copy, filelen, opt_stereo, rate, TRUE);
 }
 
 static double measure(int sub) {
@@ -136,4 +139,21 @@ void eng_close(void) {
   free(filebuf); filebuf = NULL;
   free(frame); frame = NULL;
   frame_len = frame_pos = 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  int v = (int)value;
+  if (key != 1 || v == opt_stereo || v < 0 || v > 4) return 0;
+  opt_stereo = v;
+  return tune ? 1 : 0;
+}
+
+/* The separation is read when the tune loads: load it again, same subsong (the app seeks back) */
+EMSCRIPTEN_KEEPALIVE int eng_reconfigure(void) {
+  if (!tune) return -1;
+  int sub = tune->ht_SongNum;
+  hvl_FreeTune(tune);
+  tune = load_copy();
+  if (!tune) { err = "Not a HivelyTracker or AHX module"; return -1; }
+  return eng_start(sub);
 }

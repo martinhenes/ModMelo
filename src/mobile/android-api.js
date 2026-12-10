@@ -83,11 +83,12 @@ function uuid() {
 }
 
 function makeTrack(f) {
-  const ext = formats.extOf(f.name);
+  const ext = formats.formatOf(f.name);
   const kind = formats.trackKind(ext);
   return {
     id: uuid(),
     ...kind,
+    format: ext,
     path: f.uri,
     uri: f.uri,
     fileName: f.name,
@@ -102,9 +103,38 @@ function makeTrack(f) {
 
 const AUDIO_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...Object.keys(formats.NATIVE_AUDIO)];
 
+// Song uri -> uri of its sample file (two-file TFMX: "mdat.X" + "smpl.X"), kept across restarts
+const SAMPLES_KEY = 'modmelo-sample-files';
+let sampleFiles = null;
+function samplesMap() {
+  if (!sampleFiles) {
+    try {
+      sampleFiles = JSON.parse(localStorage.getItem(SAMPLES_KEY) || '{}') || {};
+    } catch {
+      sampleFiles = {};
+    }
+  }
+  return sampleFiles;
+}
+function rememberSamples(songUri, samplesUri) {
+  const map = samplesMap();
+  if (map[songUri] === samplesUri) return;
+  map[songUri] = samplesUri;
+  try {
+    localStorage.setItem(SAMPLES_KEY, JSON.stringify(map));
+  } catch {
+    /* storage full: this session only */
+  }
+}
+
 function toTracks(files) {
+  const byLower = new Map((files || []).map((f) => [f.name.toLowerCase(), f]));
+  for (const f of files || []) {
+    const smp = formats.sampleFileNames(f.name).map((n) => byLower.get(n.toLowerCase())).find(Boolean);
+    if (smp) rememberSamples(f.uri, smp.uri);
+  }
   return (files || [])
-    .filter((f) => formats.isAudioExt(formats.extOf(f.name)))
+    .filter((f) => formats.formatOf(f.name))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
     .map(makeTrack);
 }
@@ -132,7 +162,7 @@ function bytesToDataUrl(bytes, mime) {
 const TAGS_MAX_BYTES = 24 * 1024 * 1024;
 async function readTags(uri) {
   try {
-    const ext = formats.extOf(safeDecode(uri));
+    const ext = formats.formatOf(safeDecode(uri)) || formats.extOf(safeDecode(uri));
     if (formats.trackKind(ext).type !== 'local') return { ok: false, error: 'not an audio file' };
     const { bytes, size } = await readHead(uri, TAGS_MAX_BYTES);
     const whole = !size || bytes.length >= size;
@@ -145,7 +175,7 @@ async function readTags(uri) {
 
 async function readMeta(uri, withCover) {
   try {
-    const ext = formats.extOf(safeDecode(uri));
+    const ext = formats.formatOf(safeDecode(uri)) || formats.extOf(safeDecode(uri));
     const kind = formats.trackKind(ext);
     if (kind.type === 'module') return formats.moduleHeader((await readHead(uri, 1084)).bytes, ext);
     if (kind.type === 'chip') return formats.chipHeader((await readHead(uri, 256)).bytes, ext);
@@ -235,7 +265,19 @@ async function archiveGet(id, entry, { signal } = {}) {
     const playName = formats.isAudioExt(ext) ? name : playableName(name);
     if (!playName) return { ok: false, error: 'unsupported' };
     const file = await Sampl.archiveDownload({ url, path: `${dir}/${safeName(playName)}` });
-    return { ok: true, tracks: toTracks([file]) };
+    const list = [file];
+    // A two-file song (TFMX mdat + smpl): its sample file from the same folder
+    const smpName = formats.sampleFileNames(playName)[0];
+    for (const u of smpName ? formats.sampleFileUrls(url) : []) {
+      if (stopped()) return { ok: false, error: 'cancelled' };
+      try {
+        list.push(await Sampl.archiveDownload({ url: u, path: `${dir}/${safeName(smpName)}` }));
+        break;
+      } catch {
+        /* try the next spelling */
+      }
+    }
+    return { ok: true, tracks: toTracks(list) };
   } catch (err) {
     if (stopped()) return { ok: false, error: 'cancelled' };
     const msg = String((err && err.message) || err);
@@ -289,7 +331,7 @@ window.api = {
   platform: 'android',
   mobile: true,
   openFiles: async () => toTracks((await Sampl.pickFiles({ exts: AUDIO_EXTS })).files),
-  openFolder: async () => toTracks((await Sampl.pickFolder({ exts: AUDIO_EXTS })).files),
+  openFolder: async () => toTracks((await Sampl.pickFolder({ exts: formats.scanPatterns() })).files),
   scanPaths: async () => [],
   pathForFile: () => '',
   readMeta,
@@ -341,7 +383,17 @@ window.api = {
     const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';
     return { version: i.version || '', electron: '', chrome, platform: `Android ${i.android || ''}`.trim(), arch: i.abi || '', userData: '' };
   },
-  companions: async () => [],
+  // Files a song loads besides itself: the sample file of a two-file TFMX song
+  companions: async (uri) => {
+    const smp = typeof uri === 'string' ? samplesMap()[uri] : null;
+    if (!smp) return [];
+    try {
+      const { bytes } = await readHead(smp, 16 * 1024 * 1024);
+      return [{ name: 'samples', data: bytes.buffer }];
+    } catch {
+      return [];
+    }
+  },
   setStrings: async () => {},
   setMini: async () => {},
   setAlwaysOnTop: async () => {},

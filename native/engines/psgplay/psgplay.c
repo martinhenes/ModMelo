@@ -25,6 +25,20 @@ static int tmp_cap = 0;
 static char info[8192];
 static const char *err = "";
 static char errbuf[256];
+/* Options: 1 mix of the three YM2149 channels: 0 measured Atari ST DAC (mono, psgplay's
+   default), 1 linear mono, 2 stereo A left / B centre / C right, 3 wide stereo */
+static int opt_mix = 0;
+static struct psgplay_psg_stereo_balance balance;
+
+static void apply_mix(void) {
+  if (!pp) return;
+  if (opt_mix == 1) psgplay_digital_to_stereo_callback(pp, psgplay_digital_to_stereo_linear, NULL);
+  else if (opt_mix >= 2) {
+    float w = opt_mix == 3 ? 1.0f : 0.5f;
+    balance.a = -w; balance.b = 0; balance.c = w;
+    psgplay_digital_to_stereo_callback(pp, psgplay_digital_to_stereo_balance, &balance);
+  } else psgplay_digital_to_stereo_callback(pp, psgplay_digital_to_stereo_empiric, NULL);
+}
 /* DC blocker: psgplay's YM2149 DAC output is unipolar (silence sits far below 0). */
 static float dc_x[2], dc_y[2], dc_r = 0.9995f;
 static int dc_primed = 0;
@@ -41,6 +55,7 @@ static int restart(void) {
   if (!pp) { err = "psgplay failed to initialise the SNDH tune"; return -1; }
   duration = subtune_duration(cur);
   if (duration > 0) psgplay_stop_at_time(pp, (float)duration); /* fades out and ends */
+  apply_mix();
   ended = 0;
   dc_primed = 0;
   return 0;
@@ -233,4 +248,12 @@ void eng_close(void) {
   free(sndh); sndh = NULL; sndh_size = 0;
   free(tmp); tmp = NULL; tmp_cap = 0;
   subtunes = 1; cur = 0; duration = 0; ended = 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  int v = (int)value;
+  if (key != 1 || v == opt_mix || v < 0 || v > 3) return 0;
+  opt_mix = v;
+  apply_mix();
+  return 0;
 }

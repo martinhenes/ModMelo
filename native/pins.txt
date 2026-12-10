@@ -16,3 +16,6 @@ pt2-clone         https://github.com/8bitbubsy/pt2-clone.git        v1.94
 libxmp          https://github.com/libxmp/libxmp.git              libxmp-4.7.4
 mikmod          https://github.com/sezero/mikmod.git              libmikmod-3.3.16
 resid           https://github.com/libsidplayfp/resid.git         3bf8eff22bc81743d2d5fa089eaf2414bf3ed6e4
+libtfmxaudiodecoder https://github.com/mschwendt/libtfmxaudiodecoder.git 1.0.14
+asap              https://github.com/pfusik/asap.git                asap-8.0.1
+pt3player         https://github.com/Volutar/pt3player.git          aaa5c321466d955b8a96509216a2e5cbc860d7b3

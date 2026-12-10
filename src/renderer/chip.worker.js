@@ -53,11 +53,17 @@ function readInfo() {
   }
 }
 
-// Engine options: [[key, value]…]; true when one of them needs eng_reconfigure()
+// Engine options: [[key, value]…]; true when one of them needs eng_reconfigure().
+// OPT_WIDTH is the worker's own: the stereo width of the engine's output (0 mono .. 2 wide)
+const OPT_WIDTH = 100;
+let width = 1;
 function setOptions(list) {
   let restart = false;
-  if (!m || !m._eng_set_option || !Array.isArray(list)) return false;
-  for (const [k, v] of list) if (m._eng_set_option(k, Number(v)) === 1) restart = true;
+  if (!Array.isArray(list)) return false;
+  for (const [k, v] of list) {
+    if (k === OPT_WIDTH) width = Math.max(0, Number(v) || 0);
+    else if (m && m._eng_set_option && m._eng_set_option(k, Number(v)) === 1) restart = true;
+  }
   return restart;
 }
 
@@ -112,6 +118,14 @@ function render(want) {
           data[i * 2] *= g;
           data[i * 2 + 1] *= g;
         }
+      }
+    }
+    if (width !== 1) {
+      for (let i = 0; i < got * 2; i += 2) {
+        const mid = (data[i] + data[i + 1]) / 2;
+        const side = ((data[i] - data[i + 1]) / 2) * width;
+        data[i] = mid + side;
+        data[i + 1] = mid - side;
       }
     }
     frames += got;
@@ -176,6 +190,7 @@ async function load(d) {
       m._free(dp);
     }
   }
+  width = 1; // unless the options say otherwise
   setOptions(d.opts);
   const bytes = new Uint8Array(d.buf);
   const p = m._malloc(bytes.length);

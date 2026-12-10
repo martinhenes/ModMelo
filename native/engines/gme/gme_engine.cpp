@@ -21,6 +21,16 @@ static std::string err;
 
 static const int DEFAULT_FADE_MS = 8000;
 
+/* Options (eng_set_option): 1 surround echo 0..1, 2 tempo 0.5..2, 3 accurate emulation 0/1 */
+enum { OPT_SURROUND = 1, OPT_TEMPO = 2, OPT_ACCURACY = 3, OPT_COUNT = 4 };
+static double opts[OPT_COUNT] = { 0, 0, 1, 0 };
+
+static void apply_live(void) {
+  if (!emu) return;
+  gme_set_stereo_depth(emu, opts[OPT_SURROUND]);
+  gme_set_tempo(emu, opts[OPT_TEMPO] > 0 ? opts[OPT_TEMPO] : 1.0);
+}
+
 /* ---------- JSON helpers ---------- */
 
 /* Length of a valid UTF-8 sequence starting at s, or 0 if invalid. */
@@ -96,9 +106,11 @@ int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
 
   emu = gme_new_emu(type, rate);
   if (!emu) { err = "Out of memory"; eng_close(); return -1; }
+  gme_enable_accuracy(emu, opts[OPT_ACCURACY] != 0);
   gme_err_t e = gme_load_data(emu, filebuf, filelen);
   if (e) { err = e; eng_close(); return -1; }
   gme_ignore_silence(emu, 0);
+  apply_live();
   if (gme_track_count(emu) < 1) { err = "File contains no tracks"; eng_close(); return -1; }
   return eng_start(0);
 }
@@ -305,6 +317,31 @@ const char *eng_info(void) {
 }
 
 const char *eng_error(void) { return err.c_str(); }
+
+/* Set an option; 1 = it takes eng_reconfigure() to apply to the loaded song */
+extern "C" EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  if (key <= 0 || key >= OPT_COUNT || opts[key] == value) return 0;
+  opts[key] = value;
+  if (!emu) return 0;
+  if (key == OPT_ACCURACY) return 1;
+  apply_live();
+  return 0;
+}
+
+/* Set the emulator up again (accuracy) and restart the subsong; the app seeks back */
+extern "C" EMSCRIPTEN_KEEPALIVE int eng_reconfigure(void) {
+  if (!emu || !filebuf) return -1;
+  gme_type_t type = gme_type(emu);
+  gme_delete(emu);
+  emu = gme_new_emu(type, rate);
+  if (!emu) { err = "Out of memory"; return -1; }
+  gme_enable_accuracy(emu, opts[OPT_ACCURACY] != 0);
+  gme_err_t e = gme_load_data(emu, filebuf, filelen);
+  if (e) { err = e; return -1; }
+  gme_ignore_silence(emu, 0);
+  apply_live();
+  return eng_start(cur);
+}
 
 void eng_close(void) {
   if (emu) gme_delete(emu);

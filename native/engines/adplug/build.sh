@@ -2,7 +2,7 @@
 # AdPlug 2.4 + libbinio 1.5 -> src/renderer/engines/adplug.js
 source "$(dirname "$0")/../../common/build-common.sh"
 # Extra exports for companion files (instrument banks etc.)
-EXPORTS="$EXPORTS,_eng_add_file,_eng_set_filename"
+EXPORTS="$EXPORTS,_eng_add_file,_eng_set_filename,_eng_set_option,_eng_reconfigure"
 A="$SRC/adplug/src"
 B="$SRC/libbinio/src"
 E="$NATIVE/engines/adplug"

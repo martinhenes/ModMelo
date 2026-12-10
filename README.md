@@ -47,15 +47,19 @@ compiled to WebAssembly (see [native/](native/)).
 
 | Family | Extensions | Player |
 | --- | --- | --- |
-| Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm | libopenmpt 0.8.10 (pattern view) |
+| Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm digi symmod mt2 (+ XPK-packed) | libopenmpt 0.8.10 (pattern view) |
+| ProRunner | prorunner | libxmp 4.7.4 |
 | Tracker modules (optional) | mod xm s3m it 669 mtm okt stm ult far med umx dbm gdm imf amf stx … | libxmp 4.7.4 (Paula A500 mixer) or libmikmod 3.3.16 – chosen per format with the button next to the ♥ |
 | ProTracker MOD (optional) | mod | pt2-clone 1.94 by 8bitbubsy: ProTracker 2.3D replay, Paula (BLEP) and Amiga 500/1200 filters |
 | Commodore 64 | sid psid rsid | libsidplayfp 3.1.2 with a choice of emulation: reSIDfp (libresidfp 1.3.0), reSID 1.0 (VICE) or SIDLite |
-| Consoles and 8-bit computers | nsf nsfe gbs gym hes kss sap spc vgm vgz ay | Game Music Emu 0.6.5 |
+| Consoles and 8-bit computers | nsf nsfe gbs gym hes kss spc vgm vgz ay | Game Music Emu 0.6.5 |
+| Atari 8-bit | sap (incl. type D digimusic) cmc cm3 cmr cms dmc dlt mpt mpd md1 md2 rmt tmc tm8 tm2 | ASAP 8.0.1 |
+| ZX Spectrum | pt3 (incl. TurboSound) | Volutar's pt3player with the Ayumi AY emulator |
 | AdLib / OPL2 / OPL3 | a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm (+ OPL `.vgm`) | AdPlug 2.4 (Nuked OPL3) |
 | Atari ST | ym | StSound (Leonard) |
 | Atari ST | sndh | psgplay 1.0.1 (68000 + YM2149 emulation) |
-| Amiga | hvl ahx | HivelyTracker replayer 1.9 |
+| Amiga | hvl ahx thx | HivelyTracker replayer 1.9 |
+| Amiga | Hippel TFMX: hip sog, COSO: hipc soc, 7V: hip7 s7g · Future Composer: fc fc3 fc4 fc13 fc14 smod · MCMD · Huelsbeck TFMX: mdat tfx tfm tfmx (+ smpl / sam sample file) · Dynamic Synthesizer: dns | libtfmxaudiodecoder 1.0.14 |
 | Audio | mp3 ogg opus flac wav m4a aac | built into the webview |
 | Audio | mp1 mp2 · wv · spx · qoa | minimp3 · WavPack 5.9 · Speex 1.2.1 · QOA |
 | CD images | cue toc (+ .bin CD-DA, .wav/.flac/.mp3) | own parser, BIN is played as WAV |
@@ -211,8 +215,8 @@ for b in native/engines/*/build.sh; do "$b"; done
 node native/test/render.mjs sidplayfp tune.sid 10   # quick test without the app
 ```
 
-Licences: libsidplayfp and psgplay are GPL-2.0, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0, the rest
-(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone) BSD/MIT/CC0. A distributed build of the app with these
+Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL-2.0-or-later, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0, the rest
+(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
 
 ### Online playlists

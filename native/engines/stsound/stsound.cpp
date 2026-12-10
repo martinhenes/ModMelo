@@ -15,6 +15,8 @@ static ymsample *mono = NULL;
 static int mono_cap = 0;
 static char info[2048];
 static const char *err = "";
+/* Options: 1 StSound's low-pass filter (on by default in the library) */
+static double opt_lowpass = 1;
 
 /* (Re)create the player from the stored file; StSound keeps pointers into the block, so pass a copy. */
 static int load(void) {
@@ -31,6 +33,7 @@ static int load(void) {
     return -1;
   }
   ymMusicSetLoopMode(mus, YMFALSE);
+  ymMusicSetLowpassFiler(mus, opt_lowpass != 0 ? YMTRUE : YMFALSE);
   ymMusicPlay(mus);
   ended = 0;
   return 0;
@@ -161,4 +164,11 @@ extern "C" void eng_close(void) {
   free(mono); mono = NULL; mono_cap = 0;
   duration = 0;
   ended = 0;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  if (key != 1 || opt_lowpass == value) return 0;
+  opt_lowpass = value;
+  if (mus) ymMusicSetLowpassFiler(mus, opt_lowpass != 0 ? YMTRUE : YMFALSE);
+  return 0;
 }

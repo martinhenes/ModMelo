@@ -49,7 +49,7 @@ SOURCES=(
   "$L/cf2149/module/cf2149.c" "$L/cf68901/module/cf68901.c" "$L/cf300588/module/cf300588-sound.c"
   "$G/lib/m68k/m68kops.c" "$L/m68k/m68kcpu.c"
 )
-link_engine psgplay "$NATIVE/engines/psgplay/psgplay.c" "${SOURCES[@]}" \
+EXTRA_EXPORTS=_eng_set_option link_engine psgplay "$NATIVE/engines/psgplay/psgplay.c" "${SOURCES[@]}" \
   -D_GNU_SOURCE -I"$G/include" -I"$P/include" -I"$L/toslibc/include" \
   -I"$L/cf2149/include" -I"$L/cf68901/include" -I"$L/cf300588/include" \
   -Wno-unused-function -sSTACK_SIZE=1MB
