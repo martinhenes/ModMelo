@@ -424,6 +424,7 @@ I18N.add('hu', {
   'ar.tag.amigaremix': 'Amiga játék- és demózenék remixei (MP3)',
   'ar.tag.kwed': 'Remix.Kwed.Org: Commodore 64 zenék remixei (MP3)',
   'ar.tag.hvsc': 'High Voltage SID Collection: Commodore 64 zenék',
+  'ar.tag.cztunes': 'Modulok a cseh szcénából, szerző szerint',
   'about.supportTitle': 'Tetszik a ModMelo?',
   'about.supportText': 'A ModMelo ingyenes, és a szabadidőmben készül. Ha tetszik az alkalmazás, egy kis adománnyal támogathatod a fejlesztését.',
   'about.thanks': 'Köszönöm mindenkinek, aki támogatja a projektet! ♥',

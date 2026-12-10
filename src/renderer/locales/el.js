@@ -424,6 +424,7 @@ I18N.add('el', {
   'ar.tag.amigaremix': 'Remix μουσικής από παιχνίδια και demos του Amiga (MP3)',
   'ar.tag.kwed': 'Remix.Kwed.Org: remix μουσικής του Commodore 64 (MP3)',
   'ar.tag.hvsc': 'High Voltage SID Collection: μουσική του Commodore 64',
+  'ar.tag.cztunes': 'Modules από την τσεχική σκηνή, ανά καλλιτέχνη',
   'about.supportTitle': 'Σας αρέσει το ModMelo;',
   'about.supportText': 'Το ModMelo είναι δωρεάν και φτιάχνεται στον ελεύθερο χρόνο μου. Αν σας αρέσει η εφαρμογή, μπορείτε να στηρίξετε την ανάπτυξή της με μια μικρή δωρεά.',
   'about.thanks': 'Ευχαριστώ όλους όσοι στηρίζουν το έργο! ♥',

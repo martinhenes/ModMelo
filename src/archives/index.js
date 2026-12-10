@@ -14,7 +14,8 @@ const PROVIDERS = [
   () => require('./providers/sceneorg.js'),
   () => require('./providers/amigaremix.js'),
   () => require('./providers/kwed.js'),
-  () => require('./providers/hvsc.js')
+  () => require('./providers/hvsc.js'),
+  () => require('./providers/cztunes.js')
 ];
 const formats = require('../shared/formats');
 const { playableName } = require('./unpack');

@@ -10,7 +10,7 @@
 */
 const BASE = 'https://sampl.cz/modmelo/playlist/';
 
-const ARCHIVE_NAMES = { modland: 'Modland', hvsc: 'HVSC', sceneorg: 'Scene.org', modarchive: 'Modarchive', aminet: 'Aminet', amigaremix: 'Amiga Remix', kwed: 'KWED' };
+const ARCHIVE_NAMES = { modland: 'Modland', hvsc: 'HVSC', sceneorg: 'Scene.org', modarchive: 'Modarchive', aminet: 'Aminet', amigaremix: 'Amiga Remix', kwed: 'KWED', cztunes: 'CZ tunes' };
 
 async function index(ctx) {
   const data = await ctx.fetchJson(`${BASE}index.json`);
