@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.4.3 – 11 December 2026
+
+### New
+
+- **Songs straight from ZIP and LHA archives.** Add a .zip, .lha or .lzh file (pick it, add its folder or drop
+  it on the window) and the music inside it joins the playlist where the archive was – on the desktop, on the
+  web and on Android. An archive is unpacked once and kept in the app's data.
+- **Drag songs to reorder the playlist – also on touch screens.** With the mouse, grab a song and move it; on a
+  phone or tablet, hold a song for a moment and then move it (a quick swipe still scrolls). A line shows where it
+  lands, at the very end of the list too, and the list scrolls by itself near its edges. Selected songs move
+  together. Alt+↑ / Alt+↓ moves the selected songs one place up or down.
+
+### Fixed
+
+- **Shift-click selects songs without highlighting text.** Picking a range of songs no longer marks the text of
+  the rows as if for copying.
+- **Dragging songs in the desktop app** works again on Windows, where it clashed with dropping files on the
+  window.
+- **Names of Hippel songs on the web and on Android**: they showed an internal file reference instead of the
+  song's name; AdLib formats recognised by their file name now also play there.
+
 ## 1.4.2 – 10 December 2026
 
 ### New
