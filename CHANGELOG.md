@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.4.4 – 11 December 2026
+
+### New
+
+- **Three new archives.** ZXArt (ZX Spectrum music: charts, composers, search by title or composer), ASMA (Atari
+  8-bit SAP music) and The OPL Archive (AdLib).
+- **AY view on the Patterns screen** for AY-3-8910 / YM2149 music: oscilloscopes of the output and of channels A,
+  B and C (click one to mute it) and the registers of every chip – two with TurboSound.
+- **More ZX Spectrum formats.** PSG and VTX register dumps, and Fuxoft's FXM songs (Zub, Red Dawn, Commando…)
+  with their exact length. ZXArt plays them from the original files.
+- **Export to WAV, FLAC, MP3, Opus, AAC, Ogg Vorbis, ALAC and AIFF.** The Export button on the Patterns screen
+  offers every format with its own settings (bit depth, compression, bitrate or quality, sample rate), which are
+  remembered.
+- **Colour profiles for the spectrum.** Next to the spectrum's type, Colours picks one of 16 profiles (Rainbow,
+  Fire, Ocean, Neon, VU meter, Synthwave, Phosphor…); each type keeps its own, and "Original" looks as before.
+- **Spectrum speed** in Settings → Appearance: Slow, Normal, Fast or Instant.
+- **Interface in Swedish, Norwegian (bokmål) and Danish.**
+
+### Fixed
+
+- **No more dropouts while the Patterns screen shows the patterns** of a module.
+- **MP3 no longer stutters in the desktop app.**
+- **Spectrum bars and peaks fall at the intended speed**: they fell at half of it.
+- **AdLib music in VGM and VGZ files** plays with AdPlug.
+
 ## 1.4.3 – 11 December 2026
 
 ### New
