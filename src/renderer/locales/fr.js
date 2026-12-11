@@ -282,6 +282,7 @@ I18N.add('fr', {
   'keys.prevNext': 'Précédent / suivant',
   'keys.volume': 'Volume',
   'keys.playSel': 'Lire la sélection',
+  'keys.move': "Déplacer les morceaux sélectionnés vers le haut / le bas (ou les glisser)",
   'keys.removeSel': 'Retirer la sélection',
   'keys.selectAll': 'Tout sélectionner dans la playlist',
   'keys.search': 'Rechercher',

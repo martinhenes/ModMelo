@@ -252,7 +252,7 @@ async function expandSheet(sheetPath) {
 async function scanPaths(paths) {
   // The scan also lets prefixed names through ("xm."); only music the app plays is kept
   const found = await invoke('scan_files', { paths: paths.filter((p) => typeof p === 'string' && p), exts: [...formats.scanPatterns(), 'cue', 'toc'] });
-  const files = found.filter((f) => /\.(cue|toc)$/i.test(f) || formats.formatOf(f));
+  const files = found.filter((f) => /\.(cue|toc)$/i.test(f) || formats.formatOf(f) || formats.isPackage(f));
   const sheets = new Map();
   const covered = new Set();
   for (const f of files) {
@@ -264,9 +264,34 @@ async function scanPaths(paths) {
   const out = [];
   for (const f of files) {
     if (sheets.has(f)) out.push(...sheets.get(f));
+    else if (formats.isPackage(f) && !formats.formatOf(f)) out.push(...(await unpackLocal(f)));
     else if (!covered.has(f)) out.push(makeLocalTrack(f));
   }
   return out;
+}
+
+// A ZIP / LHA from the disk: the music inside, unpacked once into the app's data folder
+// (<user data>/archive-cache/local/<file key>/files) and played from there
+async function unpackLocal(path) {
+  try {
+    const size = await invoke('file_size', { path });
+    const dir = join(await userDir(), 'archive-cache', 'local', urlKey(`${path}|${size}`));
+    const unpacked = join(dir, 'files');
+    if (!(await exists(unpacked).catch(() => false))) {
+      const music = await unpackMusic(baseOf(path), await readBytes(path));
+      if (!music || !music.length) return [];
+      const tmp = `${unpacked}.part`;
+      await remove(tmp, { recursive: true }).catch(() => {});
+      await mkdir(tmp, { recursive: true });
+      for (const f of music) await writeFile(join(tmp, safeName(f.name)), f.data);
+      await rename(tmp, unpacked);
+    }
+    // only music comes out of unpackMusic, so this scan cannot unpack again
+    return await scanPaths([unpacked]);
+  } catch (err) {
+    console.warn('unpack', path, err);
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -119,8 +119,33 @@ function makeTrack(name, id) {
 
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
-// Picked or dropped files -> tracks (only the formats the app plays)
-function tracksOf(list) {
+// Picked or dropped files -> tracks (only the formats the app plays); a ZIP / LHA adds the
+// music inside it, at its place in the list
+async function tracksOf(list) {
+  const out = [];
+  const loose = [];
+  const flush = () => {
+    out.push(...looseTracks(loose));
+    loose.length = 0;
+  };
+  for (const f of [...list].sort(byName)) {
+    if (!formats.isPackage(f.name) || formats.formatOf(f.name)) {
+      loose.push(f);
+      continue;
+    }
+    flush();
+    try {
+      const music = await unpackMusic(f.name, new Uint8Array(await f.arrayBuffer()));
+      for (const m of music || []) out.push(makeTrack(m.name, remember(m.name, new Blob([m.data]))));
+    } catch (err) {
+      console.warn('unpack', f.name, err);
+    }
+  }
+  flush();
+  return out;
+}
+
+function looseTracks(list) {
   const all = [...list];
   // Sample files picked with their song (TFMX "mdat.X" + "smpl.X") go with it
   const byLower = new Map(all.map((f) => [f.name.toLowerCase(), f]));
@@ -144,7 +169,7 @@ function pick({ folder = false } = {}) {
     input.multiple = true;
     if (folder) input.webkitdirectory = true;
     // Amiga-style names ("XM.song") have no extension to filter by: those are picked with a folder
-    else input.accept = [...AUDIO_EXTS, ...formats.scanPatterns().filter((x) => !x.endsWith('.') && !AUDIO_EXTS.includes(x))].map((e) => `.${e}`).join(',');
+    else input.accept = [...AUDIO_EXTS, ...formats.scanPatterns().filter((x) => !x.endsWith('.') && !AUDIO_EXTS.includes(x))].map((e) => `.${e}`).join(','); // archives included
     input.style.display = 'none';
     let done = false;
     const finish = (list) => {

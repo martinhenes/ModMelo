@@ -285,6 +285,7 @@ I18N.add('cs', {
   'keys.prevNext': 'Předchozí / další',
   'keys.volume': 'Hlasitost',
   'keys.playSel': 'Přehrát vybranou',
+  'keys.move': "Posunout vybrané skladby nahoru / dolů (nebo je přetáhnout)",
   'keys.removeSel': 'Odebrat vybrané',
   'keys.selectAll': 'Vybrat vše v playlistu',
   'keys.search': 'Hledat',

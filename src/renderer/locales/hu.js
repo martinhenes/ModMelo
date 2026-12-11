@@ -297,6 +297,7 @@ I18N.add('hu', {
   'keys.prevNext': 'Előző / következő',
   'keys.volume': 'Hangerő',
   'keys.playSel': 'Kijelölt lejátszása',
+  'keys.move': "A kijelölt dalok mozgatása fel / le (vagy húzással)",
   'keys.removeSel': 'Kijelölt eltávolítása',
   'keys.selectAll': 'Az egész lista kijelölése',
   'keys.search': 'Keresés',

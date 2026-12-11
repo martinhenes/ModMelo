@@ -127,10 +127,15 @@ function sampleFileUrls(url) {
   return sampleFileNames(name).map((n) => m[1] + encodeURIComponent(n));
 }
 
-// What folder scans let through (the app then checks formatOf): extensions, and prefixes as "xm."
+// Archives the app unpacks (the music inside is added): ZIP and Amiga LHA / LZH
+const PACKAGE_EXTS = ['zip', 'lha', 'lzh'];
+const isPackage = (name) => PACKAGE_EXTS.includes(extOf(String(name || '').split(/[\\/]/).pop()));
+
+// What folder scans let through (the app then checks formatOf / isPackage): extensions,
+// archives, and prefixes as "xm."
 function scanPatterns() {
   const names = [...ENGINE_BY_EXT.keys(), ...Object.keys(NATIVE_AUDIO), ...Object.keys(FORMAT_ALIASES)];
-  return [...names, 'xpk', ...names.map((n) => `${n}.`)];
+  return [...names, 'xpk', ...PACKAGE_EXTS, ...names.map((n) => `${n}.`)];
 }
 
 /** Track type for a file: 'module' (libopenmpt), 'chip' (worker engine) or 'local' (Chromium). */
@@ -232,6 +237,8 @@ module.exports = {
   isAudioExt,
   formatOf,
   scanPatterns,
+  PACKAGE_EXTS,
+  isPackage,
   sampleFileNames,
   sampleFileUrls,
   trackKind,

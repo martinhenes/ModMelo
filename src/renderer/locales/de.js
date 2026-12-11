@@ -282,6 +282,7 @@ I18N.add('de', {
   'keys.prevNext': 'Zurück / weiter',
   'keys.volume': 'Lautstärke',
   'keys.playSel': 'Auswahl abspielen',
+  'keys.move': "Ausgewählte Songs nach oben / unten verschieben (oder ziehen)",
   'keys.removeSel': 'Auswahl entfernen',
   'keys.selectAll': 'Alles in der Playlist auswählen',
   'keys.search': 'Suchen',

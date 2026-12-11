@@ -403,7 +403,8 @@ class ChipEngine extends EventTarget {
     if (this.worker && this.loaded) this.worker.postMessage({ cmd: 'opts', opts, t: this._t });
   }
 
-  async load(url, engine, ext, sub, filePath, opts = null) {
+  // name: the song's real file name (on the web and Android the path is not one)
+  async load(url, engine, ext, sub, filePath, opts = null, name = '') {
     await this.init();
     if (this._load) this.restartWorker(); // the previous file is still loading: maybe stuck
     this.stop();
@@ -412,7 +413,7 @@ class ChipEngine extends EventTarget {
     const buf = await res.arrayBuffer();
     // Files some formats load from the song's folder: AdLib banks, the samples of a two-file TFMX song
     const files = (engine === 'adplug' || engine === 'tfmx') && filePath ? await api.companions(filePath) : [];
-    const filename = filePath ? filePath.split(/[\\/]/).pop() : '';
+    const filename = name || (filePath ? filePath.split(/[\\/]/).pop() : '');
     this.engineName = engine;
     this.sidMutes = new Set(); // the engine starts every file with all voices on
     return new Promise((resolve, reject) => {
@@ -2284,7 +2285,7 @@ async function loadChip(track, sub) {
   try {
     const ext = track.format || fileNameOf(track).split('.').pop().toLowerCase();
     const opts = isSidTrack(track) ? sidOptionList(engineForFormat('sid')) : chipOptionList(track.engine);
-    const meta = await chip.load(mediaUrl(track), track.engine, ext, sub, track.path, opts);
+    const meta = await chip.load(mediaUrl(track), track.engine, ext, sub, track.path, opts, fileNameOf(track));
     if (token !== loadToken) return false;
     applyChipMeta(track, meta);
     chip.muted = state.muted;
@@ -3194,7 +3195,6 @@ function renderPlaylist() {
     if (!trackMatches(t, f)) return;
     const row = document.createElement('div');
     row.dataset.id = t.id;
-    row.draggable = !f;
     row.className = rowClass(t);
     row.title = t.path || t.src;
     row.setAttribute('role', 'option');
@@ -3282,6 +3282,36 @@ function selectRow(id, e) {
     state.anchorId = id;
   }
   renderSelection();
+}
+
+// Move songs (in their playlist order) before or after another song
+function moveTracks(ids, targetId, after) {
+  const set = new Set(ids);
+  if (set.has(targetId)) return;
+  const moving = state.playlist.filter((t) => set.has(t.id));
+  const rest = state.playlist.filter((t) => !set.has(t.id));
+  const at = rest.findIndex((t) => t.id === targetId);
+  if (!moving.length || at < 0) return;
+  rest.splice(after ? at + 1 : at, 0, ...moving);
+  if (rest.every((t, i) => t === state.playlist[i])) return;
+  state.playlist = rest;
+  renderPlaylist();
+  scheduleSave();
+}
+
+// Alt+↑ / Alt+↓: the selected songs (or the playing one) one place up or down
+function nudgeTracks(dir) {
+  const ids = state.selected.size ? selectedInOrder() : state.currentId ? [state.currentId] : [];
+  if (!ids.length) return;
+  const set = new Set(ids);
+  const list = state.playlist;
+  const idx = ids.map((id) => list.findIndex((t) => t.id === id));
+  const edge = dir < 0 ? Math.min(...idx) : Math.max(...idx);
+  const neighbour = list[edge + dir];
+  if (!neighbour || set.has(neighbour.id)) return;
+  moveTracks(ids, neighbour.id, dir > 0);
+  const row = rowOf(ids[dir < 0 ? 0 : ids.length - 1]);
+  if (row) row.scrollIntoView({ block: 'nearest' });
 }
 
 function selectedInOrder() {
@@ -6532,6 +6562,10 @@ function bindEvents() {
     selectRow(row.dataset.id, e);
   });
   body.addEventListener('contextmenu', (e) => {
+    if (drag) {
+      e.preventDefault(); // a long press on a touch screen starts a move, not the menu
+      return;
+    }
     const row = e.target.closest('.row');
     const t = row && state.playlist.find((x) => x.id === row.dataset.id);
     if (t && t.path) api.showItem(t.path);
@@ -6543,42 +6577,150 @@ function bindEvents() {
     }
   });
 
-  // Reorder by drag & drop
-  let dragId = null;
-  body.addEventListener('dragstart', (e) => {
-    const row = e.target.closest('.row');
-    if (!row) return;
-    dragId = row.dataset.id;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/x-track', dragId);
-  });
-  body.addEventListener('dragover', (e) => {
-    if (!dragId) return;
-    e.preventDefault();
-    e.stopPropagation();
-    body.querySelectorAll('.drag-over').forEach((r) => r.classList.remove('drag-over'));
-    const row = e.target.closest('.row');
-    if (row) row.classList.add('drag-over');
-  });
-  body.addEventListener('drop', (e) => {
-    if (!dragId) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const row = e.target.closest('.row');
-    if (row && row.dataset.id !== dragId) {
-      const from = state.playlist.findIndex((t) => t.id === dragId);
-      const [item] = state.playlist.splice(from, 1);
-      const to = state.playlist.findIndex((t) => t.id === row.dataset.id);
-      state.playlist.splice(to, 0, item);
-      renderPlaylist();
-      scheduleSave();
+  // Reorder by dragging a song (pointer events, so mouse, touch and pen all work; HTML5
+  // drag & drop does nothing on touch screens and clashes with file drops in the desktop app).
+  // Mouse: press and move. Touch: hold the song a moment, then move (a quick swipe scrolls).
+  // Selected songs move together; near the list's top or bottom edge the list scrolls.
+  const wrap = $('#listWrap');
+  const DRAG_START = 6; // px before a mouse press becomes a drag
+  const HOLD_MS = 350; // touch: how long to hold a song before it can be moved
+  const EDGE = 56; // px from the list's edge where it scrolls by itself
+  let drag = null;
+  let swallowClick = false;
+
+  const clearMarks = () => body.querySelectorAll('.drop-before, .drop-after').forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+
+  function dragTarget(x, y) {
+    let row = document.elementFromPoint(x, y);
+    row = row && row.closest ? row.closest('#playlistBody .row') : null;
+    if (row) {
+      const r = row.getBoundingClientRect();
+      return { row, after: y > r.top + r.height / 2 };
     }
-    dragId = null;
+    // below the last song: to the end
+    const rows = body.querySelectorAll('.row');
+    const last = rows[rows.length - 1];
+    if (last && y > last.getBoundingClientRect().bottom) return { row: last, after: true };
+    return null;
+  }
+
+  function markTarget() {
+    clearMarks();
+    drag.target = dragTarget(drag.x, drag.y);
+    if (drag.target && !drag.ids.includes(drag.target.row.dataset.id)) drag.target.row.classList.add(drag.target.after ? 'drop-after' : 'drop-before');
+  }
+
+  function startDrag() {
+    drag.active = true;
+    try {
+      body.setPointerCapture(drag.pointerId);
+    } catch {
+      /* the pointer is gone already */
+    }
+    body.classList.add('reordering');
+    for (const id of drag.ids) {
+      const r = rowOf(id);
+      if (r) r.classList.add('dragging');
+    }
+    const first = state.playlist.find((t) => t.id === drag.ids[0]);
+    drag.ghost = document.createElement('div');
+    drag.ghost.className = 'drag-ghost';
+    drag.ghost.textContent = drag.ids.length > 1 ? T('pls.count', { n: drag.ids.length }) : (first && first.title) || '';
+    document.body.appendChild(drag.ghost);
+    moveGhost();
+    markTarget();
+    const tick = () => {
+      if (!drag || !drag.active) return;
+      const r = wrap.getBoundingClientRect();
+      const up = drag.y < r.top + EDGE ? r.top + EDGE - drag.y : 0;
+      const down = drag.y > r.bottom - EDGE ? drag.y - (r.bottom - EDGE) : 0;
+      if (up || down) {
+        wrap.scrollTop += (down - up) * 0.35;
+        markTarget();
+      }
+      drag.raf = requestAnimationFrame(tick);
+    };
+    drag.raf = requestAnimationFrame(tick);
+  }
+
+  function moveGhost() {
+    if (drag.ghost) drag.ghost.style.transform = `translate(${drag.x + 14}px, ${drag.y - 14}px)`;
+  }
+
+  function endDrag(drop) {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    clearTimeout(d.hold);
+    if (!d.active) return;
+    cancelAnimationFrame(d.raf);
+    if (d.ghost) d.ghost.remove();
+    clearMarks();
+    body.classList.remove('reordering');
+    body.querySelectorAll('.dragging').forEach((r) => r.classList.remove('dragging'));
+    swallowClick = true; // the click that ends a drag does not select or play
+    setTimeout(() => (swallowClick = false), 0);
+    if (drop && d.target) moveTracks(d.ids, d.target.row.dataset.id, d.target.after);
+  }
+
+  // Shift/Cmd/Ctrl+click picks songs: the browser must not extend a text selection with it
+  body.addEventListener('mousedown', (e) => {
+    if ((e.shiftKey || e.metaKey || e.ctrlKey) && e.target.closest('.row')) {
+      e.preventDefault();
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed) sel.removeAllRanges();
+    }
   });
-  body.addEventListener('dragend', () => {
-    dragId = null;
-    body.querySelectorAll('.drag-over').forEach((r) => r.classList.remove('drag-over'));
+  body.addEventListener('pointerdown', (e) => {
+    if (drag || e.button !== 0 || state.filter.trim()) return;
+    const row = e.target.closest('.row');
+    if (!row || e.target.closest('button, input, a, .r-chk')) return;
+    const id = row.dataset.id;
+    const ids = state.selected.has(id) && state.selected.size > 1 ? selectedInOrder() : [id];
+    drag = { ids, pointerId: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse', active: false };
+    if (drag.touch) {
+      drag.hold = setTimeout(() => {
+        if (!drag || drag.active) return;
+        if (navigator.vibrate) navigator.vibrate(12);
+        startDrag();
+      }, HOLD_MS);
+    }
   });
+  body.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    const moved = Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > DRAG_START;
+    if (!drag.active) {
+      if (!moved) return;
+      if (drag.touch) {
+        endDrag(false); // moved before the hold: the finger scrolls the list
+        return;
+      }
+      startDrag();
+    }
+    moveGhost();
+    markTarget();
+  });
+  body.addEventListener('pointerup', (e) => {
+    if (drag && e.pointerId === drag.pointerId) endDrag(true);
+  });
+  body.addEventListener('pointercancel', () => endDrag(false));
+  // While a song is moved by touch the page must not scroll
+  body.addEventListener('touchmove', (e) => {
+    if (drag && drag.active) e.preventDefault();
+  }, { passive: false });
+  body.addEventListener('click', (e) => {
+    if (!swallowClick) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+  window.addEventListener('keydown', (e) => {
+    if (drag && e.key === 'Escape') {
+      e.stopPropagation();
+      endDrag(false);
+    }
+  }, true);
 
   $('#btnClear').addEventListener('click', clearPlaylist);
   $('#btnSelectMode').addEventListener('click', () => {
@@ -6768,11 +6910,13 @@ function bindEvents() {
         return;
       case 'ArrowUp':
         e.preventDefault();
-        setVolume(state.volume + 0.05);
+        if (e.altKey && state.view === 'playlist') nudgeTracks(-1);
+        else setVolume(state.volume + 0.05);
         return;
       case 'ArrowDown':
         e.preventDefault();
-        setVolume(state.volume - 0.05);
+        if (e.altKey && state.view === 'playlist') nudgeTracks(1);
+        else setVolume(state.volume - 0.05);
         return;
       case 'Enter': {
         const ids = selectedInOrder();

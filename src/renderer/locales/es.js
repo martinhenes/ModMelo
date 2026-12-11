@@ -297,6 +297,7 @@ I18N.add('es', {
   'keys.prevNext': 'Anterior / siguiente',
   'keys.volume': 'Volumen',
   'keys.playSel': 'Reproducir selección',
+  'keys.move': "Mover las canciones seleccionadas arriba / abajo (o arrastrarlas)",
   'keys.removeSel': 'Quitar selección',
   'keys.selectAll': 'Seleccionar todo en la lista',
   'keys.search': 'Buscar',

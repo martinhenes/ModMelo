@@ -645,7 +645,32 @@ symbol .f { fill: currentColor; stroke: none; }
 .row.selected { background: var(--accent-soft); }
 .row.playing .r-title { color: var(--accent-2); }
 .row.error .r-title { color: var(--danger); text-decoration: line-through; opacity: .8; }
-.row.drag-over { box-shadow: inset 0 2px 0 var(--accent); }
+.row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.row.dragging { opacity: .35; }
+#playlistBody.reordering, #playlistBody.reordering * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+/* Songs are picked, not text: Shift/Cmd+click selects songs without highlighting text, and on
+   touch screens a held song is moved instead of starting a text selection */
+#playlistBody .row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+}
 
 .r-num {
   font-family: var(--mono);

@@ -139,6 +139,43 @@ function toTracks(files) {
     .map(makeTrack);
 }
 
+// Picked files -> tracks; a ZIP / LHA adds the music inside it (unpacked once into the app's
+// archive cache, local/<file key>), at its place in the list
+async function tracksUnpacking(files) {
+  const out = [];
+  const loose = [];
+  const flush = () => {
+    out.push(...toTracks(loose));
+    loose.length = 0;
+  };
+  const sorted = [...(files || [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const f of sorted) {
+    if (!formats.isPackage(f.name) || formats.formatOf(f.name)) {
+      loose.push(f);
+      continue;
+    }
+    flush();
+    try {
+      const dir = `local/${urlKey(`${f.uri}|${f.size || 0}`)}`;
+      const cached = await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
+      if (cached.files && cached.files.length) {
+        out.push(...toTracks(cached.files));
+        continue;
+      }
+      // the whole file through the WebView's file server (readHead stops at 8 MB)
+      const bytes = new Uint8Array(await (await fetch(Capacitor.convertFileSrc(f.uri))).arrayBuffer());
+      const music = await unpackMusic(f.name, bytes);
+      const written = [];
+      for (const m of music || []) written.push(await Sampl.archiveWrite({ path: `${dir}/${safeName(m.name)}`, data: bytesToB64(m.data) }));
+      out.push(...toTracks(written));
+    } catch (err) {
+      console.warn('unpack', f.name, err);
+    }
+  }
+  flush();
+  return out;
+}
+
 function b64ToBytes(b64) {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -330,8 +367,8 @@ async function mediaUpdate(s) {
 window.api = {
   platform: 'android',
   mobile: true,
-  openFiles: async () => toTracks((await Sampl.pickFiles({ exts: AUDIO_EXTS })).files),
-  openFolder: async () => toTracks((await Sampl.pickFolder({ exts: formats.scanPatterns() })).files),
+  openFiles: async () => tracksUnpacking((await Sampl.pickFiles({ exts: [...AUDIO_EXTS, ...formats.PACKAGE_EXTS] })).files),
+  openFolder: async () => tracksUnpacking((await Sampl.pickFolder({ exts: formats.scanPatterns() })).files),
   scanPaths: async () => [],
   pathForFile: () => '',
   readMeta,

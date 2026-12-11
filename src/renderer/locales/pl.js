@@ -297,6 +297,7 @@ I18N.add('pl', {
   'keys.prevNext': 'Poprzedni / następny',
   'keys.volume': 'Głośność',
   'keys.playSel': 'Odtwórz zaznaczone',
+  'keys.move': "Przesuń zaznaczone utwory w górę / w dół (lub przeciągnij)",
   'keys.removeSel': 'Usuń zaznaczone',
   'keys.selectAll': 'Zaznacz wszystko na playliście',
   'keys.search': 'Szukaj',

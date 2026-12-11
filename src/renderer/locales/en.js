@@ -301,6 +301,7 @@ I18N.add('en', {
   'keys.prevNext': 'Previous / next',
   'keys.volume': 'Volume',
   'keys.playSel': 'Play selected',
+  'keys.move': "Move selected songs up / down (or drag them)",
   'keys.removeSel': 'Remove selected',
   'keys.selectAll': 'Select all in the playlist',
   'keys.search': 'Search',
