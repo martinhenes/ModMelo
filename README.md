@@ -36,8 +36,8 @@ small contribution – thank you to everyone who supports the project! ♥
 - **Google sync (optional)**: sign in with a Google account to keep favorites, saved playlists and settings the same
   on every computer, stored in the app's hidden folder on your own Google Drive – see [docs/google-sync.md](docs/google-sync.md)
   and [PRIVACY.md](PRIVACY.md)
-- **10 interface languages**: English (default), German, French, Italian, Spanish, Portuguese,
-  Czech, Polish, Hungarian and Greek – Settings → General → Language
+- **13 interface languages**: English (default), German, French, Italian, Spanish, Portuguese,
+  Czech, Polish, Hungarian, Greek, Swedish, Norwegian (bokmål) and Danish – Settings → General → Language
 - **System controls**: media keys, macOS Control Center, Windows SMTC, Linux MPRIS
 
 ## Supported formats

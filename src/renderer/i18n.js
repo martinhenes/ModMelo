@@ -21,7 +21,10 @@
     ['cs', 'Čeština'],
     ['pl', 'Polski'],
     ['hu', 'Magyar'],
-    ['el', 'Ελληνικά']
+    ['el', 'Ελληνικά'],
+    ['sv', 'Svenska'],
+    ['nb', 'Norsk (bokmål)'],
+    ['da', 'Dansk']
   ];
 
   function add(code, dict) {
