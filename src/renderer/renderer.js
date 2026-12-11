@@ -50,6 +50,7 @@ const state = {
     specType: 0,
     scopeType: 0,
     specSpeed: 1, // Analyzer spectrum: 0 slow, 1 normal, 2 fast, 3 instant (SPEC_SPEEDS)
+    specPalettes: {}, // spectrum type id -> colour profile (index in Visualizers.palettes; 0 its own)
     autoSubsong: true,
     sidebar: 'auto', // auto | rail | full
     lang: 'en'
@@ -1202,7 +1203,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'autoSubsong', 'lang', 'radio'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'autoSubsong', 'lang', 'radio'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -4438,7 +4439,7 @@ function atReducedRate(fn) {
 
 // Analyzer display types: 1 = built-in views below, the rest come from visualizers.js
 const SPEC_TYPES = [
-  { id: 'area', draw: (c, e) => drawSpectrum(c, e.ready) },
+  { id: 'area', draw: (c, e) => drawSpectrum(c, e.ready, e.pal) },
   ...((window.Visualizers && window.Visualizers.spectrum) || [])
 ];
 const SCOPE_TYPES = [
@@ -4447,12 +4448,22 @@ const SCOPE_TYPES = [
 ];
 const vizMem = new Map();
 
+// Colour profiles of the spectrum views (visualizers.js); chosen per type
+const PALETTES = (window.Visualizers && window.Visualizers.palettes) || [{ id: 'original' }];
+const specTypeId = () => (SPEC_TYPES[state.settings.specType] || SPEC_TYPES[0]).id;
+const specPaletteIdx = () => {
+  const i = Number((state.settings.specPalettes || {})[specTypeId()]) || 0;
+  return i >= 0 && i < PALETTES.length ? i : 0;
+};
+const specPal = () => (window.Visualizers && window.Visualizers.makePal ? window.Visualizers.makePal(specPaletteIdx(), viz.accent) : null);
+
 function vizEnv(ready, tdR, now) {
   return {
     ready,
     playing: !media.paused,
     now,
     fall: viz.fall || 1, // multiplies the per-frame rates at which bars and peaks fall
+    pal: specPal(), // the colour profile of the spectrum type shown (null: its own colours)
     freq: viz.freq,
     binHz: viz.ctx ? viz.ctx.sampleRate / viz.an.fftSize : 1,
     sampleRate: viz.ctx ? viz.ctx.sampleRate : 48000,
@@ -4491,7 +4502,26 @@ function renderVisTypes() {
   };
   show('spec', SPEC_TYPES, state.settings.specType);
   show('scope', SCOPE_TYPES, state.settings.scopeType);
+  const pi = specPaletteIdx();
+  const p = PALETTES[pi];
+  const pal = specPal();
+  $('#specPalNo').textContent = `${pi + 1}`;
+  $('#specPalName').textContent = p.dir ? `${T(`pal.${p.name}`)} ${p.dir === 'h' ? '↔' : '↕'}` : T('pal.original');
+  $('#specPalSw').style.background = pal ? pal.swatch : '';
+  $('#specPalSw').classList.toggle('own', !pal);
   $('.scope-panel-big .legend').classList.toggle('hidden', state.settings.scopeType !== 0);
+}
+
+// The next / previous colour profile for the spectrum type shown
+function stepPalette(delta) {
+  const n = PALETTES.length;
+  const map = { ...(state.settings.specPalettes || {}) };
+  map[specTypeId()] = (((specPaletteIdx() + delta) % n) + n) % n;
+  state.settings.specPalettes = map;
+  viz.specPeak = null;
+  renderVisTypes();
+  vizStart();
+  scheduleSave();
 }
 
 function stepVisType(kind, delta) {
@@ -4580,7 +4610,7 @@ function updateStats(now) {
   $('#stWidth').textContent = !media.paused && s.level > -80 ? `${s.width} %` : '–';
 }
 
-function drawSpectrum(c, ready) {
+function drawSpectrum(c, ready, pal) {
   const { w, h, dpr } = fitCanvas(c);
   const g = c.getContext('2d');
   g.clearRect(0, 0, w, h);
@@ -4635,9 +4665,15 @@ function drawSpectrum(c, ready) {
     pts[i] = v;
     viz.specPeak[i] = Math.max(v, viz.specPeak[i] - 0.35 * (viz.fall || 1));
   }
-  const grad = g.createLinearGradient(0, 4 * dpr, 0, 4 * dpr + ph);
-  grad.addColorStop(0, hexA(viz.accent, 0.75));
-  grad.addColorStop(1, hexA(viz.accent, 0.12));
+  const fLine = [padL, 0, padL + pw, 0];
+  const lLine = [0, 4 * dpr + ph, 0, 4 * dpr];
+  let grad;
+  if (pal) grad = pal.grad(g, fLine, lLine, 0.12, 0.75);
+  else {
+    grad = g.createLinearGradient(0, 4 * dpr, 0, 4 * dpr + ph);
+    grad.addColorStop(0, hexA(viz.accent, 0.75));
+    grad.addColorStop(1, hexA(viz.accent, 0.12));
+  }
   g.beginPath();
   g.moveTo(padL, yOf(dbMin));
   for (let i = 0; i < cols; i++) g.lineTo(padL + i * step, yOf(pts[i]));
@@ -4647,7 +4683,7 @@ function drawSpectrum(c, ready) {
   g.fill();
   g.beginPath();
   for (let i = 0; i < cols; i++) g[i ? 'lineTo' : 'moveTo'](padL + i * step, yOf(pts[i]));
-  g.strokeStyle = viz.accent;
+  g.strokeStyle = pal ? pal.grad(g, fLine, lLine, 0.85, 1) : viz.accent;
   g.lineWidth = 1.6 * dpr;
   g.stroke();
   g.beginPath();
@@ -7382,7 +7418,8 @@ function bindEvents() {
   });
   $$('.vis-switch').forEach((sw) => sw.addEventListener('click', (e) => {
     const b = e.target.closest('.vs-btn');
-    if (b) stepVisType(sw.dataset.kind, Number(b.dataset.step));
+    if (b && sw.dataset.kind === 'pal') stepPalette(Number(b.dataset.step));
+    else if (b) stepVisType(sw.dataset.kind, Number(b.dataset.step));
   }));
   $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));
   $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));

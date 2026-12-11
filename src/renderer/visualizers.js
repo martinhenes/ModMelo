@@ -8,6 +8,7 @@
     tdL / tdR (time domain, -1..1), sampleRate, accent (#rrggbb), mem(key, init)
     fall: multiplies per-frame fall rates (the Spectrum speed setting and the time since the
     last frame), so bars fall alike at 30 and 60 fps
+    pal: the colour profile chosen for this spectrum type (makePal), null = the type's own colours
   Spectrum type 1 and oscilloscope type 1 live in renderer.js (drawSpectrum / drawScope).
 */
 (function () {
@@ -28,6 +29,95 @@
     return m.g;
   }
   const SCOPE_BG = '#0a1324';
+
+  // ---------------------------------------------------------------- Colour profiles
+  // Chosen per spectrum type next to the type switch. dir 'h': the colour runs along the
+  // frequencies (bass → treble); 'v': along the level (quiet → loud). 'original' keeps each
+  // type's own look; 'accent' follows the app's accent colour.
+  const PALETTES = [
+    { id: 'original' },
+    { id: 'accent', name: 'accent', dir: 'v' },
+    { id: 'rainbow', name: 'rainbow', dir: 'h', stops: ['#ff3b3b', '#ff9a1f', '#ffe14a', '#3ee07a', '#22d3ee', '#3b6cff', '#a855f7'] },
+    { id: 'rainbowV', name: 'rainbow', dir: 'v', stops: ['#a855f7', '#3b6cff', '#22d3ee', '#3ee07a', '#ffe14a', '#ff9a1f', '#ff3b3b'] },
+    { id: 'fire', name: 'fire', dir: 'v', stops: ['#6e0b00', '#c81e00', '#ff5a00', '#ffb300', '#fff3b0'] },
+    { id: 'ocean', name: 'ocean', dir: 'v', stops: ['#0a2f6b', '#0a6fb5', '#1fb6d6', '#7fe8f0', '#e8ffff'] },
+    { id: 'neon', name: 'neon', dir: 'h', stops: ['#ff2bd6', '#8f3bff', '#2b7bff', '#00f0ff'] },
+    { id: 'sunset', name: 'sunset', dir: 'h', stops: ['#5b21b6', '#c2207a', '#ff5e3a', '#ffb238', '#ffe66d'] },
+    { id: 'aurora', name: 'aurora', dir: 'h', stops: ['#00e0a0', '#00b8c8', '#3a7bff', '#9b5cff', '#ff5cc8'] },
+    { id: 'vu', name: 'vu', dir: 'v', stops: ['#1fd28f', '#1fd28f', '#a6e22e', '#ffd23f', '#ff8a2b', '#ff3b3b'] },
+    { id: 'ice', name: 'ice', dir: 'v', stops: ['#1e40af', '#3b82f6', '#93c5fd', '#e0f2fe', '#ffffff'] },
+    { id: 'synthwave', name: 'synthwave', dir: 'v', stops: ['#4c1d95', '#8b1eff', '#ff2bd6', '#ff6ec7', '#00f0ff'] },
+    { id: 'viridis', name: 'viridis', dir: 'h', stops: ['#482878', '#3b528b', '#21918c', '#5ec962', '#fde725'] },
+    { id: 'magma', name: 'magma', dir: 'v', stops: ['#3b0f70', '#8c2981', '#de4968', '#fe9f6d', '#fcfdbf'] },
+    { id: 'amber', name: 'amber', dir: 'v', stops: ['#7a4200', '#b86e00', '#ffb000', '#ffd68a'] },
+    { id: 'phosphor', name: 'phosphor', dir: 'v', stops: ['#0f6b26', '#14a33a', '#3dff6e', '#c8ffd4'] },
+    { id: 'silver', name: 'silver', dir: 'v', stops: ['#4b5160', '#8a91a0', '#c9ced8', '#ffffff'] }
+  ];
+
+  const hexRgb = (hex) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+    const n = m ? parseInt(m[1], 16) : 0x2f7bff;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+
+  const palCache = new Map();
+  // The profile at index idx (accent: the app's accent colour), or null for 'original'
+  function makePal(idx, accent) {
+    const p = PALETTES[idx];
+    if (!p || !p.dir) return null;
+    const key = `${idx}|${p.id === 'accent' ? accent : ''}`;
+    if (palCache.has(key)) return palCache.get(key);
+    const a = hexRgb(accent);
+    const stops = p.id === 'accent' ? [mixRgb(a, [0, 0, 0], 0.55), a, mixRgb(a, [255, 255, 255], 0.75)] : p.stops.map(hexRgb);
+    const rgb = (t) => {
+      const x = clamp(t, 0, 1) * (stops.length - 1);
+      const k = Math.min(stops.length - 2, Math.floor(x));
+      return mixRgb(stops[k], stops[k + 1], x - k);
+    };
+    const css = (t, al = 1) => {
+      const [r, g, b] = rgb(t);
+      return `rgba(${r},${g},${b},${al})`;
+    };
+    let lut = null;
+    const pal = {
+      id: p.id,
+      dir: p.dir,
+      rgb,
+      css,
+      // Colour of a point at fT along the frequencies and lT along the level
+      pick: (fT, lT, al = 1) => css(p.dir === 'h' ? fT : lT, al),
+      // Canvas gradient along the frequency line f or the level line l ([x0, y0, x1, y1], quiet
+      // end first). Along the level the opacity goes from aLow to aHigh; along the frequencies
+      // it is their mean. Without a level line a 'v' profile paints its loud colour.
+      grad(g, f, l, aLow = 1, aHigh = aLow) {
+        const line = p.dir === 'h' ? f : l;
+        if (!line) return css(0.8, aHigh);
+        const gr = g.createLinearGradient(line[0], line[1], line[2], line[3]);
+        for (let k = 0; k <= 8; k++) {
+          const t = k / 8;
+          gr.addColorStop(t, css(t, p.dir === 'h' ? (aLow + aHigh) / 2 : aLow + (aHigh - aLow) * t));
+        }
+        return gr;
+      },
+      // 256 colours by intensity, dark at the quiet end (spectrogram)
+      lut() {
+        if (lut) return lut;
+        lut = new Uint8ClampedArray(256 * 3);
+        for (let i = 0; i < 256; i++) {
+          const t = i / 255;
+          const dim = t < 0.35 ? (t / 0.35) * (t / 0.35) * (3 - 2 * (t / 0.35)) : 1;
+          const c = rgb(t);
+          for (let j = 0; j < 3; j++) lut[i * 3 + j] = c[j] * dim;
+        }
+        return lut;
+      },
+      // CSS gradient for the swatch in the switch
+      swatch: `linear-gradient(90deg, ${stops.map((c) => `rgb(${c.join(',')})`).join(', ')})`
+    };
+    palCache.set(key, pal);
+    return pal;
+  }
 
   function fit(c) {
     const dpr = window.devicePixelRatio || 1;
@@ -89,6 +179,7 @@
     const colW = (w - 2 * padX) / n;
     const barW = Math.max(2, colW * 0.74);
     const hue = (i) => (235 - (i / Math.max(1, n - 1)) * 305 + 360) % 360;
+    const P = env.pal;
 
     for (let i = 0; i < n; i++) {
       const v = normBar(b[i]);
@@ -110,8 +201,9 @@
       const cy = base - lv * (base - top) * 0.7;
       const r = colW * (1.6 + lv * 2.2);
       const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-      grad.addColorStop(0, `hsla(${hue(i)},100%,55%,${0.16 * lv})`);
-      grad.addColorStop(1, `hsla(${hue(i)},100%,55%,0)`);
+      const fT = i / Math.max(1, n - 1);
+      grad.addColorStop(0, P ? P.pick(fT, lv, 0.16 * lv) : `hsla(${hue(i)},100%,55%,${0.16 * lv})`);
+      grad.addColorStop(1, P ? P.pick(fT, lv, 0) : `hsla(${hue(i)},100%,55%,0)`);
       g.fillStyle = grad;
       g.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
@@ -124,15 +216,17 @@
       const lit = Math.round(m.lvl[i] * segs);
       const pk = Math.round(m.pk[i] * segs);
       const hh = hue(i);
+      const fT = i / Math.max(1, n - 1);
       for (let s = 0; s < segs; s++) {
         const y = base - (s + 1) * step + gap;
+        const lT = (s + 1) / segs;
         if (s < lit) {
           const k = s / segs;
-          g.fillStyle = `hsl(${hh},${95 - k * 25}%,${48 + k * 36}%)`;
+          g.fillStyle = P ? P.pick(fT, lT) : `hsl(${hh},${95 - k * 25}%,${48 + k * 36}%)`;
         } else if (s === pk - 1 && pk > lit) {
-          g.fillStyle = `hsl(${hh},100%,88%)`;
+          g.fillStyle = P ? P.pick(fT, lT) : `hsl(${hh},100%,88%)`;
         } else {
-          g.fillStyle = `hsla(${hh},70%,40%,0.13)`;
+          g.fillStyle = P ? P.pick(fT, lT, 0.13) : `hsla(${hh},70%,40%,0.13)`;
         }
         g.fillRect(x, y, barW, segH);
       }
@@ -140,14 +234,16 @@
       for (let s = 0; s < Math.min(refSegs, segs); s++) {
         const y = refTop + s * step;
         const a = 0.28 * (1 - s / Math.max(1, refSegs));
-        g.fillStyle = s < lit ? `hsla(${hh},90%,55%,${a})` : `hsla(${hh},70%,40%,${a * 0.18})`;
+        const lT = (s + 1) / segs;
+        if (P) g.fillStyle = P.pick(fT, lT, s < lit ? a : a * 0.18);
+        else g.fillStyle = s < lit ? `hsla(${hh},90%,55%,${a})` : `hsla(${hh},70%,40%,${a * 0.18})`;
         g.fillRect(x, y, barW, segH);
       }
     }
 
     // axis with a rainbow line and frequency labels
     const axis = g.createLinearGradient(padX, 0, w - padX, 0);
-    for (let k = 0; k <= 6; k++) axis.addColorStop(k / 6, `hsl(${(235 - k * 50.8 + 360) % 360},90%,60%)`);
+    for (let k = 0; k <= 6; k++) axis.addColorStop(k / 6, P ? P.pick(k / 6, 0.8) : `hsl(${(235 - k * 50.8 + 360) % 360},90%,60%)`);
     g.fillStyle = axis;
     g.fillRect(padX, base + 3 * dpr, w - 2 * padX, Math.max(1, 1.5 * dpr));
     g.font = `${10 * dpr}px ui-monospace, Menlo, monospace`;
@@ -162,7 +258,7 @@
       if (x - half < lastRight + 6 * dpr) continue; // skip labels that would overlap
       lastRight = x + half;
       const hh = (235 - ((x - padX) / (w - 2 * padX)) * 305 + 360) % 360;
-      g.fillStyle = `hsl(${hh},80%,65%)`;
+      g.fillStyle = P ? P.pick((x - padX) / (w - 2 * padX), 0.8) : `hsl(${hh},80%,65%)`;
       g.fillRect(Math.round(x), base + 3 * dpr, Math.max(1, dpr), 5 * dpr);
       g.fillText(fmtHz(f), x, base + 9 * dpr);
     }
@@ -189,10 +285,14 @@
       g.lineTo(w, y);
       g.stroke();
     }
-    const grad = g.createLinearGradient(0, 4 * dpr + ph, 0, 4 * dpr);
-    grad.addColorStop(0, rgba(env.accent, 0.35));
-    grad.addColorStop(0.7, rgba(env.accent, 0.9));
-    grad.addColorStop(1, '#ffffff');
+    let grad;
+    if (env.pal) grad = env.pal.grad(g, [padL, 0, w - padL, 0], [0, 4 * dpr + ph, 0, 4 * dpr], 0.55, 1);
+    else {
+      grad = g.createLinearGradient(0, 4 * dpr + ph, 0, 4 * dpr);
+      grad.addColorStop(0, rgba(env.accent, 0.35));
+      grad.addColorStop(0.7, rgba(env.accent, 0.9));
+      grad.addColorStop(1, '#ffffff');
+    }
     g.font = `${9 * dpr}px ui-monospace, Menlo, monospace`;
     g.textAlign = 'center';
     g.textBaseline = 'top';
@@ -257,6 +357,7 @@
       const stepX = Math.max(1, Math.round(dpr));
       bg.drawImage(m.buf, -stepX, 0);
       const col = bg.createImageData(stepX, h);
+      const LUT = env.pal ? env.pal.lut() : PALETTE;
       const fMin = 30;
       const fMax = 20000;
       for (let y = 0; y < h; y++) {
@@ -266,9 +367,9 @@
         const p = Math.round(Math.pow(v, 1.4) * 255) * 3;
         for (let x = 0; x < stepX; x++) {
           const o = (y * stepX + x) * 4;
-          col.data[o] = PALETTE[p];
-          col.data[o + 1] = PALETTE[p + 1];
-          col.data[o + 2] = PALETTE[p + 2];
+          col.data[o] = LUT[p];
+          col.data[o + 1] = LUT[p + 1];
+          col.data[o + 2] = LUT[p + 2];
           col.data[o + 3] = 255;
         }
       }
@@ -313,8 +414,9 @@
     g.translate(-cx, -cy);
     // center
     const cg = g.createRadialGradient(cx, cy, 0, cx, cy, r0);
-    cg.addColorStop(0, rgba(env.accent, 0.35 + m.bass * 0.4));
-    cg.addColorStop(1, rgba(env.accent, 0.02));
+    const P = env.pal;
+    cg.addColorStop(0, P ? P.css(0.25, 0.35 + m.bass * 0.4) : rgba(env.accent, 0.35 + m.bass * 0.4));
+    cg.addColorStop(1, P ? P.css(0.25, 0.02) : rgba(env.accent, 0.02));
     g.fillStyle = cg;
     g.beginPath();
     g.arc(cx, cy, r0 * 0.96, 0, Math.PI * 2);
@@ -327,7 +429,7 @@
       const a = m.rot + (k / total) * Math.PI * 2 - Math.PI / 2;
       const l = 2 * dpr + m.lvl[i] * len;
       const hue = (200 + (i / half) * 160) % 360;
-      g.strokeStyle = `hsl(${hue},90%,${55 + m.lvl[i] * 20}%)`;
+      g.strokeStyle = P ? P.pick(i / (half - 1), m.lvl[i]) : `hsl(${hue},90%,${55 + m.lvl[i] * 20}%)`;
       g.lineWidth = width;
       g.beginPath();
       g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
@@ -372,12 +474,16 @@
       }
       g.lineTo(w, mid);
       g.closePath();
-      const grad = g.createLinearGradient(0, mid, 0, mid - dir * amp);
-      grad.addColorStop(0, rgba(color, 0.05));
-      grad.addColorStop(1, rgba(color, 0.75));
-      g.fillStyle = grad;
+      const P = env.pal;
+      if (P) g.fillStyle = P.grad(g, [0, 0, w, 0], [0, mid, 0, mid - dir * amp], 0.05, 0.75);
+      else {
+        const grad = g.createLinearGradient(0, mid, 0, mid - dir * amp);
+        grad.addColorStop(0, rgba(color, 0.05));
+        grad.addColorStop(1, rgba(color, 0.75));
+        g.fillStyle = grad;
+      }
       g.fill();
-      g.strokeStyle = color;
+      g.strokeStyle = P ? P.grad(g, [0, 0, w, 0], [0, mid, 0, mid - dir * amp], 1) : color;
       g.lineWidth = 1.5 * dpr;
       g.stroke();
     };
@@ -387,10 +493,10 @@
     g.fillRect(0, Math.round(mid), w, 1);
     g.font = `600 ${10 * dpr}px ui-monospace, Menlo, monospace`;
     g.textBaseline = 'top';
-    g.fillStyle = env.accent;
+    g.fillStyle = env.pal ? env.pal.css(0.85) : env.accent;
     g.fillText('L', 6 * dpr, 4 * dpr);
     g.textBaseline = 'bottom';
-    g.fillStyle = '#ffb547';
+    g.fillStyle = env.pal ? env.pal.css(0.85) : '#ffb547';
     g.fillText('R', 6 * dpr, h - 3 * dpr);
   }
 
@@ -430,7 +536,10 @@
       g.closePath();
       g.fillStyle = '#0b0d12';
       g.fill();
-      g.strokeStyle = rgba(env.accent, 0.25 + (1 - t) * 0.75);
+      const a = 0.25 + (1 - t) * 0.75;
+      if (!env.pal) g.strokeStyle = rgba(env.accent, a);
+      else if (env.pal.dir === 'h') g.strokeStyle = env.pal.grad(g, [x0, 0, x0 + w * scale, 0], null, a);
+      else g.strokeStyle = env.pal.css(1 - t * 0.85, a); // the front rows loud
       g.lineWidth = (1 + (1 - t)) * dpr * 0.8;
       g.stroke();
     }
@@ -731,6 +840,8 @@
   }
 
   window.Visualizers = {
+    palettes: PALETTES,
+    makePal,
     spectrum: [
       { id: 'led', draw: led },
       { id: 'octaves', draw: octaves },

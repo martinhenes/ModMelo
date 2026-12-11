@@ -1219,7 +1219,7 @@ body.paused .eq i { animation-play-state: paused; }
 .select:focus { outline: none; border-color: var(--accent); }
 
 /* ---------------------------------------------------------------- Analyzer type switch */
-.ph-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ph-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .vis-switch {
   display: inline-flex;
   align-items: center;
@@ -1238,8 +1238,12 @@ body.paused .eq i { animation-play-state: paused; }
 .vs-btn:hover { background: var(--hover); color: var(--text); }
 .vs-btn svg { width: 12px; height: 12px; transform: rotate(90deg); stroke-width: 2.6; }
 .vs-btn.next svg { transform: rotate(-90deg); }
-.vs-name { color: var(--accent-2); font-weight: 600; padding: 0 5px 0 3px; white-space: nowrap; }
-.ph-note { overflow: hidden; text-overflow: ellipsis; }
+.vs-name { color: var(--accent-2); font-weight: 600; padding: 0 5px 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* the note gives way first, then the switches' names */
+.ph-note { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 100 auto; }
+.pal-sw { width: 26px; height: 8px; border-radius: 3px; margin-left: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+/* the type's own colours */
+.pal-sw.own { background: conic-gradient(from 90deg, #ff3b3b, #ffe14a, #3ee07a, #22d3ee, #3b6cff, #a855f7, #ff3b3b); opacity: .55; }
 #specCanvas, #scopeCanvas { cursor: pointer; }
 @container main (max-width: 520px) {
   .vs-name, .ph-note { display: none; }
