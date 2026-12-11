@@ -284,7 +284,8 @@ async function archiveGet(id, entry, { signal } = {}) {
     const cached = await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
     if (cached.files && cached.files.length) return { ok: true, tracks: toTracks(cached.files) };
     const ext = formats.extOf(name);
-    if (['lha', 'lzh', 'zip'].includes(ext)) {
+    // Packages, and a gzipped VGM (played as the .vgm inside, see unpack.js)
+    if (['lha', 'lzh', 'zip', 'vgz'].includes(ext)) {
       const res = await CapacitorHttp.get({ url, headers: { 'User-Agent': UA }, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 60000 });
       if (res.status < 200 || res.status >= 300) return { ok: false, error: `HTTP ${res.status}` };
       const bytes = typeof res.data === 'string' ? b64ToBytes(res.data) : new Uint8Array(res.data);

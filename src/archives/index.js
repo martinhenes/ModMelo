@@ -15,7 +15,11 @@ const PROVIDERS = [
   () => require('./providers/amigaremix.js'),
   () => require('./providers/kwed.js'),
   () => require('./providers/hvsc.js'),
-  () => require('./providers/cztunes.js')
+  () => require('./providers/cztunes.js'),
+  () => require('./providers/zxart.js'),
+  () => require('./providers/amp.js'),
+  () => require('./providers/asma.js'),
+  () => require('./providers/opl.js')
 ];
 const formats = require('../shared/formats');
 const { playableName } = require('./unpack');
@@ -31,7 +35,8 @@ function createArchives(ctx) {
   for (const load of PROVIDERS) {
     try {
       const p = load();
-      if (p && p.id && typeof p.list === 'function') providers.push(p);
+      // enabled: false keeps a provider out until it may be used (see amp.js)
+      if (p && p.id && typeof p.list === 'function' && p.enabled !== false) providers.push(p);
     } catch (err) {
       console.warn(`[archives] provider not available: ${err.message}`);
     }

@@ -2284,6 +2284,13 @@ async function loadChip(track, sub) {
   setLoading(true);
   try {
     const ext = track.format || fileNameOf(track).split('.').pop().toLowerCase();
+    // The VGM header picks the engine (AdLib/OPL logs: AdPlug, the rest: GME); a song played
+    // right after it was added (an archive download) has not had its header read yet
+    if (ext === 'vgm' && !track.metaLoaded && track.path) {
+      const m = await api.readMeta(track.path, false).catch(() => null);
+      if (token !== loadToken) return false;
+      if (m && m.ok) applyMeta(track, m);
+    }
     const opts = isSidTrack(track) ? sidOptionList(engineForFormat('sid')) : chipOptionList(track.engine);
     const meta = await chip.load(mediaUrl(track), track.engine, ext, sub, track.path, opts, fileNameOf(track));
     if (token !== loadToken) return false;

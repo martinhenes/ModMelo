@@ -2,7 +2,9 @@
 /*
   Turns a downloaded archive file into the music files inside it. Shared by the
   Electron main process and the Android build: Uint8Array in, [{ name, data }] out.
-  ZIP (stored/deflate, via DecompressionStream) and LHA/LZH (./lha.js).
+  ZIP (stored/deflate, via DecompressionStream) and LHA/LZH (./lha.js). A gzipped VGM
+  (.vgz) comes out as the plain .vgm: the player reads the VGM header to send AdLib (OPL)
+  logs to AdPlug and the rest to Game Music Emu, and cannot see it through gzip.
 */
 const formats = require('../shared/formats');
 const { extractLha } = require('./lha');
@@ -14,6 +16,7 @@ function archiveKind(name, bytes) {
   if (bytes && bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4) return 'zip';
   if (bytes && bytes.length > 22 && bytes[2] === 0x2d && bytes[3] === 0x6c && (bytes[4] === 0x68 || bytes[4] === 0x7a) && bytes[6] === 0x2d) return 'lha';
   const ext = formats.extOf(name);
+  if (ext === 'vgz' && bytes && bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) return 'vgz';
   if (ext === 'zip') return 'zip';
   if (ext === 'lha' || ext === 'lzh') return 'lha';
   return null;
@@ -89,6 +92,15 @@ async function extractZip(bytes, wanted, signal) {
 async function unpackMusic(name, bytes, signal) {
   const kind = archiveKind(name, bytes);
   if (!kind) return null;
+  if (kind === 'vgz') {
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const data = new Uint8Array(await new Response(stream).arrayBuffer());
+      return [{ name: name.split('/').pop().replace(/\.vgz$/i, '.vgm'), data }];
+    } catch {
+      return [];
+    }
+  }
   const wanted = (n) => !!playableName(n);
   const files = kind === 'zip' ? await extractZip(bytes, wanted, signal) : extractLha(bytes, wanted);
   if (signal && signal.aborted) throw cancelled();

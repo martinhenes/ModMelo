@@ -314,7 +314,10 @@ async function archiveGet(id, entry, { signal } = {}) {
     } else {
       const playName = formats.isAudioExt(ext) ? name : playableName(name);
       if (!playName) return { ok: false, error: 'unsupported' };
-      list = [{ name: playName, blob: new Blob([await httpGet(url, 'bytes', signal)]) }];
+      const bytes = await httpGet(url, 'bytes', signal);
+      // A gzipped VGM is played as the .vgm inside (unpack.js)
+      const vgm = ext === 'vgz' ? await unpackMusic(name, bytes, signal) : null;
+      list = vgm && vgm.length ? [{ name: vgm[0].name, blob: new Blob([vgm[0].data]) }] : [{ name: playName, blob: new Blob([bytes]) }];
       // A two-file song (TFMX mdat + smpl): its sample file from the same folder
       for (const u of formats.sampleFileUrls(url)) {
         try {
