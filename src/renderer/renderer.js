@@ -98,6 +98,13 @@ class TrackerEngine extends EventTarget {
     this._init = null;
     this._load = null;
     this._lastTimeEvt = 0;
+    // Pattern text comes from a worker of its own (tracker-patterns.worker.js): formatting it in
+    // the worklet held up the audio thread and the sound dropped out
+    this._bytes = null; // the module that plays, for that worker
+    this._patGen = 0;
+    this._patLoaded = 0; // the _patGen the worker has the module of
+    this._patWorker = null;
+    this._patFailed = 0; // the _patGen the worker could not open (-1: no worker at all)
   }
 
   init() {
@@ -141,6 +148,7 @@ class TrackerEngine extends EventTarget {
     if (!res.ok) throw new Error(T('err.load', { status: res.status }));
     const buf = await res.arrayBuffer();
     this.url = url; // kept for Export WAV, which renders its own copy
+    this._bytes = buf.slice(0); // buf itself goes to the worklet
     return new Promise((resolve, reject) => {
       this._load = { resolve, reject };
       if (opts) this.post('opts', { engine, opts });
@@ -159,6 +167,7 @@ class TrackerEngine extends EventTarget {
         this.emit('timeupdate');
       }
     } else if (d.cmd === 'meta') {
+      this._patGen++;
       this.meta = d.meta;
       this._dur = d.meta.duration || NaN;
       this.loaded = true;
@@ -166,12 +175,7 @@ class TrackerEngine extends EventTarget {
       this._load = null;
       this.emit('durationchange');
     } else if (d.cmd === 'pattern') {
-      this.patterns.set(d.idx, d.rows);
-      const w = this.waiters.get(d.idx);
-      if (w) {
-        this.waiters.delete(d.idx);
-        w.forEach((fn) => fn(d.rows));
-      }
+      this.gotPattern(d.idx, d.rows);
     } else if (d.cmd === 'end') {
       this.paused = true;
       this.ended = true;
@@ -271,6 +275,15 @@ class TrackerEngine extends EventTarget {
     this.post('stereo', { val });
   }
 
+  gotPattern(idx, rows) {
+    this.patterns.set(idx, rows);
+    const w = this.waiters.get(idx);
+    if (w) {
+      this.waiters.delete(idx);
+      w.forEach((fn) => fn(rows));
+    }
+  }
+
   getPattern(idx) {
     if (this.patterns.has(idx)) return Promise.resolve(this.patterns.get(idx));
     return new Promise((resolve) => {
@@ -278,9 +291,45 @@ class TrackerEngine extends EventTarget {
       if (list) list.push(resolve);
       else {
         this.waiters.set(idx, [resolve]);
-        this.post('pattern', { idx });
+        this.requestPattern(idx);
       }
     });
+  }
+
+  requestPattern(idx) {
+    const gen = this._patGen;
+    if (this._patFailed === gen || this._patFailed < 0 || !this.meta || typeof Worker !== 'function') {
+      this.post('pattern', { idx }); // the worklet formats it (it stalls the audio briefly)
+      return;
+    }
+    if (!this._patWorker) {
+      this._patWorker = new Worker('tracker-patterns.worker.js', { type: 'module' });
+      this._patWorker.onmessage = (e) => {
+        const d = e.data;
+        if (d.gen !== this._patGen) return;
+        if (d.cmd === 'pattern') this.gotPattern(d.idx, d.rows);
+        else if (d.cmd === 'err') this.patternFallback(d.gen);
+      };
+      this._patWorker.onerror = () => {
+        this._patWorker.terminate();
+        this._patWorker = null;
+        this.patternFallback(-1);
+      };
+    }
+    if (this._patLoaded !== gen) {
+      if (!this._bytes) return this.patternFallback(gen);
+      this._patLoaded = gen;
+      const buf = this._bytes;
+      this._bytes = null; // handed over: the worker keeps it until the next song
+      this._patWorker.postMessage({ cmd: 'load', gen, engine: this.meta.engine, buf }, [buf]);
+    }
+    this._patWorker.postMessage({ cmd: 'pattern', gen, idx });
+  }
+
+  // The worker cannot open this module (or does not run): the worklet answers what is waiting
+  patternFallback(gen) {
+    this._patFailed = gen;
+    for (const idx of this.waiters.keys()) this.post('pattern', { idx });
   }
 }
 
@@ -416,6 +465,8 @@ class ChipEngine extends EventTarget {
     const filename = name || (filePath ? filePath.split(/[\\/]/).pop() : '');
     this.engineName = engine;
     this.sidMutes = new Set(); // the engine starts every file with all voices on
+    // Decoded audio files queue more (nothing to hear at once after a change); see pcm.worklet.js
+    this.node.port.postMessage({ cmd: 'buffer', seconds: engine === 'decoders' ? 4 : 1 });
     return new Promise((resolve, reject) => {
       this._load = { resolve, reject };
       this.worker.postMessage({
@@ -455,6 +506,7 @@ class ChipEngine extends EventTarget {
     if (d.cmd === 'pos') {
       this._t = d.t;
       this._tAt = performance.now();
+      this.underruns = d.under; // dropouts of the PCM queue (diagnostics)
       const now = performance.now();
       if (now - this._lastTimeEvt > 240) {
         this._lastTimeEvt = now;
@@ -2277,7 +2329,13 @@ async function loadCue(track) {
   }
 }
 
-async function loadChip(track, sub) {
+// WebKit (macOS / Linux desktop) plays an <audio> element through Web Audio
+// (createMediaElementSource, as it has no captureStream), and MP3 stutters that way.
+// There MP3 is decoded in the chip worker (minimp3) and played from seconds of queued PCM.
+const PCM_DECODED = NO_CAPTURE ? new Set(['mp3']) : new Set();
+const pcmDecoded = (t) => t.type === 'local' && t.cueStart == null && PCM_DECODED.has(t.format || fileNameOf(t).split('.').pop().toLowerCase());
+
+async function loadChip(track, sub, engine = track.engine) {
   const token = ++loadToken;
   switchEngine(chip);
   corsFallback = false;
@@ -2291,8 +2349,8 @@ async function loadChip(track, sub) {
       if (token !== loadToken) return false;
       if (m && m.ok) applyMeta(track, m);
     }
-    const opts = isSidTrack(track) ? sidOptionList(engineForFormat('sid')) : chipOptionList(track.engine);
-    const meta = await chip.load(mediaUrl(track), track.engine, ext, sub, track.path, opts, fileNameOf(track));
+    const opts = isSidTrack(track) ? sidOptionList(engineForFormat('sid')) : chipOptionList(engine);
+    const meta = await chip.load(mediaUrl(track), engine, ext, sub, track.path, opts, fileNameOf(track));
     if (token !== loadToken) return false;
     applyChipMeta(track, meta);
     chip.muted = state.muted;
@@ -2347,6 +2405,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
   prefetchRemote();
   if (track.type === 'module') await loadModule(track);
   else if (track.type === 'chip') await loadChip(track);
+  else if (pcmDecoded(track)) await loadChip(track, undefined, 'decoders');
   else if (track.cueStart != null) await loadCue(track);
   else await loadSource(mediaUrl(track), track.type === 'stream');
   refreshRadios();

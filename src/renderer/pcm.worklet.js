@@ -4,9 +4,13 @@
     worker -> worklet: chunk {gen, data}, flush {gen, base}, eos {gen}
     worklet -> worker: need {gen, frames}
   The main thread (node.port) sends play / pause and receives pos / ended.
+  pos carries `under`: the times the queue ran dry while playing (the worker was late,
+  heard as a dropout), counted since the worklet started.
 */
-const TARGET_SECONDS = 1.0; // keep about this much audio queued
-const LOW_SECONDS = 0.5;    // ask for more below this
+// Queue size: about `buffer` seconds are kept queued, more is asked for below half of it.
+// Chip engines keep it short (mute and option changes are heard after the queue);
+// decoded audio files (MP3) get more, the main thread sends { cmd: 'buffer', seconds }.
+const DEFAULT_SECONDS = 1.0;
 
 class PcmProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -23,6 +27,10 @@ class PcmProcessor extends AudioWorkletProcessor {
     this.endedSent = false;
     this.feed = null;
     this.tick = 0;
+    this.target = DEFAULT_SECONDS * sampleRate;
+    this.primed = false;  // a chunk of this generation arrived (before it, silence is expected)
+    this.dry = false;
+    this.under = 0;
     this.port.onmessage = (e) => this.onMain(e.data);
   }
 
@@ -34,6 +42,8 @@ class PcmProcessor extends AudioWorkletProcessor {
       this.playing = true;
     } else if (d.cmd === 'pause') {
       this.playing = false;
+    } else if (d.cmd === 'buffer') {
+      this.target = Math.round((d.seconds || DEFAULT_SECONDS) * sampleRate);
     }
   }
 
@@ -48,6 +58,8 @@ class PcmProcessor extends AudioWorkletProcessor {
       this.eos = false;
       this.requested = false;
       this.endedSent = false;
+      this.primed = false;
+      this.dry = false;
       this.request();
     } else if (d.gen !== this.gen) {
       // stale data from before a seek / subsong change
@@ -55,6 +67,7 @@ class PcmProcessor extends AudioWorkletProcessor {
       this.queue.push(d.data);
       this.queued += d.data.length / 2;
       this.requested = false;
+      this.primed = true;
     } else if (d.cmd === 'eos') {
       this.eos = true;
       this.requested = false;
@@ -63,7 +76,7 @@ class PcmProcessor extends AudioWorkletProcessor {
 
   request() {
     if (!this.feed || this.requested || this.eos) return;
-    const want = Math.round(TARGET_SECONDS * sampleRate) - this.queued;
+    const want = this.target - this.queued;
     if (want <= 0) return;
     this.requested = true;
     this.feed.postMessage({ cmd: 'need', gen: this.gen, frames: want });
@@ -92,13 +105,17 @@ class PcmProcessor extends AudioWorkletProcessor {
           this.offset = 0;
         }
       }
-      if (this.queued < LOW_SECONDS * sampleRate) this.request();
+      // Ran dry in the middle of the song: count each dropout once
+      const dry = i < n && this.primed && !this.eos;
+      if (dry && !this.dry) this.under++;
+      this.dry = dry;
+      if (this.queued < this.target / 2) this.request();
       if (this.eos && !this.queue.length && !this.endedSent) {
         this.endedSent = true;
         this.port.postMessage({ cmd: 'ended', gen: this.gen });
       }
       if (++this.tick % 8 === 0) {
-        this.port.postMessage({ cmd: 'pos', gen: this.gen, t: this.base + this.played / sampleRate });
+        this.port.postMessage({ cmd: 'pos', gen: this.gen, t: this.base + this.played / sampleRate, under: this.under });
       }
     }
     return true;
