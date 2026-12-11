@@ -1,17 +1,20 @@
 /*
-  Renders a tracker module to a 16-bit stereo WAV with the engine it plays with (libopenmpt,
-  pt2-clone, libxmp or libmikmod) and the same options, off the audio thread. Uses its own
-  module instance, so the module that is playing is not disturbed.
+  Renders a tracker module with the engine it plays with (libopenmpt, pt2-clone, libxmp or
+  libmikmod) and the same options, off the audio thread, and encodes it as it goes to the
+  chosen export format (export-encode.js: WAV, AIFF, FLAC, MP3, Opus, AAC, Ogg Vorbis, ALAC).
+  Uses its own module instance, so the module that is playing is not disturbed.
 
-  Message in:   { buf, sampleRate, stereo, muted: [channel indexes], engine, opts, ext }
+  Message in:   { buf, sampleRate, stereo, muted: [channel indexes], engine, opts, ext,
+                  format, settings }  (settings: the format's own, see EXPORT_FORMATS in renderer.js)
   Messages out: { cmd: 'progress', p }  (0…1)
-                { cmd: 'done', wav, seconds }  (wav: ArrayBuffer, transferred)
+                { cmd: 'done', bytes, seconds }  (bytes: ArrayBuffer of the file, transferred)
                 { cmd: 'err', val }
 */
 import libopenmptPromise from './vendor/libopenmpt.worklet.js';
 import createPt2 from './engines/pt2.js';
 import createXmp from './engines/xmp.js';
 import createMikmod from './engines/mikmod.js';
+import { createEncoder } from './export-encode.js';
 
 // Same as tracker.worklet.js: channel muting goes through libopenmpt's "interactive"
 // extension, whose function pointers need the wasm table the build does not export.
@@ -91,27 +94,7 @@ function muteFn(ext) {
   }
 }
 
-function wavHeader(frames, rate) {
-  const dataBytes = frames * 4;
-  const h = new DataView(new ArrayBuffer(44));
-  const ascii = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
-  ascii(0, 'RIFF');
-  h.setUint32(4, 36 + dataBytes, true);
-  ascii(8, 'WAVE');
-  ascii(12, 'fmt ');
-  h.setUint32(16, 16, true);
-  h.setUint16(20, 1, true); // PCM
-  h.setUint16(22, 2, true); // stereo
-  h.setUint32(24, rate, true);
-  h.setUint32(28, rate * 4, true);
-  h.setUint16(32, 4, true);
-  h.setUint16(34, 16, true);
-  ascii(36, 'data');
-  h.setUint32(40, dataBytes, true);
-  return new Uint8Array(h.buffer);
-}
-
-function render({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }) {
+function render({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }, enc) {
   const bytes = new Uint8Array(buf);
   const filePtr = lib._malloc(bytes.byteLength);
   lib.HEAPU8.set(bytes, filePtr);
@@ -137,37 +120,7 @@ function render({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }
       for (const c of muted) if (c >= 0 && c < channels) setMute(ext, c, 1);
     }
     const duration = lib._openmpt_module_get_duration_seconds(mod) || 0;
-    const chunks = [];
-    let frames = 0;
-    let lastPost = 0;
-    for (;;) {
-      const n = lib._openmpt_module_read_float_stereo(mod, sampleRate, CHUNK, left, right);
-      if (!n) break;
-      const L = lib.HEAPF32.subarray(left >> 2, (left >> 2) + n);
-      const R = lib.HEAPF32.subarray(right >> 2, (right >> 2) + n);
-      const pcm = new Int16Array(n * 2);
-      for (let i = 0; i < n; i++) {
-        const l = Math.max(-1, Math.min(1, L[i]));
-        const r = Math.max(-1, Math.min(1, R[i]));
-        pcm[i * 2] = l < 0 ? l * 0x8000 : l * 0x7fff;
-        pcm[i * 2 + 1] = r < 0 ? r * 0x8000 : r * 0x7fff;
-      }
-      chunks.push(pcm);
-      frames += n;
-      const now = Date.now();
-      if (duration && now - lastPost > 100) {
-        lastPost = now;
-        postMessage({ cmd: 'progress', p: Math.min(1, frames / sampleRate / duration) });
-      }
-    }
-    const out = new Uint8Array(44 + frames * 4);
-    out.set(wavHeader(frames, sampleRate), 0);
-    let at = 44;
-    for (const c of chunks) {
-      out.set(new Uint8Array(c.buffer), at);
-      at += c.byteLength;
-    }
-    return { wav: out.buffer, seconds: frames / sampleRate };
+    return pump(() => lib.HEAPF32, (l, r, n) => lib._openmpt_module_read_float_stereo(mod, sampleRate, n, l, r), left, right, sampleRate, duration, enc);
   } finally {
     lib._free(left);
     lib._free(right);
@@ -175,9 +128,9 @@ function render({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }
   }
 }
 
-// Pulls `read(left, right, frames)` until the end into a 16-bit WAV
-function encode(heapF32, read, left, right, sampleRate, duration) {
-  const chunks = [];
+// Pulls `read(left, right, frames)` until the end into the encoder, as interleaved stereo
+function pump(heapF32, read, left, right, sampleRate, duration, enc) {
+  const pcm = new Float32Array(CHUNK * 2);
   let frames = 0;
   let lastPost = 0;
   for (;;) {
@@ -186,14 +139,11 @@ function encode(heapF32, read, left, right, sampleRate, duration) {
     const heap = heapF32();
     const L = heap.subarray(left >> 2, (left >> 2) + n);
     const R = heap.subarray(right >> 2, (right >> 2) + n);
-    const pcm = new Int16Array(n * 2);
     for (let i = 0; i < n; i++) {
-      const l = Math.max(-1, Math.min(1, L[i]));
-      const r = Math.max(-1, Math.min(1, R[i]));
-      pcm[i * 2] = l < 0 ? l * 0x8000 : l * 0x7fff;
-      pcm[i * 2 + 1] = r < 0 ? r * 0x8000 : r * 0x7fff;
+      pcm[i * 2] = L[i];
+      pcm[i * 2 + 1] = R[i];
     }
-    chunks.push(pcm);
+    enc.write(pcm, n);
     frames += n;
     const now = Date.now();
     if (duration && now - lastPost > 100) {
@@ -201,18 +151,11 @@ function encode(heapF32, read, left, right, sampleRate, duration) {
       postMessage({ cmd: 'progress', p: Math.min(1, frames / sampleRate / duration) });
     }
   }
-  const out = new Uint8Array(44 + frames * 4);
-  out.set(wavHeader(frames, sampleRate), 0);
-  let at = 44;
-  for (const c of chunks) {
-    out.set(new Uint8Array(c.buffer), at);
-    at += c.byteLength;
-  }
-  return { wav: out.buffer, seconds: frames / sampleRate };
+  return frames / sampleRate;
 }
 
 // pt2-clone (ProTracker 2.3D): the same replay as playback with that engine
-async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }) {
+async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [], opts = {} }, enc) {
   const pt = await createPt2();
   const bytes = new Uint8Array(buf);
   pt._pt2_vblank(opts.vblank ? 1 : 0);
@@ -228,13 +171,13 @@ async function renderPt2({ buf, sampleRate = 48000, stereo = 100, muted = [], op
   const duration = pt._pt2_duration();
   const left = pt._malloc(4 * CHUNK);
   const right = pt._malloc(4 * CHUNK);
-  const res = encode(() => pt.HEAPF32, (l, r, n) => pt._pt2_render(l, r, n), left, right, sampleRate, duration);
+  const res = pump(() => pt.HEAPF32, (l, r, n) => pt._pt2_render(l, r, n), left, right, sampleRate, duration, enc);
   pt._pt2_close();
   return res;
 }
 
 // libxmp / libmikmod (trk_* interface)
-async function renderTrk({ buf, sampleRate = 48000, stereo = 100, muted = [], engine, opts = {} }) {
+async function renderTrk({ buf, sampleRate = 48000, stereo = 100, muted = [], engine, opts = {} }, enc) {
   const m = await TRK_FACTORIES[engine]();
   const bytes = new Uint8Array(buf);
   m._trk_set(0, stereo);
@@ -250,7 +193,7 @@ async function renderTrk({ buf, sampleRate = 48000, stereo = 100, muted = [], en
   for (const c of muted) m._trk_mute(c, 1);
   const left = m._malloc(4 * CHUNK);
   const right = m._malloc(4 * CHUNK);
-  const res = encode(() => m.HEAPF32, (l, r, n) => m._trk_render(l, r, n), left, right, sampleRate, m._trk_duration());
+  const res = pump(() => m.HEAPF32, (l, r, n) => m._trk_render(l, r, n), left, right, sampleRate, m._trk_duration(), enc);
   m._trk_close();
   return res;
 }
@@ -258,10 +201,14 @@ async function renderTrk({ buf, sampleRate = 48000, stereo = 100, muted = [], en
 self.onmessage = (e) => {
   ready
     .then(async () => {
-      const { engine } = e.data;
-      const done = engine === 'pt2' ? await renderPt2(e.data) : TRK_FACTORIES[engine] ? await renderTrk(e.data) : null;
-      const { wav, seconds } = done || render(engine === 'openmpt' ? e.data : { ...e.data, opts: {} });
-      postMessage({ cmd: 'done', wav, seconds }, [wav]);
+      const { engine, format = 'wav', settings = {}, sampleRate = 48000 } = e.data;
+      // the encoder first: a module of its own, loaded for the chosen format only
+      const enc = await createEncoder(format, settings, sampleRate, 2);
+      let seconds = engine === 'pt2' ? await renderPt2(e.data, enc) : TRK_FACTORIES[engine] ? await renderTrk(e.data, enc) : null;
+      if (seconds === null) seconds = render(engine === 'openmpt' ? e.data : { ...e.data, opts: {} }, enc);
+      postMessage({ cmd: 'progress', p: 1 });
+      const bytes = enc.finish().buffer;
+      postMessage({ cmd: 'done', bytes, seconds }, [bytes]);
     })
     .catch((err) => postMessage({ cmd: 'err', val: String((err && err.message) || err) }));
 };

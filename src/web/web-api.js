@@ -344,10 +344,10 @@ async function archiveGet(id, entry, { signal } = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Export WAV: the file is downloaded by the browser
+// Export (pattern view): the file is downloaded by the browser
 // ---------------------------------------------------------------------------
-async function writeBytes(name, bytes) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+async function writeBytes(name, bytes, mime = 'application/octet-stream') {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

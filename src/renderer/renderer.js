@@ -44,6 +44,8 @@ const state = {
     modEngine: 'openmpt', // .mod files (kept for older versions; trackerEngines.mod wins)
     trackerEngines: {}, // module format -> engine: 'openmpt' | 'pt2' | 'xmp' | 'mikmod' (MOD_ENGINES)
     engineOpts: {}, // engine -> its options changed from the defaults
+    exportFormat: 'wav', // pattern view Export ▾: wav | flac | mp3 | opus | aac | vorbis | alac | aiff
+    exportOpts: {}, // export format -> its settings changed from the defaults
     chipLength: 180,
     specType: 0,
     scopeType: 0,
@@ -1676,22 +1678,98 @@ async function loadSource(src, isStream, { cors = true } = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Export WAV (pattern view): renders the playing module with the channels muted
-// in the pattern view left out, in a worker with its own libopenmpt instance
+// Export (pattern view): renders the playing module with the channels muted in the
+// pattern view left out, in a worker with its own engine instance, and encodes it there
+// to the format picked in the Export ▾ popup (each format with its own settings)
 // ---------------------------------------------------------------------------
-let wavExport = null;
+let moduleExport = null;
 
-// "Space Debris (ch 1,2,4).wav": the channels that are heard, numbered from 1
-function wavFileName(base, channels, muted) {
+const XP_RATES_PCM = [22050, 32000, 44100, 48000, 88200, 96000, 192000];
+const xpRate = (rates, def = 48000) => ({
+  key: 'rate', label: 'xp.rate', kind: 'select', def, options: rates.map((r) => [r, `=${+(r / 1000).toFixed(2)} kHz`]) // 22.05 kHz
+});
+const XP_BITS = { key: 'bits', label: 'xp.bits', kind: 'select', def: 16, options: [[16, 'xp.bits16'], [24, 'xp.bits24'], [32, 'xp.bits32f']], hint: 'xp.bitsHint' };
+const XP_BITS_INT = { key: 'bits', label: 'xp.bits', kind: 'select', def: 16, options: [[16, 'xp.bits16'], [24, 'xp.bits24']] };
+const xpKbps = (list) => list.map((k) => [k, `=${k} kbit/s`]);
+// Vorbis quality -> its nominal bitrate (stereo, 44.1 kHz), shown next to the slider
+const VORBIS_KBPS = { '-1': 45, 0: 64, 1: 80, 2: 96, 3: 112, 4: 128, 5: 160, 6: 192, 7: 224, 8: 256, 9: 320, 10: 500 };
+// Option: as the engine options (key, label, kind 'select' | 'range' | 'toggle', def), plus
+// `when(settings)`: shown only then. `kind` of the format: pcm (uncompressed), lossless, lossy.
+const EXPORT_FORMATS = {
+  wav: { name: 'WAV', ext: 'wav', mime: 'audio/wav', kind: 'pcm', desc: 'xp.wav', opts: [XP_BITS, xpRate(XP_RATES_PCM)] },
+  flac: { name: 'FLAC', ext: 'flac', mime: 'audio/flac', kind: 'lossless', desc: 'xp.flac', opts: [
+    { key: 'level', label: 'xp.level', kind: 'range', min: 0, max: 8, step: 1, def: 5, hint: 'xp.levelHint' },
+    XP_BITS_INT, xpRate(XP_RATES_PCM)
+  ] },
+  mp3: { name: 'MP3', ext: 'mp3', mime: 'audio/mpeg', kind: 'lossy', desc: 'xp.mp3', opts: [
+    { key: 'mode', label: 'xp.mode', kind: 'select', def: 'cbr', options: [['cbr', 'xp.cbr'], ['vbr', 'xp.vbr']], hint: 'xp.modeHint' },
+    { key: 'bitrate', label: 'xp.bitrate', kind: 'select', def: 320, options: xpKbps([128, 160, 192, 224, 256, 320]), when: (s) => s.mode !== 'vbr' },
+    { key: 'quality', label: 'xp.quality', kind: 'select', def: 2, when: (s) => s.mode === 'vbr', hint: 'xp.mp3QualityHint',
+      options: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((q) => [q, `=V${q} (~${[245, 225, 190, 175, 165, 130, 115, 100, 85, 65][q]} kbit/s)`]) },
+    xpRate([32000, 44100, 48000])
+  ] },
+  opus: { name: 'Opus', ext: 'opus', mime: 'audio/ogg', kind: 'lossy', desc: 'xp.opus', opts: [
+    { key: 'bitrate', label: 'xp.bitrate', kind: 'select', def: 160, options: xpKbps([64, 96, 128, 160, 192, 256]) },
+    { key: 'vbr', label: 'xp.opusVbr', kind: 'toggle', def: true, hint: 'xp.opusVbrHint' },
+    { ...xpRate([48000, 24000, 16000, 12000, 8000]), hint: 'xp.opusRateHint' }
+  ] },
+  aac: { name: 'AAC', ext: 'm4a', mime: 'audio/mp4', kind: 'lossy', desc: 'xp.aac', opts: [
+    { key: 'bitrate', label: 'xp.bitrate', kind: 'select', def: 256, options: xpKbps([96, 128, 160, 192, 256, 320]) },
+    xpRate([32000, 44100, 48000])
+  ] },
+  vorbis: { name: 'Ogg Vorbis', ext: 'ogg', mime: 'audio/ogg', kind: 'lossy', desc: 'xp.vorbis', opts: [
+    { key: 'quality', label: 'xp.quality', kind: 'range', min: -1, max: 10, step: 1, def: 6, hint: 'xp.vorbisQualityHint',
+      show: (v) => `q${v} · ~${VORBIS_KBPS[v]} kbit/s` },
+    xpRate([22050, 32000, 44100, 48000])
+  ] },
+  alac: { name: 'ALAC', ext: 'm4a', mime: 'audio/mp4', kind: 'lossless', desc: 'xp.alac', opts: [XP_BITS_INT, xpRate(XP_RATES_PCM)] },
+  aiff: { name: 'AIFF', ext: 'aiff', mime: 'audio/aiff', kind: 'pcm', desc: 'xp.aiff', opts: [XP_BITS, xpRate(XP_RATES_PCM)] }
+};
+
+function exportFormat() {
+  const f = state.settings.exportFormat;
+  return EXPORT_FORMATS[f] ? f : 'wav';
+}
+
+// The settings of a format: its defaults with what was changed on top
+function exportOpts(fmt) {
+  const saved = (state.settings.exportOpts || {})[fmt] || {};
+  const out = {};
+  for (const o of EXPORT_FORMATS[fmt].opts) {
+    const v = saved[o.key];
+    const ok = v !== undefined && (o.kind !== 'select' || o.options.some((x) => x[0] === v));
+    out[o.key] = ok ? v : o.def;
+  }
+  return out;
+}
+
+function setExportOpt(fmt, key, value) {
+  const all = { ...(state.settings.exportOpts || {}) };
+  all[fmt] = { ...(all[fmt] || {}), [key]: value };
+  setSetting('exportOpts', all);
+}
+
+// Roughly how big the file will be (lossless and VBR formats: no guess)
+function exportSizeGuess(fmt, s, seconds) {
+  if (!(seconds > 0)) return 0;
+  const k = EXPORT_FORMATS[fmt].kind;
+  if (k === 'pcm') return seconds * s.rate * 2 * (s.bits / 8);
+  if (fmt === 'mp3' && s.mode !== 'vbr') return (seconds * s.bitrate * 1000) / 8;
+  if (fmt === 'aac' || fmt === 'opus') return (seconds * s.bitrate * 1000) / 8;
+  return 0;
+}
+
+// "Space Debris (ch 1,2,4).flac": the channels that are heard, numbered from 1
+function exportFileName(base, channels, muted, ext) {
   const clean = String(base || 'module').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim() || 'module';
-  if (!muted.length) return `${clean}.wav`;
+  if (!muted.length) return `${clean}.${ext}`;
   const heard = [];
   for (let c = 0; c < channels; c++) if (!muted.includes(c)) heard.push(c + 1);
   const list = heard.join(',');
-  return `${clean} (${list.length <= 40 ? `ch ${list}` : `${heard.length} of ${channels} ch`}).wav`;
+  return `${clean} (${list.length <= 40 ? `ch ${list}` : `${heard.length} of ${channels} ch`}).${ext}`;
 }
 
-function renderWav(buf, muted, onProgress) {
+function renderModule(buf, muted, format, settings, onProgress) {
   return new Promise((resolve, reject) => {
     const w = new Worker('tracker-render.worker.js', { type: 'module' });
     const done = (fn, v) => {
@@ -1706,25 +1784,35 @@ function renderWav(buf, muted, onProgress) {
     };
     w.onerror = (e) => done(reject, new Error(e.message || 'Worker error'));
     const engine = (tracker.meta && tracker.meta.engine) || 'openmpt';
-    w.postMessage({ buf, sampleRate: 48000, stereo: state.settings.modStereo, muted, engine, opts: engineOpts(engine), ext: moduleFormat(currentTrack()) }, [buf]);
+    w.postMessage({
+      buf, sampleRate: Number(settings.rate) || 48000, stereo: state.settings.modStereo, muted, engine,
+      opts: engineOpts(engine), ext: moduleFormat(currentTrack()), format, settings
+    }, [buf]);
   });
 }
 
-async function exportModuleWav() {
-  if (wavExport || !api.saveDialog || media !== tracker || !tracker.meta || !tracker.url) return;
+function exportMuted() {
   const meta = tracker.meta;
+  return meta && meta.canMute ? [...patternView.muted].sort((a, b) => a - b) : [];
+}
+
+async function exportModule(fmt = exportFormat()) {
+  if (moduleExport || !api.saveDialog || media !== tracker || !tracker.meta || !tracker.url) return;
+  const meta = tracker.meta;
+  const f = EXPORT_FORMATS[fmt];
+  const settings = exportOpts(fmt);
   const t = currentTrack();
-  const muted = meta.canMute ? [...patternView.muted].sort((a, b) => a - b) : [];
+  const muted = exportMuted();
   if (muted.length >= meta.channels.length) {
     toast(T('pv.exportAllMuted'), 'error');
     return;
   }
-  const name = wavFileName((meta.title && meta.title.trim()) || (t && t.title), meta.channels.length, muted);
-  const path = await api.saveDialog(name);
+  const name = exportFileName((meta.title && meta.title.trim()) || (t && t.title), meta.channels.length, muted, f.ext);
+  const path = await api.saveDialog(name, { name: f.name, ext: f.ext });
   if (!path) return;
   const btn = $('#pvExport');
   const label = $('#pvExportLabel');
-  wavExport = { path };
+  moduleExport = { path };
   btn.disabled = true;
   btn.classList.add('busy');
   const showP = (p) => {
@@ -1734,19 +1822,163 @@ async function exportModuleWav() {
   try {
     const res = await fetch(tracker.url);
     if (!res.ok) throw new Error(T('err.load', { status: res.status }));
-    const { wav } = await renderWav(await res.arrayBuffer(), muted, showP);
+    const { bytes } = await renderModule(await res.arrayBuffer(), muted, fmt, settings, showP);
     showP(1);
-    await api.writeBytes(path, new Uint8Array(wav));
+    await api.writeBytes(path, new Uint8Array(bytes), f.mime);
     toast(T('pv.exported', { name: path.split(/[\\/]/).pop() }), 'ok');
   } catch (err) {
     toast(T('pv.exportFail', { err: (err && err.message) || String(err) }), 'error');
   } finally {
-    wavExport = null;
+    moduleExport = null;
     btn.disabled = false;
     btn.classList.remove('busy');
     label.textContent = T('pv.export');
   }
 }
+
+// The Export ▾ popup under the button: the formats with what each is for, the chosen
+// one's settings and the button that saves the file
+const exportPop = {
+  open: false,
+
+  init() {
+    this.el = $('#exportPop');
+    this.btn = $('#pvExport');
+    this.btn.addEventListener('click', () => (this.open ? this.close() : this.show()));
+    this.el.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-fmt]');
+      if (pick) {
+        setSetting('exportFormat', pick.dataset.fmt);
+        this.render();
+        const on = this.el.querySelector(`[data-fmt="${pick.dataset.fmt}"]`);
+        if (on) on.focus();
+        return;
+      }
+      if (e.target.closest('[data-reset]')) {
+        const all = { ...(state.settings.exportOpts || {}) };
+        delete all[exportFormat()];
+        setSetting('exportOpts', all);
+        this.render();
+        return;
+      }
+      if (e.target.closest('[data-go]')) {
+        this.close();
+        exportModule(exportFormat());
+      }
+    });
+    this.el.addEventListener('change', (e) => this.onInput(e.target, true));
+    this.el.addEventListener('input', (e) => this.onInput(e.target, false));
+    // arrow keys move through the formats like a radio group
+    this.el.addEventListener('keydown', (e) => {
+      const cur = e.target.closest('[data-fmt]');
+      if (!cur || !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      const ids = Object.keys(EXPORT_FORMATS);
+      const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+      const next = ids[(ids.indexOf(cur.dataset.fmt) + step + ids.length) % ids.length];
+      setSetting('exportFormat', next);
+      this.render();
+      this.el.querySelector(`[data-fmt="${next}"]`).focus();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (this.open && !this.el.contains(e.target) && !this.btn.contains(e.target)) this.close();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (this.open && e.key === 'Escape') {
+        e.stopPropagation();
+        this.close();
+        this.btn.focus();
+      }
+    }, true);
+    window.addEventListener('resize', () => this.open && this.place());
+  },
+
+  show() {
+    if (moduleExport) return;
+    this.open = true;
+    this.el.classList.remove('hidden');
+    this.btn.classList.add('on');
+    this.btn.setAttribute('aria-expanded', 'true');
+    this.render();
+    const on = this.el.querySelector('.xp-fmt.on');
+    if (on) on.focus();
+  },
+
+  close() {
+    this.open = false;
+    this.el.classList.add('hidden');
+    this.btn.classList.remove('on');
+    this.btn.setAttribute('aria-expanded', 'false');
+  },
+
+  // Under the button, its right edge with the button's, kept inside the window
+  place() {
+    const r = this.btn.getBoundingClientRect();
+    const w = this.el.offsetWidth;
+    this.el.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w))}px`;
+    this.el.style.top = `${r.bottom + 6}px`;
+    this.el.style.bottom = '';
+    this.el.style.maxHeight = `${Math.max(200, window.innerHeight - r.bottom - 14)}px`;
+  },
+
+  onInput(el, committed) {
+    const key = el.dataset && el.dataset.xopt;
+    if (!key) return;
+    const fmt = exportFormat();
+    const o = EXPORT_FORMATS[fmt].opts.find((x) => x.key === key);
+    if (!o) return;
+    if (o.kind === 'range') {
+      el.nextElementSibling.textContent = o.show ? o.show(Number(el.value)) : el.value;
+      setRangeFill(el);
+    }
+    if (!committed) return;
+    const value = o.kind === 'toggle' ? el.checked : o.kind === 'range' ? Number(el.value) : o.options[Number(el.value)][0];
+    setExportOpt(fmt, key, value);
+    this.render(); // options shown only for some values (MP3 CBR / VBR), the size guess
+  },
+
+  render() {
+    const fmt = exportFormat();
+    const f = EXPORT_FORMATS[fmt];
+    const s = exportOpts(fmt);
+    const label = (x) => (x.startsWith('=') ? x.slice(1) : T(x));
+    let html = `<div class="xp-list" role="radiogroup" aria-label="${esc(T('xp.format'))}">`;
+    for (const [id, x] of Object.entries(EXPORT_FORMATS)) {
+      const on = id === fmt;
+      const badge = x.kind === 'lossy' ? '' : `<span class="xp-badge">${esc(T(x.kind === 'pcm' ? 'xp.pcm' : 'xp.lossless'))}</span>`;
+      html += `<button type="button" class="xp-fmt${on ? ' on' : ''}" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-fmt="${id}" aria-label="${esc(`${x.name} (.${x.ext}) – ${T(x.desc)}`)}">
+        <span class="xp-name">${esc(x.name)} <span class="xp-ext mono">.${x.ext}</span>${badge}</span>
+        <span class="xp-desc">${esc(T(x.desc))}</span></button>`;
+    }
+    html += `</div><div class="ep-sec">${esc(T('xp.settings', { name: f.name }))}</div><div class="ep-opts">`;
+    for (const o of f.opts) {
+      if (o.when && !o.when(s)) continue;
+      const v = s[o.key];
+      const hint = o.hint ? `<span class="ep-hint">${esc(T(o.hint))}</span>` : '';
+      const lab = `<span class="ep-lab">${esc(T(o.label))}${hint}</span>`;
+      const aria = `aria-label="${esc(T(o.label))}"`;
+      if (o.kind === 'toggle') {
+        html += `<label class="ep-row">${lab}<span class="ep-ctl"><span class="switch"><input type="checkbox" data-xopt="${o.key}"${v ? ' checked' : ''} ${aria} /><span></span></span></span></label>`;
+      } else if (o.kind === 'range') {
+        html += `<label class="ep-row">${lab}<span class="ep-ctl ep-range xp-range"><input type="range" min="${o.min}" max="${o.max}" step="${o.step}" value="${v}" data-xopt="${o.key}" ${aria} /><span class="ep-val mono">${esc(o.show ? o.show(v) : v)}</span></span></label>`;
+      } else {
+        const items = o.options.map((x, i) => `<option value="${i}"${x[0] === v ? ' selected' : ''}>${esc(label(x[1]))}</option>`).join('');
+        html += `<label class="ep-row">${lab}<span class="ep-ctl"><select class="select" data-xopt="${o.key}" ${aria}>${items}</select></span></label>`;
+      }
+    }
+    html += '</div>';
+    const muted = media === tracker && tracker.meta ? exportMuted() : [];
+    if (muted.length) html += `<div class="ep-note">${esc(T('xp.mutedNote', { n: muted.length }))}</div>`;
+    const size = exportSizeGuess(fmt, s, media === tracker ? tracker.duration : 0);
+    html += `<div class="xp-foot"><button type="button" class="link-btn" data-reset>${esc(T('ep.reset'))}</button>
+      <span class="xp-size mono">${size ? esc(`≈ ${fmtBytes(size)}`) : ''}</span>
+      <button type="button" class="btn primary" data-go><svg><use href="#i-save"/></svg><span>${esc(T('xp.save', { name: f.name }))}</span></button></div>`;
+    this.el.setAttribute('aria-label', T('xp.title'));
+    this.el.innerHTML = html;
+    this.el.querySelectorAll('input[type="range"]').forEach(setRangeFill);
+    this.place();
+  }
+};
 
 // ---------------------------------------------------------------------------
 // Players for tracker modules. Each format can play with any engine that knows it; the
@@ -4976,7 +5208,7 @@ const patternView = {
       this.kick();
     });
     $('#pvExport').classList.toggle('hidden', !api.saveDialog);
-    $('#pvExport').addEventListener('click', exportModuleWav);
+    exportPop.init();
     $('#pvCompact').addEventListener('change', (e) => {
       setSetting('pvCompact', e.target.checked);
       this.layout();
@@ -6437,6 +6669,7 @@ function applyLanguage() {
     patternView.metaKey = null;
     patternView.show();
   }
+  if (exportPop.open) exportPop.render();
   renderAbout();
   api.setStrings(Object.fromEntries(MAIN_STRING_KEYS.map((k) => [k, T(k)])));
 }

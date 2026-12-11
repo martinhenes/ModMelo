@@ -1823,4 +1823,31 @@ dialog input:focus { border-color: var(--accent); }
 .pv-export { flex: none; height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
 .pv-export .mono, .pv-export.busy span { font-variant-numeric: tabular-nums; }
 #view-pattern.pv-live .pv-export { display: none; }
+.pv-export-chev { width: 12px !important; height: 12px !important; margin: 0 -3px 0 -1px; opacity: .7; transition: transform .15s; }
+.pv-export.on { background: var(--hover); }
+.pv-export.on .pv-export-chev { transform: rotate(180deg); }
+.pv-export.busy .pv-export-chev { display: none; }
+/* Export ▾: the formats (what each is for), the chosen one's settings, save */
+.export-pop { width: 470px; }
+.xp-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.xp-fmt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent;
+  color: var(--text); text-align: left; cursor: pointer;
+}
+.xp-fmt:hover { background: var(--hover); }
+.xp-fmt.on { border-color: var(--accent); background: var(--accent-soft); }
+.xp-fmt:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.xp-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-weight: 700; font-size: 12.5px; }
+.xp-ext { color: var(--text-3); font-weight: 500; font-size: 11px; }
+.xp-badge { padding: 0 5px; border-radius: 4px; background: var(--line-2); color: var(--text-2); font-size: 9.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.xp-fmt.on .xp-badge { background: var(--accent-soft); color: var(--accent-2); }
+.xp-desc { color: var(--text-3); font-size: 11px; line-height: 1.3; }
+.export-pop .ep-ctl .select { width: 170px; }
+.xp-range { width: 170px; }
+.xp-range .ep-val { min-width: 92px; }
+.xp-foot { display: flex; align-items: center; gap: 10px; padding: 6px 2px 2px; border-top: 1px solid var(--line-2); }
+.xp-size { margin-left: auto; color: var(--text-3); font-size: 11px; }
+.xp-foot .btn { height: 30px; }
+@media (max-width: 520px) { .xp-list { grid-template-columns: 1fr; } }
 .pv-live-ch button { min-width: 30px; }

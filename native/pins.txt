@@ -19,3 +19,9 @@ resid           https://github.com/libsidplayfp/resid.git         3bf8eff22bc817
 libtfmxaudiodecoder https://github.com/mschwendt/libtfmxaudiodecoder.git 1.0.14
 asap              https://github.com/pfusik/asap.git                asap-8.0.1
 pt3player         https://github.com/Volutar/pt3player.git          aaa5c321466d955b8a96509216a2e5cbc860d7b3
+flac            https://github.com/xiph/flac.git                  1.5.0
+lame            https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
+opus            https://github.com/xiph/opus.git                  v1.5.2
+vorbis          https://github.com/xiph/vorbis.git                v1.3.7
+faac            https://github.com/knik0/faac.git                 faac-2.2
+alac            https://github.com/macosforge/alac.git            c38887c5c5e64a4b31108733bd79ca9b2496d987

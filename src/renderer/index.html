@@ -252,7 +252,7 @@
               <button data-scroll="ease" data-i18n-title="pv.scroll.easeTip" title="Glides quickly to each new row and settles"><span data-i18n="pv.scroll.ease">Glide</span></button>
             </div>
             <label class="pv-follow"><input type="checkbox" id="pvFollow" checked /> <span data-i18n="pv.follow">Follow</span></label>
-            <button class="btn pv-export hidden" id="pvExport" title="Save the module as a WAV file; muted channels are left out" data-i18n-title="pv.exportTip"><svg><use href="#i-save"/></svg><span id="pvExportLabel" data-i18n="pv.export">Export WAV</span></button>
+            <button class="btn pv-export hidden" id="pvExport" aria-haspopup="dialog" aria-expanded="false" title="Save the module as an audio file (WAV, FLAC, MP3…); muted channels are left out" data-i18n-title="pv.exportTip"><svg><use href="#i-save"/></svg><span id="pvExportLabel" data-i18n="pv.export">Export</span><svg class="pv-export-chev"><use href="#i-chev"/></svg></button>
           </div>
           <div class="pv-statusbar">
             <div class="pv-status mono" id="pvStatus"></div>
@@ -608,6 +608,7 @@
 
   <!-- Player for the current format and its settings (opened by the button next to the heart) -->
   <div class="engine-pop hidden" id="enginePop" role="dialog" aria-label="Player"></div>
+  <div class="engine-pop export-pop hidden" id="exportPop" role="dialog" aria-label="Export"></div>
 
   <!-- URL dialog -->
   <dialog id="urlDialog">

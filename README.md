@@ -81,7 +81,7 @@ Notes:
 | --- | --- |
 | **Now Playing** | large cover art, format (FLAC/MP3…), technical details, signal path (source → decoder → volume → output), **All tags** (every tag in the file: ID3v2 frames, ID3v1, APEv2, Vorbis comments, MP4 atoms, RIFF INFO, with comments, lyrics and pictures), oscilloscope and the "Up next" queue |
 | **Playlist** | rows with cover thumbnails, search, drag-to-reorder, saved playlists plus a built-in **♥ Favorites** list (filled with the heart in the player bar), multi-select (Ctrl/Cmd/Shift or selection mode) with a *Play · Play next · Remove* bar |
-| **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it; click a channel header to mute it, and **Export WAV** saves the module (48 kHz, 16-bit) without the muted channels, e.g. as stems. For C64 music a **SID view** instead: oscilloscopes of the output and of each voice (click to mute), the tune's data and the live registers of every SID chip (note, frequency, pulse width, ADSR, waveform, control bits, filter) |
+| **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it; click a channel header to mute it, and **Export ▾** saves the module without the muted channels (e.g. as stems) as WAV, FLAC, MP3 (CBR/VBR), Opus, AAC (.m4a), Ogg Vorbis, ALAC (.m4a) or AIFF, each with its own settings (bit depth, compression level, bitrate or quality, sample rate). For C64 music a **SID view** instead: oscilloscopes of the output and of each voice (click to mute), the tune's data and the live registers of every SID chip (note, frequency, pulse width, ADSR, waveform, control bits, filter) |
 | **Radio** | list of radios, channels, stream quality, the track now playing with cover and progress, Next / History / Requests tabs |
 | **Analyzer** | level and peak in dBFS, dominant pitch, stereo width, spectrum (20 Hz–20 kHz, log), L/R oscilloscope, VU meters |
 | **Settings** | smooth pause, always on top, mini player, accent colour (5 colours), display density, VU meter in the control bar |
@@ -215,8 +215,15 @@ for b in native/engines/*/build.sh; do "$b"; done
 node native/test/render.mjs sidplayfp tune.sid 10   # quick test without the app
 ```
 
-Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL-2.0-or-later, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0, the rest
-(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi) BSD/MIT/CC0. A distributed build of the app with these
+The pattern view's export encoders are built the same way by `native/engines/encoders/build.sh`, one file
+per format (`src/renderer/engines/enc-{flac,mp3,opus,vorbis,aac,alac}.js`, with the interface in
+[enc_common.h](native/engines/encoders/enc_common.h)), loaded by `tracker-render.worker.js` only when a module is
+exported to that format. WAV and AIFF, and the MP4 (.m4a) container for AAC and ALAC, are written in
+`src/renderer/export-encode.js`.
+
+Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL-2.0-or-later, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0,
+the export encoders LAME 3.100 and FAAC 2.2 LGPL and Apple's ALAC encoder Apache-2.0, the rest
+(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi, libFLAC, libopus, libvorbis) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
 
 ### Online playlists
@@ -234,7 +241,7 @@ Its playback core (replayer, Paula emulation with BLEP, Amiga filters, MOD/Power
 unchanged; the tracker's GUI and SDL are replaced by stubs (`shim/`, `pt2_shim.c`), and `pt2_engine.c` offers
 the interface the tracker worklet needs (render, position, patterns formatted like libopenmpt's, per-channel VU
 and mute, seek). It runs in the same AudioWorklet as libopenmpt, so the pattern view, channel muting and Export
-WAV work with both. Files pt2-clone cannot load (e.g. 6- or 8-channel MODs) play with libopenmpt.
+work with both. Files pt2-clone cannot load (e.g. 6- or 8-channel MODs) play with libopenmpt.
 
 ### Radios (src/radio/)
 

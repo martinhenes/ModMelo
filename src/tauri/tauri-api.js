@@ -962,10 +962,11 @@ window.api = {
   archiveBrowse: (id, path, page) => archives.browse(id, path || '', Number(page) || 1),
   archiveSearch: (id, query, page, opts) => archives.search(id, query || '', Number(page) || 1, opts || {}),
   archiveGet,
-  // Export WAV: ask where to save (starting in the Music folder), then write the bytes
-  saveDialog: async (name) => {
+  // Export (pattern view): ask where to save (starting in the Music folder), then write the
+  // bytes; `type` = { name: 'FLAC', ext: 'flac' } for the file type filter
+  saveDialog: async (name, type = { name: 'WAV', ext: 'wav' }) => {
     const dir = await audioDir().catch(() => '');
-    const path = await saveDialog({ defaultPath: dir ? join(dir, name) : name, filters: [{ name: 'WAV', extensions: ['wav'] }] });
+    const path = await saveDialog({ defaultPath: dir ? join(dir, name) : name, filters: [{ name: type.name, extensions: [type.ext] }] });
     return path || null;
   },
   writeBytes: (path, bytes) => writeFile(path, bytes),
