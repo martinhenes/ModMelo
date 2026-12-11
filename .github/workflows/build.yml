@@ -44,9 +44,9 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -106,7 +106,7 @@ jobs:
       - name: Upload unsigned files
         id: unsigned
         if: steps.tosign.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unsigned-windows-${{ matrix.arch }}
           path: unsigned/*
@@ -136,7 +136,7 @@ jobs:
           cp signed/ModMelo-portable.exe "out/ModMelo-$V-portable.exe"
           ls -la out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: modmelo-${{ runner.os }}-${{ matrix.arch }}
           path: out/*
