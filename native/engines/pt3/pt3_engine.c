@@ -9,6 +9,7 @@
 #undef printf
 #include "ayumi.h"
 #include "engine.h"
+#include "ay_regs.h"
 
 #define MAX_CHIPS 3
 #define FRAME_RATE 50
@@ -30,6 +31,9 @@ static long total_ticks = 0;   /* ticks to the loop point; 0 = unknown */
 static int ended = 0;
 static char info[1024];
 static const char *err = "";
+static uint8_t last[MAX_CHIPS][14];   /* the registers of the last tick (AY view) */
+static int shape[MAX_CHIPS];
+static int muted[MAX_CHIPS];          /* bits: channels A, B, C off */
 
 /* True if the coming tick of chip 0 moves past the last position (the song loops) */
 static int tick_loops(void) {
@@ -51,6 +55,8 @@ static void apply_pans(void) {
 static int setup(void) {
   memset(PlParams, 0, sizeof PlParams);
   memset(PlConsts, 0, sizeof PlConsts);
+  memset(last, 0, sizeof last);
+  memset(shape, 0, sizeof shape);
   if (!func_setup_music(song, song_len, 0, 0)) return -1;
   chips = 1;
   while (chips < MAX_CHIPS && PlConsts[chips].Length > 0) chips++;
@@ -63,24 +69,31 @@ static int setup(void) {
   return 0;
 }
 
+/* Registers of a tick to the emulated chip; a muted channel has its volume at 0 */
+static void apply_regs(int c, int new_shape) {
+  const uint8_t *r = last[c];
+  struct ayumi *a = &ay[c];
+  ayumi_set_tone(a, 0, (r[1] << 8) | r[0]);
+  ayumi_set_tone(a, 1, (r[3] << 8) | r[2]);
+  ayumi_set_tone(a, 2, (r[5] << 8) | r[4]);
+  ayumi_set_noise(a, r[6]);
+  for (int i = 0; i < 3; i++) {
+    int off = muted[c] >> i & 1;
+    ayumi_set_mixer(a, i, (r[7] >> i) & 1, (r[7] >> (i + 3)) & 1, off ? 0 : r[8 + i] >> 4);
+    ayumi_set_volume(a, i, off ? 0 : r[8 + i] & 0xf);
+  }
+  ayumi_set_envelope(a, (r[12] << 8) | r[11]);
+  if (new_shape) ayumi_set_envelope_shape(a, shape[c]);
+}
+
 static void tick_all(void) {
   uint8_t r[14];
   for (int c = 0; c < chips; c++) {
     func_play_tick(c);
     func_getregs(r, c);
-    struct ayumi *a = &ay[c];
-    ayumi_set_tone(a, 0, (r[1] << 8) | r[0]);
-    ayumi_set_tone(a, 1, (r[3] << 8) | r[2]);
-    ayumi_set_tone(a, 2, (r[5] << 8) | r[4]);
-    ayumi_set_noise(a, r[6]);
-    ayumi_set_mixer(a, 0, r[7] & 1, (r[7] >> 3) & 1, r[8] >> 4);
-    ayumi_set_mixer(a, 1, (r[7] >> 1) & 1, (r[7] >> 4) & 1, r[9] >> 4);
-    ayumi_set_mixer(a, 2, (r[7] >> 2) & 1, (r[7] >> 5) & 1, r[10] >> 4);
-    ayumi_set_volume(a, 0, r[8] & 0xf);
-    ayumi_set_volume(a, 1, r[9] & 0xf);
-    ayumi_set_volume(a, 2, r[10] & 0xf);
-    ayumi_set_envelope(a, (r[12] << 8) | r[11]);
-    if (r[13] != 255) ayumi_set_envelope_shape(a, r[13]);
+    memcpy(last[c], r, 14);
+    if (r[13] != 255) shape[c] = r[13] & 15;
+    apply_regs(c, r[13] != 255);
   }
   ticks++;
 }
@@ -88,6 +101,7 @@ static void tick_all(void) {
 int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
   (void)ext;
   eng_close();
+  memset(muted, 0, sizeof muted);   /* every file starts with all channels on */
   rate = sample_rate > 0 ? sample_rate : 48000;
   if (size < 201 || size > 65536 || memcmp(data, "ProTracker 3.", 13) && memcmp(data, "Vortex Tracker II", 17)) {
     err = "Not a Pro Tracker 3 / Vortex Tracker II module";
@@ -168,7 +182,7 @@ static void json_field(const char *key, const char *src, int len) {
 }
 
 const char *eng_info(void) {
-  snprintf(info, sizeof info, "{\"system\":\"ZX Spectrum\",\"chip\":\"%s\",\"channels\":%d",
+  snprintf(info, sizeof info, "{\"system\":\"ZX Spectrum\",\"ay\":1,\"chip\":\"%s\",\"channels\":%d",
            chips > 1 ? "2× AY-3-8912 (TurboSound)" : "AY-3-8912", chips * 3);
   if (song) {
     /* "Vortex Tracker II 1.0 module: <title 32> by <author 32>" */
@@ -197,6 +211,22 @@ EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
 
 /* Chip and clock are set when the emulation starts: start again (the app seeks back) */
 EMSCRIPTEN_KEEPALIVE int eng_reconfigure(void) { return song ? setup() : -1; }
+
+/* AY view: the registers of every chip (see ay_regs.h) */
+EMSCRIPTEN_KEEPALIVE int eng_ay_regs(uint8_t *out) {
+  if (!song) return 0;
+  for (int c = 0; c < chips; c++)
+    ay_snap_put(out + c * AY_SNAP, last[c], shape[c], ay[c].envelope, opt_ym ? AY_YM : 0, (uint32_t)CLOCKS[opt_clock]);
+  return chips;
+}
+
+/* Channel 0-2 of a chip off/on; kept for the next subsongs */
+EMSCRIPTEN_KEEPALIVE void eng_mute(int chip, int ch, int on) {
+  if (chip < 0 || chip >= MAX_CHIPS || ch < 0 || ch > 2) return;
+  if (on) muted[chip] |= 1 << ch;
+  else muted[chip] &= ~(1 << ch);
+  if (song && chip < chips) apply_regs(chip, 0);
+}
 
 void eng_close(void) {
   free(song);

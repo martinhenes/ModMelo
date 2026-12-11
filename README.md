@@ -55,6 +55,7 @@ compiled to WebAssembly (see [native/](native/)).
 | Consoles and 8-bit computers | nsf nsfe gbs gym hes kss spc vgm vgz ay | Game Music Emu 0.6.5 |
 | Atari 8-bit | sap (incl. type D digimusic) cmc cm3 cmr cms dmc dlt mpt mpd md1 md2 rmt tmc tm8 tm2 | ASAP 8.0.1 |
 | ZX Spectrum | pt3 (incl. TurboSound) | Volutar's pt3player with the Ayumi AY emulator |
+| ZX Spectrum | psg vtx (AY register dumps), fxm (Fuxoft AY Language) | own players with the Ayumi AY emulator (VTX unpacked with StSound's LH5) |
 | AdLib / OPL2 / OPL3 | a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm (+ OPL `.vgm`) | AdPlug 2.4 (Nuked OPL3) |
 | Atari ST | ym | StSound (Leonard) |
 | Atari ST | sndh | psgplay 1.0.1 (68000 + YM2149 emulation) |

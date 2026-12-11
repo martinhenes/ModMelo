@@ -8,6 +8,9 @@
 #include "psgplay/psgplay.h"
 #include "psgplay/sndh.h"
 #include "psgplay/stereo.h"
+#include "psgplay/digital.h"
+#include "internal/psgplay.h"   /* the machine's YM2149, for the AY view */
+#include "ay_regs.h"
 
 #define MAX_SUBTUNES 256
 #define SEEK_LIMIT_SECONDS 1200.0 /* render-and-discard bound */
@@ -30,14 +33,44 @@ static char errbuf[256];
 static int opt_mix = 0;
 static struct psgplay_psg_stereo_balance balance;
 
+/* AY view: channels switched off (bits A, B, C). The mix gets a copy of psgplay's
+   digital samples with the levels of those channels at 0. */
+static int muted = 0;
+static psgplay_digital_to_stereo_cb mix_cb = NULL;
+static void *mix_arg = NULL;
+static struct psgplay_digital *dig = NULL;
+static size_t dig_cap = 0;
+
+static void muted_mix(struct psgplay *p, struct psgplay_stereo *stereo,
+                      const struct psgplay_digital *digital, size_t count, void *arg) {
+  (void)arg;
+  if (!muted) { mix_cb(p, stereo, digital, count, mix_arg); return; }
+  if (count > dig_cap) {
+    struct psgplay_digital *n = realloc(dig, count * sizeof *dig);
+    if (!n) { mix_cb(p, stereo, digital, count, mix_arg); return; }
+    dig = n;
+    dig_cap = count;
+  }
+  memcpy(dig, digital, count * sizeof *dig);
+  for (size_t i = 0; i < count; i++) {
+    if (muted & 1) dig[i].psg.lva.u8 = 0;
+    if (muted & 2) dig[i].psg.lvb.u8 = 0;
+    if (muted & 4) dig[i].psg.lvc.u8 = 0;
+  }
+  mix_cb(p, stereo, dig, count, mix_arg);
+}
+
 static void apply_mix(void) {
   if (!pp) return;
-  if (opt_mix == 1) psgplay_digital_to_stereo_callback(pp, psgplay_digital_to_stereo_linear, NULL);
+  mix_arg = NULL;
+  if (opt_mix == 1) mix_cb = psgplay_digital_to_stereo_linear;
   else if (opt_mix >= 2) {
     float w = opt_mix == 3 ? 1.0f : 0.5f;
     balance.a = -w; balance.b = 0; balance.c = w;
-    psgplay_digital_to_stereo_callback(pp, psgplay_digital_to_stereo_balance, &balance);
-  } else psgplay_digital_to_stereo_callback(pp, psgplay_digital_to_stereo_empiric, NULL);
+    mix_cb = psgplay_digital_to_stereo_balance;
+    mix_arg = &balance;
+  } else mix_cb = psgplay_digital_to_stereo_empiric;
+  psgplay_digital_to_stereo_callback(pp, muted_mix, NULL);
 }
 /* DC blocker: psgplay's YM2149 DAC output is unipolar (silence sits far below 0). */
 static float dc_x[2], dc_y[2], dc_r = 0.9995f;
@@ -64,6 +97,7 @@ static int restart(void) {
 int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
   (void)ext;
   eng_close();
+  muted = 0;   /* every file starts with all channels on */
   rate = sample_rate > 0 ? sample_rate : 48000;
   dc_r = 1.0f - 2.0f * 3.14159265f * 5.0f / rate; /* ~5 Hz high-pass */
   if (ice_identify(data, size)) {
@@ -221,6 +255,7 @@ const char *eng_info(void) {
   json_field("format", "SNDH");
   json_field("system", "Atari ST");
   json_field("chip", "Yamaha YM2149");
+  strcat(info, ",\"ay\":1");
   if (tbuf[0]) json_field("timer", tbuf);
   strcat(info, ",\"channels\":3,\"subsongNames\":[");
   int any = 0;
@@ -247,6 +282,7 @@ void eng_close(void) {
   pp = NULL;
   free(sndh); sndh = NULL; sndh_size = 0;
   free(tmp); tmp = NULL; tmp_cap = 0;
+  free(dig); dig = NULL; dig_cap = 0;
   subtunes = 1; cur = 0; duration = 0; ended = 0;
 }
 
@@ -256,4 +292,21 @@ EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
   opt_mix = v;
   apply_mix();
   return 0;
+}
+
+/* AY view: the registers of the Atari ST's YM2149 (see ay_regs.h) */
+EMSCRIPTEN_KEEPALIVE int eng_ay_regs(uint8_t *out) {
+  if (!pp) return 0;
+  const struct cf2149_module *m = &pp->machine.psg.cf2149;
+  const uint8_t *r = m->state.regs.u8;
+  int shape = r[13] & 15;
+  ay_snap_put(out, r, shape, ay_env_level(shape, (int)m->state.env.wave), AY_YM, 2000000);
+  return 1;
+}
+
+/* Channel 0-2 off/on; kept for the next subsongs */
+EMSCRIPTEN_KEEPALIVE void eng_mute(int chip, int ch, int on) {
+  if (chip != 0 || ch < 0 || ch > 2) return;
+  if (on) muted |= 1 << ch;
+  else muted &= ~(1 << ch);
 }

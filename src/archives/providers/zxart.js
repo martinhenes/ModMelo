@@ -6,7 +6,8 @@
   renders all allow cross-origin requests, so this works in the web version too.
 
   A tune plays from its original file when ModMelo has a player for the format
-  (Pro Tracker 3 / Vortex Tracker, TurboSound included, and AY); every other format
+  (Pro Tracker 3 / Vortex Tracker, TurboSound included, AY, the PSG and VTX register dumps and
+  Fuxoft's FXM, which the API lists without a type); every other format
   (PT2, STC, ASC, SQT, beeper, SAA, FM…) plays the OGG recording ZXArt made of it.
 */
 const API = 'https://zxart.ee/api/';
@@ -17,8 +18,16 @@ const SORTS = {
   new: ['date,desc', 'Newest', 'ar.cat.newest']
 };
 // Played from the original file: the type the API reports -> the original's extensions -> the
-// extension it is played as (TurboSound is two PT3 modules in one .pt3 or .ts file)
-const NATIVE = { PT3: [['pt3', 'mt3'], 'pt3'], TS: [['pt3', 'ts'], 'pt3'], AY: [['ay'], 'ay'] };
+// extension it is played as (TurboSound is two PT3 modules in one .pt3 or .ts file). A tune
+// without a type is looked up by its file's extension (FXM).
+const NATIVE = {
+  PT3: [['pt3', 'mt3'], 'pt3'],
+  TS: [['pt3', 'ts'], 'pt3'],
+  AY: [['ay'], 'ay'],
+  PSG: [['psg'], 'psg'],
+  VTX: [['vtx'], 'vtx'],
+  FXM: [['fxm'], 'fxm']
+};
 
 // The API reads "name:value" segments and "a=b;c=d" filters: those characters cannot be in a value
 const clean = (q) => String(q || '').replace(/[/\\;,=:%?#]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -60,9 +69,9 @@ async function authorNames(ctx, tunes) {
 
 function tuneEntry(t) {
   const artist = (t.authorIds || []).map((id) => names.get(id)).filter(Boolean).join(', ');
-  const type = String(t.type || '').toUpperCase();
-  const native = NATIVE[type];
   const origExt = (/\.(\w+)$/.exec(t.originalFileName || '') || [])[1];
+  const type = String(t.type || (origExt && NATIVE[origExt.toUpperCase()] ? origExt : '')).toUpperCase();
+  const native = NATIVE[type];
   const ext = native && origExt && native[0].includes(origExt.toLowerCase()) ? native[1] : '';
   const base = t.originalFileName ? fileBase(t.originalFileName) : `${t.id}`;
   let fileUrl;

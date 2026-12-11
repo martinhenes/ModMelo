@@ -4,8 +4,20 @@
 #include <string.h>
 #include <string>
 #include <zlib.h>
+#include <new>
+#include <stddef.h>
+#include <stdint.h>
+#include <assert.h>
+#include <limits.h>
 #include "engine.h"
+#include "ay_regs.h"
 #include "gme.h"
+/* The AY view reads the AY chip of a ZX Spectrum / Amstrad CPC .ay file: its members are private */
+#define private public
+#define protected public
+#include "Ay_Emu.h"
+#undef private
+#undef protected
 
 static Music_Emu *emu = NULL;
 static uint8_t *filebuf = NULL;
@@ -18,6 +30,16 @@ static short *pcm = NULL;
 static int pcm_cap = 0;
 static std::string info;
 static std::string err;
+static int muted = 0;   /* voices switched off (bits), kept for the next subsongs */
+
+static void apply_mutes(void) {
+  if (emu) gme_mute_voices(emu, muted);
+}
+
+/* The AY chip, for .ay files */
+static Ay_Emu *ay_emu(void) {
+  return emu && gme_type(emu) == gme_ay_type ? static_cast<Ay_Emu *>(emu) : NULL;
+}
 
 static const int DEFAULT_FADE_MS = 8000;
 
@@ -92,6 +114,7 @@ static void apply_fade(void) {
 
 int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
   eng_close();
+  muted = 0;   /* every file starts with all voices on */
   rate = sample_rate > 0 ? sample_rate : 48000;
   if (!data || size < 4) { err = "File too small"; return -1; }
   filelen = size;
@@ -293,7 +316,7 @@ const char *eng_info(void) {
   json_kv(info, "system", system.c_str());
   json_kv(info, "chip", chip.c_str());
   char b[64];
-  snprintf(b, sizeof b, ",\"channels\":%d", gme_voice_count(emu));
+  snprintf(b, sizeof b, ",\"channels\":%d,\"ay\":%d", gme_voice_count(emu), ay_emu() ? 1 : 0);
   info += b;
   if (ti) gme_free_info(ti);
 
@@ -340,7 +363,29 @@ extern "C" EMSCRIPTEN_KEEPALIVE int eng_reconfigure(void) {
   if (e) { err = e; return -1; }
   gme_ignore_silence(emu, 0);
   apply_live();
+  apply_mutes();
   return eng_start(cur);
+}
+
+/* AY view: the registers of the AY chip of an .ay file (see ay_regs.h) */
+extern "C" EMSCRIPTEN_KEEPALIVE int eng_ay_regs(uint8_t *out) {
+  Ay_Emu *a = ay_emu();
+  if (!a) return 0;
+  Ay_Apu &apu = a->apu;
+  int i = apu.env.pos + 48;   /* 16-step segments: 0..47 */
+  if (i < 0) i = 0;
+  if (i > 47) i = 47;
+  int env = apu.env.wave ? ay_env_level(apu.regs[13], (i / 16) * 32 + (i % 16) * 2 + 1) : 0;
+  ay_snap_put(out, apu.regs, apu.regs[13], env, 0, a->cpc_mode ? 1000000 : 1773450);
+  return 1;
+}
+
+/* Voice (0-2 the AY channels, 3 the beeper of an .ay file) off/on */
+extern "C" EMSCRIPTEN_KEEPALIVE void eng_mute(int chip, int voice, int on) {
+  if (chip != 0 || voice < 0 || voice > 7) return;
+  if (on) muted |= 1 << voice;
+  else muted &= ~(1 << voice);
+  apply_mutes();
 }
 
 void eng_close(void) {

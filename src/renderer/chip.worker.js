@@ -8,8 +8,9 @@
     feed {port}                                   connect to the worklet
     load {engine, buf, ext, sampleRate, sub, limit, fade, opts}
     start {sub}        seek {t}        limit {limit, fade}        stop
-    regs {on}          SID view: snapshots of the SID registers (every 10 ms of song time)
-    mute {sid, voice, on}   SID voice (3 = samples) on/off
+    regs {on}          SID / AY view: snapshots of the chip registers (every 10 ms of song time)
+    mute {sid, voice, on}   voice of a chip on/off: SID voice (3 = samples), AY channel A-C
+                            (3 = the beeper of an .ay file)
     opts {opts: [[key, value]…], t}  engine options (eng_set_option, SID only so far); those that
                                    need a restart set the emulation up again and come back here
   Messages to the main thread: meta {...}, error {message}
@@ -29,7 +30,7 @@ let known = false;
 let cfg = { limit: 180, fade: 4 };
 let current = { sub: 0, subs: 1, duration: 0, info: {} };
 let outPtr = 0;
-let regsOn = false;      // the SID view wants register snapshots
+let regsOn = false;      // the SID or AY view wants register snapshots
 let regsPtr = 0;
 
 function loadEngine(name) {
@@ -102,7 +103,7 @@ function render(want) {
   let left = want;
   while (left > 0 && !ended) {
     const n = Math.min(BLOCK, left, limitFrames - frames);
-    const got = n > 0 ? (regsOn && m._eng_sid_regs ? renderWithRegs(n) : m._eng_render(outPtr, n)) : 0;
+    const got = n > 0 ? (regsOn && (m._eng_sid_regs || m._eng_ay_regs) ? renderWithRegs(n) : m._eng_render(outPtr, n)) : 0;
     if (got <= 0) {
       ended = true;
       feed.postMessage({ cmd: 'eos', gen });
@@ -134,29 +135,34 @@ function render(want) {
   }
 }
 
-// Renders n frames in 10 ms steps and posts the SID registers after each one, with the song
-// time they belong to (the UI shows the snapshot of the time it hears)
+// Renders n frames in 10 ms steps and posts the chip registers after each one, with the song
+// time they belong to (the UI shows the snapshot of the time it hears).
+// SID: 32 bytes per chip; AY: 20 bytes per chip (native/common/ay_regs.h)
 function renderWithRegs(n) {
-  if (!regsPtr) regsPtr = m._malloc(96);
+  if (!regsPtr) regsPtr = m._malloc(128);
+  const sid = !!m._eng_sid_regs;
+  const size = sid ? 32 : 20;
   const step = Math.max(64, Math.round(rate / 100));
   const snaps = [];
-  let sids = 0;
+  let chips = 0;
   let got = 0;
   while (got < n) {
     const k = m._eng_render(outPtr + got * 8, Math.min(step, n - got));
     if (k <= 0) break;
     got += k;
-    sids = m._eng_sid_regs(regsPtr);
-    snaps.push((frames + got) / rate, m.HEAPU8.slice(regsPtr, regsPtr + sids * 32));
+    const c = sid ? m._eng_sid_regs(regsPtr) : m._eng_ay_regs(regsPtr);
+    if (c !== chips && snaps.length) break; // the number of chips changed: send what there is
+    chips = c;
+    snaps.push((frames + got) / rate, m.HEAPU8.slice(regsPtr, regsPtr + chips * size));
   }
-  if (snaps.length) {
+  if (snaps.length && chips) {
     const times = new Float64Array(snaps.length / 2);
-    const data = new Uint8Array(times.length * sids * 32);
+    const data = new Uint8Array(times.length * chips * size);
     for (let i = 0; i < times.length; i++) {
       times[i] = snaps[i * 2];
-      data.set(snaps[i * 2 + 1], i * sids * 32);
+      data.set(snaps[i * 2 + 1], i * chips * size);
     }
-    self.postMessage({ cmd: 'regs', gen, sids, times, data }, [times.buffer, data.buffer]);
+    self.postMessage({ cmd: 'regs', gen, kind: sid ? 'sid' : 'ay', chips, size, times, data }, [times.buffer, data.buffer]);
   }
   return got;
 }
@@ -247,6 +253,7 @@ self.onmessage = async (e) => {
         const t = Number.isFinite(d.t) ? d.t : frames / rate; // the time heard now (the UI's)
         if (m._eng_reconfigure() !== 0) throw new Error(m.UTF8ToString(m._eng_error()) || 'Player error');
         current.info = readInfo();
+        applyLimit(); // an option can change the length (the player rate of AY dumps)
         self.postMessage({ cmd: 'meta', sub: current.sub, subs: current.subs, duration: current.duration, known, info: current.info, keep: true });
         const at = Math.max(0, Math.min(t, current.duration - 0.25));
         if (at > 0 && m._eng_seek(at) === 0) frames = Math.round(at * rate);

@@ -19,6 +19,6 @@ FILES=()
 for f in "${GME_SRCS[@]}"; do FILES+=("$G/$f.cpp"); done
 FILES+=("$G/ext/emu2413.c")
 # gme_types.h (non-CMake default) enables every USE_GME_* emulator; Nuked OPN2 is CMake's default YM2612 core.
-EXTRA_EXPORTS=_eng_set_option,_eng_reconfigure link_engine gme "$NATIVE/engines/gme/gme_engine.cpp" "${FILES[@]}" -I"$G" \
+EXTRA_EXPORTS=_eng_set_option,_eng_reconfigure,_eng_ay_regs,_eng_mute link_engine gme "$NATIVE/engines/gme/gme_engine.cpp" "${FILES[@]}" -I"$G" \
   -DHAVE_ZLIB_H -DBLARGG_LITTLE_ENDIAN=1 -DVGM_YM2612_NUKED -DLIBGME_VISIBILITY -fwrapv \
   -sUSE_ZLIB=1 -sDEFAULT_TO_CXX=1 -Wno-deprecated-register -Wno-deprecated -Wno-unused-value

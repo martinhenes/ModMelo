@@ -349,6 +349,7 @@ const ENGINE_LIBS = {
   tfmx: 'libtfmxaudiodecoder 1.0.14',
   asap: 'ASAP 8.0.1',
   pt3: 'pt3player (Volutar) · Ayumi',
+  ayreg: 'Ayumi · LH5 (StSound)',
   psgplay: 'psgplay 1.0.1',
   decoders: 'minimp3 · WavPack 5.9 · Speex 1.2.1 · QOA'
 };
@@ -425,10 +426,13 @@ class ChipEngine extends EventTarget {
     }
   }
 
-  // SID view: register snapshots from the worker while it is open
+  // SID / AY view: register snapshots from the worker while it is open
   setRegs(on) {
     if (this.worker) this.worker.postMessage({ cmd: 'regs', on });
-    if (!on) sidView.clear();
+    if (!on) {
+      sidView.clear();
+      ayView.clear();
+    }
   }
 
   sidMuted(sid, voice) {
@@ -440,7 +444,8 @@ class ChipEngine extends EventTarget {
     if (on) this.sidMutes.add(sid * 4 + voice);
     else this.sidMutes.delete(sid * 4 + voice);
     if (this.worker) this.worker.postMessage({ cmd: 'mute', sid, voice, on });
-    sidView.kick();
+    if (ayView.on) ayView.kick();
+    else sidView.kick();
   }
 
   // The song time heard now: the last position from the worklet plus the time since
@@ -488,6 +493,7 @@ class ChipEngine extends EventTarget {
       if (!d.keep) {
         this._t = 0; // keep: the same subsong set up again (engine options)
         sidView.clear();
+        ayView.clear();
       }
       this._gen++;
       if (this._load) {
@@ -498,7 +504,7 @@ class ChipEngine extends EventTarget {
       this.emit('subsong');
       this.emit('timeupdate');
     } else if (d.cmd === 'regs') {
-      sidView.push(d);
+      (d.kind === 'ay' ? ayView : sidView).push(d);
     } else if (d.cmd === 'error') {
       this.fail(d.message);
     }
@@ -2140,6 +2146,17 @@ const CHIP_ENGINES = {
       { key: 'chip', id: 1, label: 'ep.psgChip', kind: 'select', def: 0, options: [[0, '=AY-3-8912'], [1, '=Yamaha YM2149']], hint: 'ep.psgChipHint' },
       { key: 'layout', id: 2, label: 'ep.layout', kind: 'select', def: 0, options: [[0, '=ABC'], [1, '=ACB'], [2, '=BAC'], [3, 'opt.mono']], hint: 'ep.layoutHint' },
       { key: 'clock', id: 3, label: 'ep.chipClock', kind: 'select', def: 0, options: [[0, '=ZX Spectrum 128 · 1.77 MHz'], [1, '=Pentagon · 1.75 MHz'], [2, '=Atari ST · 2 MHz']] }
+    ]
+  },
+  ayreg: {
+    name: 'AY register dumps',
+    lib: ENGINE_LIBS.ayreg,
+    desc: 'eng.ayreg',
+    opts: [
+      { key: 'chip', id: 1, label: 'ep.psgChip', kind: 'select', def: 0, options: [[0, 'opt.song'], [1, '=AY-3-8912'], [2, '=Yamaha YM2149']], hint: 'ep.psgChipHint' },
+      { key: 'layout', id: 2, label: 'ep.layout', kind: 'select', def: 0, options: [[0, 'opt.song'], [1, '=ABC'], [2, '=ACB'], [3, '=BAC'], [4, 'opt.mono']], hint: 'ep.layoutHint' },
+      { key: 'clock', id: 3, label: 'ep.chipClock', kind: 'select', def: 0, options: [[0, 'opt.song'], [1, '=ZX Spectrum 128 · 1.77 MHz'], [2, '=Pentagon · 1.75 MHz'], [3, '=Atari ST · 2 MHz']] },
+      { key: 'rate', id: 4, label: 'ep.playerRate', kind: 'select', def: 0, options: [[0, 'opt.song'], [1, '=50 Hz'], [2, '=Pentagon · 48.83 Hz']], hint: 'ep.playerRateHint' }
     ]
   },
   hively: {
@@ -4840,6 +4857,7 @@ const sidView = {
   stop() {
     if (this.on) chip.setRegs(false);
     this.on = false;
+    this.built = ''; // the AY view may use the page next
     cancelAnimationFrame(this.raf);
     this.raf = 0;
   },
@@ -4866,7 +4884,7 @@ const sidView = {
       this.gen = d.gen;
       this.snaps = [];
     }
-    const size = d.sids * 32;
+    const size = d.chips * d.size;
     for (let i = 0; i < d.times.length; i++) this.snaps.push({ t: d.times[i], regs: d.data.subarray(i * size, (i + 1) * size) });
     if (this.snaps.length > 600) this.snaps.splice(0, this.snaps.length - 600);
   },
@@ -5175,6 +5193,281 @@ const sidView = {
   }
 };
 
+// ---------------------------------------------------------------------------
+// AY view: the same screen for the AY-3-8910 / YM2149 (ZX Spectrum, Amstrad CPC, Atari ST):
+// oscilloscopes of the output and of channels A, B, C of every chip (drawn from the registers:
+// the tone's square and the noise, as loud as the volume or the envelope; click a channel to
+// mute it), the tune's data and the registers of every chip (TurboSound: two). The engines
+// send a snapshot every 10 ms of song time, see native/common/ay_regs.h.
+// ---------------------------------------------------------------------------
+const AY = {
+  size: 20,
+  // envelope shapes R13 0..15
+  shapes: ['╲▁▁▁', '╲▁▁▁', '╲▁▁▁', '╲▁▁▁', '╱▁▁▁', '╱▁▁▁', '╱▁▁▁', '╱▁▁▁', '╲╲╲╲', '╲▁▁▁', '╲╱╲╱', '╲▔▔▔', '╱╱╱╱', '╱▔▔▔', '╱╲╱╲', '╱▁▁▁'],
+  // the shapes' three segments: 0 falling, 1 rising, 2 low, 3 high (as ay_env_level)
+  segs: [[0, 2, 2], [0, 2, 2], [0, 2, 2], [0, 2, 2], [1, 2, 2], [1, 2, 2], [1, 2, 2], [1, 2, 2],
+    [0, 0, 0], [0, 2, 2], [0, 1, 0], [0, 3, 3], [1, 1, 1], [1, 3, 3], [1, 0, 1], [1, 2, 2]]
+};
+
+const ayHz = (hz) => (!isFinite(hz) || hz <= 0 ? '—' : hz >= 10000 ? `${(hz / 1000).toFixed(1)} kHz` : hz >= 100 ? `${Math.round(hz)} Hz` : `${hz.toFixed(1)} Hz`);
+const ayMHz = (clock) => `${(clock / 1e6).toFixed(clock % 1000 ? 4 : 2)} MHz`;
+
+const ayView = Object.assign(Object.create(sidView), {
+  on: false,
+  raf: 0,
+  snaps: [], // [{t, regs: Uint8Array(20 * chips)}], oldest first
+  gen: -1,
+  env: [],
+  envT: -1,
+  built: '',
+  cells: new Map(),
+  td: null,
+  noise: null,
+
+  applies() {
+    const info = chip.meta && chip.meta.info;
+    return media === chip && chip.loaded && !!(info && info.ay);
+  },
+
+  // clicks (mute) are handled by sidView.bind on the same element
+  bind() {
+    this.wrap = $('#sidView');
+    new ResizeObserver(() => this.on && this.kick()).observe(this.wrap);
+    document.addEventListener('visibilitychange', () => this.on && this.kick());
+  },
+
+  envelopes() {}, // the engines report the envelope's level
+
+  // A chip's registers as the view needs them
+  parse(R) {
+    const clock = (R[16] | (R[17] << 8) | (R[18] << 16) | (R[19] << 24)) >>> 0 || 1773400;
+    const env = R[14] / 31;
+    return {
+      clock,
+      ym: !!(R[15] & 1),
+      noiseP: R[6] & 31,
+      envP: R[11] | (R[12] << 8),
+      shape: R[13] & 15,
+      envLvl: R[14],
+      mixer: R[7],
+      ch: [0, 1, 2].map((i) => {
+        const period = R[i * 2] | ((R[i * 2 + 1] & 15) << 8);
+        const envOn = !!(R[8 + i] & 16);
+        return {
+          period,
+          tone: !(R[7] & (1 << i)),
+          noise: !(R[7] & (8 << i)),
+          envOn,
+          vol: R[8 + i] & 15,
+          lvl: envOn ? env : (R[8 + i] & 15) / 15
+        };
+      })
+    };
+  },
+
+  noteOf(period, clock) {
+    if (!period) return '···';
+    const midi = Math.round(69 + 12 * Math.log2(clock / (16 * period) / 440));
+    if (midi < 0 || midi > 127) return '···';
+    return `${SV.notes[midi % 12]}${Math.floor(midi / 12) - 1}`;
+  },
+
+  modeOf(c) {
+    const m = [c.tone ? 'T' : '', c.noise ? 'N' : ''].filter(Boolean).join('+') || '—';
+    return c.envOn ? `${m} · E` : m;
+  },
+
+  chName(s, i, chips) {
+    return `${chips > 1 ? s + 1 : ''}${'ABC'[i]}`;
+  },
+
+  // ---- the page, built again when the tune (or its number of chips) changes
+  build(chips, st0) {
+    const meta = chip.meta;
+    const info = (meta && meta.info) || {};
+    const t = currentTrack();
+    this.cells.clear();
+    const dl = (k, v) => (v ? `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '');
+    const ym = st0 ? st0.ym : /YM/i.test(info.chip || '');
+    const chipName = ym ? 'YM2149' : 'AY-3-8912';
+    const beeper = info.channels === 4; // an .ay file: the ZX Spectrum's beeper too
+    const voices = [];
+    for (let s = 0; s < chips; s++) {
+      for (let v = 0; v < 3; v++) {
+        voices.push(`<button type="button" class="sv-voice" data-sid="${s}" data-voice="${v}">
+          <span class="sv-voice-h"><b>${this.chName(s, v, chips)}</b><span class="sv-vnote mono"></span><span class="sv-vwave"></span><span class="sv-vmute">${esc(T('sv.muted'))}</span></span>
+          <span class="sv-voice-b"><canvas class="sv-vcanvas"></canvas><span class="sv-env"><i></i></span></span>
+        </button>`);
+      }
+    }
+    const rows = [['note', T('sv.note')], ['period', T('ay.period')], ['freq', T('sv.freq')], ['vol', T('sv.volume')], ['mix', T('ay.mixer')]];
+    const tables = [];
+    for (let s = 0; s < chips; s++) {
+      const cols = [0, 1, 2].map((v) => this.chName(s, v, chips));
+      tables.push(`<div class="sv-chip pv-side">
+        <div class="sv-chip-h"><span class="label-sm">${ym ? 'YM' : 'AY'} ${s + 1}</span><span class="sv-chip-sub mono"></span>
+          ${beeper && !s ? `<button type="button" class="sv-dig" data-sid="0" data-voice="3" title="${esc(T('ay.beeperTip'))}">${esc(T('ay.beeper'))}</button>` : ''}</div>
+        <table class="sv-regs ay-regs mono"><thead><tr><th></th>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(([k, l]) => `<tr data-row="${k}"><th>${esc(l)}</th>${[0, 1, 2].map(() => '<td></td>').join('')}</tr>`).join('')}</tbody></table>
+        <div class="sv-filter pv-status"></div>
+      </div>`);
+    }
+    const sub = meta && meta.subs > 1 ? T('sub.label', { n: meta.sub + 1, total: meta.subs }) : '';
+    const name = (meta && meta.subs > 1 && info.subsongNames && info.subsongNames[meta.sub]) || '';
+    const clock = st0 ? st0.clock : 0;
+    this.wrap.innerHTML = `
+      <div class="pv-top">
+        <div class="pv-name"><span class="fmt-badge chip">${ym ? 'YM' : 'AY'}</span>
+          <div class="ellip"><div class="pv-title ellip">${esc(info.title || (t && t.title) || '')}</div>
+          <div class="pv-type ellip">${esc([info.artist, info.copyright, name, sub].filter(Boolean).join(' · '))}</div></div></div>
+      </div>
+      <div class="sv-scopes">
+        <div class="sv-out"><span class="sv-cap label-sm">${esc(T('sv.output'))}</span><canvas class="sv-ocanvas"></canvas></div>
+        <div class="sv-voices">${voices.join('')}</div>
+      </div>
+      <div class="sv-body">
+        <div class="pv-side sv-info">
+          <div class="label-sm pv-side-h">${esc(T('sv.tune'))}</div>
+          <dl class="tech sv-tech">
+            ${dl(T('sv.format'), info.format || '')}
+            ${dl(T('ay.system'), info.system || '')}
+            ${dl(T('ay.chip'), chips > 1 ? `${chips}× ${chipName} (TurboSound)` : chipName)}
+            ${dl(T('sv.clock'), clock ? ayMHz(clock) : '')}
+            ${dl(T('ay.channels'), String(chips * 3 + (beeper ? 1 : 0)))}
+            ${dl(T('ay.timer'), info.timer || '')}
+            ${dl(T('ay.player'), info.player || '')}
+            ${dl(T('ay.comment'), info.comment || '')}
+          </dl>
+        </div>
+        <div class="sv-chips">${tables.join('')}</div>
+      </div>`;
+    this.out = this.wrap.querySelector('.sv-ocanvas');
+    this.voiceEls = [...this.wrap.querySelectorAll('.sv-voice')].map((el) => ({
+      el,
+      note: el.querySelector('.sv-vnote'),
+      wave: el.querySelector('.sv-vwave'),
+      canvas: el.querySelector('.sv-vcanvas'),
+      env: el.querySelector('.sv-env i')
+    }));
+    this.chipEls = [...this.wrap.querySelectorAll('.sv-chip')].map((el) => ({
+      el,
+      sub: el.querySelector('.sv-chip-sub'),
+      dig: el.querySelector('.sv-dig'),
+      rows: Object.fromEntries(rows.map(([k]) => [k, [...el.querySelectorAll(`tr[data-row="${k}"] td`)]])),
+      cols: [0, 1, 2].map((v) => [...el.querySelectorAll(`tbody td:nth-child(${v + 2}), thead th:nth-child(${v + 2})`)]),
+      status: el.querySelector('.sv-filter')
+    }));
+  },
+
+  draw() {
+    const meta = chip.meta;
+    const info = (meta && meta.info) || {};
+    const snap = this.current();
+    const chips = snap ? Math.max(1, snap.regs.length / AY.size) : 1;
+    const regs = snap ? snap.regs : new Uint8Array(chips * AY.size);
+    const st = [];
+    for (let s = 0; s < chips; s++) st.push(this.parse(regs.subarray(s * AY.size, (s + 1) * AY.size)));
+    const key = `ay|${chips}|${meta && meta.sub}|${info.title}|${info.chip}|${st[0].ym}|${snap ? st[0].clock : 0}`;
+    if (this.built !== key || !this.wrap.firstElementChild) {
+      this.built = key;
+      this.build(chips, snap ? st[0] : null);
+    }
+    const accent = viz.accent || '#2f7bff';
+
+    this.scope(this.out, accent);
+    this.voiceEls.forEach((ve, v) => {
+      const s = v / 3 | 0;
+      const c = st[s].ch[v % 3];
+      const muted = chip.sidMuted(s, v % 3);
+      const lvl = muted ? 0 : c.lvl;
+      ve.el.classList.toggle('muted', muted);
+      ve.el.classList.toggle('gate', !muted && lvl > 0 && (c.tone || c.noise || c.envOn));
+      this.set(ve.note, c.tone ? this.noteOf(c.period, st[s].clock) : '···');
+      this.set(ve.wave, this.modeOf(c));
+      ve.env.style.transform = `scaleY(${lvl.toFixed(3)})`;
+      this.ayScope(ve.canvas, st[s], c, lvl, v, accent);
+    });
+
+    this.chipEls.forEach((ce, s) => {
+      const S = st[s];
+      this.set(ce.sub, `${S.ym ? 'YM2149' : 'AY-3-8912'} · ${ayMHz(S.clock)}`);
+      if (ce.dig) ce.dig.classList.toggle('off', chip.sidMuted(0, 3));
+      for (let v = 0; v < 3; v++) {
+        const c = S.ch[v];
+        this.set(ce.rows.note[v], this.noteOf(c.period, S.clock));
+        this.set(ce.rows.period[v], svHex(c.period, 3));
+        this.set(ce.rows.freq[v], c.period ? ayHz(S.clock / (16 * c.period)) : '—');
+        this.set(ce.rows.vol[v], c.envOn ? `E ${S.envLvl >> 1}` : String(c.vol));
+        // mixer: tone, noise, envelope
+        const bits = [[c.tone, 'T'], [c.noise, 'N'], [c.envOn, 'E']].map(([on, l]) => `<i class="${on ? 'on' : ''}">${l}</i>`).join('');
+        const cell = ce.rows.mix[v];
+        if (this.cells.get(cell) !== bits) {
+          this.cells.set(cell, bits);
+          cell.innerHTML = bits;
+        }
+        const quiet = !c.lvl || !(c.tone || c.noise || c.envOn);
+        const muted = chip.sidMuted(s, v);
+        for (const el of ce.cols[v]) {
+          el.classList.toggle('quiet', quiet);
+          el.classList.toggle('muted', muted);
+        }
+      }
+      const f = `<span>${esc(T('ay.noise'))} <b>${svHex(S.noiseP, 2)}</b> ${esc(ayHz(S.clock / (16 * Math.max(1, S.noiseP))))}</span>` // period 0 runs as 1
+        + `<span>${esc(T('ay.envelope'))} <b>${svHex(S.envP, 4)}</b> ${esc(ayHz(S.clock / (256 * Math.max(1, S.envP))))}</span>`
+        + `<span>${esc(T('ay.shape'))} <b class="ay-shape">${AY.shapes[S.shape]}</b> ${svHex(S.shape, 1)}</span>`
+        + `<span>${esc(T('ay.level'))} <b>${S.envLvl >> 1}</b></span>`
+        + `<span>${esc(T('ay.mixer'))} <b>${svHex(S.mixer, 2)}</b></span>`;
+      if (this.cells.get(ce.status) !== f) {
+        this.cells.set(ce.status, f);
+        ce.status.innerHTML = f;
+      }
+    });
+  },
+
+  // Level of an envelope shape at x (0..2: two of its repeating periods), -1..1
+  envWave(shape, x) {
+    const i = 32 + Math.min(63, Math.floor(x * 32));
+    const seg = AY.segs[shape][i >> 5];
+    const k = i & 31;
+    const lvl = seg === 0 ? 31 - k : seg === 1 ? k : seg === 2 ? 0 : 31;
+    return (lvl / 31) * 2 - 1;
+  },
+
+  // Two periods of the channel's tone (square), noise where it is on, as loud as its level;
+  // with neither, the envelope itself when it runs fast enough to be heard (a "buzzer")
+  ayScope(canvas, S, c, lvl, v, color) {
+    const { c: g, w, h } = this.fit(canvas);
+    if (!w || !h) return;
+    this.grid(g, w, h);
+    if (!this.noise) this.noise = Float32Array.from({ length: 256 }, () => Math.random() * 2 - 1);
+    const steps = Math.max(40, Math.floor(w / 1.5));
+    const amp = (h / 2 - 3) * lvl;
+    const shift = Math.floor(performance.now() / 33) * 7 + v * 31;
+    const buzzer = !c.tone && !c.noise && c.envOn && S.envP > 0 && S.envP < 512 && [8, 10, 12, 14].includes(S.shape);
+    // noise steps over the picture: as many as fit in two tone periods, or a fixed number
+    const nSteps = c.tone ? Math.max(2, Math.min(steps, (2 * c.period) / Math.max(1, S.noiseP))) : 24;
+    g.strokeStyle = lvl > 0.02 ? color : '#2c3446';
+    g.lineWidth = 1.6;
+    g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const x = i / steps;
+      let val = 0;
+      if (buzzer) val = this.envWave(S.shape, x * 2);
+      else if (c.tone || c.noise) {
+        const tone = !c.tone || (x * 2) % 1 < 0.5;
+        const noise = !c.noise || this.noise[(Math.floor(x * nSteps) + shift) & 255] > 0;
+        val = tone && noise ? 1 : -1;
+      }
+      const px = x * w;
+      const y = h / 2 - val * (buzzer ? h / 2 - 3 : amp);
+      if (i) g.lineTo(px, y);
+      else g.moveTo(px, y);
+    }
+    g.stroke();
+  }
+});
+
 const patternView = {
   metaKey: null,
   follow: true,
@@ -5265,7 +5558,7 @@ const patternView = {
   },
 
   active() {
-    if (sidView.applies()) return false; // the SID view instead
+    if (sidView.applies() || ayView.applies()) return false; // the SID or AY view instead
     return media === tracker ? !!(tracker.loaded && tracker.meta) : liveSrc.isOn();
   },
 
@@ -5285,11 +5578,14 @@ const patternView = {
   },
 
   show() {
-    if (sidView.applies()) {
-      sidView.show();
+    const regView = sidView.applies() ? sidView : ayView.applies() ? ayView : null;
+    if (regView) {
+      (regView === sidView ? ayView : sidView).stop();
+      regView.show();
       return;
     }
     sidView.hide();
+    ayView.hide();
     const on = this.active();
     $('#view-pattern').classList.toggle('is-empty', !on);
     $('#view-pattern').classList.toggle('pv-live', on && this.src === liveSrc);
@@ -7068,6 +7364,7 @@ function bindEvents() {
   $('#npPatternLink').addEventListener('click', () => showView('pattern'));
   patternView.bind();
   sidView.bind();
+  ayView.bind();
   liveSrc.bind();
   archivesView.bind();
 

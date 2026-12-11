@@ -20,6 +20,8 @@ const ENGINE_FORMATS = {
   stsound: 'ym',
   // ZX Spectrum Pro Tracker 3 / Vortex Tracker II
   pt3: 'pt3',
+  // ZX Spectrum AY register dumps and Fuxoft AY Language
+  ayreg: 'psg vtx fxm',
   psgplay: 'sndh',
   decoders: 'mp1 mp2 wv spx qoa'
 };
@@ -51,7 +53,7 @@ const FORMAT_NAMES = {
   vgm: 'Video Game Music', vgz: 'Video Game Music', ay: 'ZX Spectrum AY', ym: 'Atari ST YM',
   sndh: 'Atari ST SNDH', hvl: 'HivelyTracker', ahx: 'AHX', mp1: 'MPEG-1 Layer I',
   mp2: 'MPEG-1 Layer II', wv: 'WavPack', spx: 'Speex', qoa: 'QOA',
-  pt3: 'Pro Tracker 3 (ZX Spectrum)', tfx: 'TFMX', tfm: 'TFMX', mdat: 'TFMX', tfmx: 'TFMX', dns: 'Dynamic Synthesizer', mcmd: 'MCMD',
+  pt3: 'Pro Tracker 3 (ZX Spectrum)', psg: 'ZX Spectrum PSG', vtx: 'Vortex VTX', fxm: 'Fuxoft AY Language', tfx: 'TFMX', tfm: 'TFMX', mdat: 'TFMX', tfmx: 'TFMX', dns: 'Dynamic Synthesizer', mcmd: 'MCMD',
   hip: 'Hippel TFMX', sog: 'Hippel TFMX', hipc: 'Hippel COSO', soc: 'Hippel COSO', hip7: 'Hippel 7V', s7g: 'Hippel 7V',
   fc: 'Future Composer', fc3: 'Future Composer', fc4: 'Future Composer', fc13: 'Future Composer', fc14: 'Future Composer', smod: 'Future Composer'
 };
