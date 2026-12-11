@@ -288,6 +288,12 @@ I18N.add('el', {
   'set.barVuHint': 'Μικρός στερεοφωνικός μετρητής στάθμης δίπλα στην ένταση',
   'set.smooth': 'Ομαλά κινούμενα',
   'set.smoothHint': 'Αναλυτής και patterns με τον πλήρη ρυθμό καρέ της οθόνης. Χρησιμοποιεί περισσότερη CPU.',
+  'set.specSpeed': "Ταχύτητα φάσματος",
+  'set.specSpeedHint': "Πόσο γρήγορα ανεβαίνει και πέφτει το φάσμα του αναλυτή με τη μουσική",
+  'set.specSpeed.slow': "Αργή",
+  'set.specSpeed.normal': "Κανονική",
+  'set.specSpeed.fast': "Γρήγορη",
+  'set.specSpeed.instant': "Άμεση",
   'about.info': 'Έκδοση {version}\n{platform} {arch}\nΔεδομένα: {data}',
 
   // Shortcuts table

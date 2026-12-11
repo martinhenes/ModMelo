@@ -291,6 +291,12 @@ I18N.add('sv', {
   'set.barVuHint': 'Liten stereonivåmätare bredvid volymen',
   'set.smooth': 'Mjuka animationer',
   'set.smoothHint': 'Analys och patterns i skärmens fulla bildfrekvens. Använder mer CPU.',
+  'set.specSpeed': "Spektrumhastighet",
+  'set.specSpeedHint': "Hur snabbt analysatorns spektrum stiger och faller med musiken",
+  'set.specSpeed.slow': "Långsam",
+  'set.specSpeed.normal': "Normal",
+  'set.specSpeed.fast': "Snabb",
+  'set.specSpeed.instant': "Direkt",
   'about.info': 'Version {version}\n{platform} {arch}\nData: {data}',
 
   // Kortkommandon

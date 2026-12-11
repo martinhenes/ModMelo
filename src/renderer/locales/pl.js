@@ -288,6 +288,12 @@ I18N.add('pl', {
   'set.barVuHint': 'Mały wskaźnik poziomu stereo obok głośności',
   'set.smooth': 'Płynne animacje',
   'set.smoothHint': 'Analizator i patterny z pełną częstotliwością odświeżania ekranu. Bardziej obciąża procesor.',
+  'set.specSpeed': "Szybkość widma",
+  'set.specSpeedHint': "Jak szybko widmo w analizatorze rośnie i opada z muzyką",
+  'set.specSpeed.slow': "Wolna",
+  'set.specSpeed.normal': "Normalna",
+  'set.specSpeed.fast': "Szybka",
+  'set.specSpeed.instant': "Natychmiastowa",
   'about.info': 'Wersja {version}\n{platform} {arch}\nDane: {data}',
 
   // Shortcuts table

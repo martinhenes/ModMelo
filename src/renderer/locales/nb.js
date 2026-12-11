@@ -291,6 +291,12 @@ I18N.add('nb', {
   'set.barVuHint': 'Liten stereonivåmåler ved siden av volumet',
   'set.smooth': 'Jevne animasjoner',
   'set.smoothHint': 'Analyse og patterns med skjermens fulle bildefrekvens. Bruker mer CPU.',
+  'set.specSpeed': "Spektrumhastighet",
+  'set.specSpeedHint': "Hvor raskt spekteret i analysatoren stiger og faller med musikken",
+  'set.specSpeed.slow': "Langsom",
+  'set.specSpeed.normal': "Normal",
+  'set.specSpeed.fast': "Rask",
+  'set.specSpeed.instant': "Umiddelbar",
   'about.info': 'Versjon {version}\n{platform} {arch}\nData: {data}',
 
   // Hurtigtaster

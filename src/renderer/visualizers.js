@@ -6,6 +6,8 @@
     ready, playing, now, dpr-independent data:
     freq (dB, Float32Array), binHz, chan() -> {L, R, binHz} per-channel spectra,
     tdL / tdR (time domain, -1..1), sampleRate, accent (#rrggbb), mem(key, init)
+    fall: multiplies per-frame fall rates (the Spectrum speed setting and the time since the
+    last frame), so bars fall alike at 30 and 60 fps
   Spectrum type 1 and oscilloscope type 1 live in renderer.js (drawSpectrum / drawScope).
 */
 (function () {
@@ -90,12 +92,12 @@
 
     for (let i = 0; i < n; i++) {
       const v = normBar(b[i]);
-      m.lvl[i] = Math.max(v, m.lvl[i] - 0.02);
+      m.lvl[i] = Math.max(v, m.lvl[i] - 0.02 * env.fall);
       if (m.lvl[i] >= m.pk[i]) {
         m.pk[i] = m.lvl[i];
         m.pkT[i] = env.now;
       } else if (env.now - m.pkT[i] > 700) {
-        m.pk[i] = Math.max(m.lvl[i], m.pk[i] - 0.012);
+        m.pk[i] = Math.max(m.lvl[i], m.pk[i] - 0.012 * env.fall);
       }
     }
 
@@ -196,13 +198,14 @@
     g.textBaseline = 'top';
     for (let i = 0; i < n; i++) {
       const v = normBar(b[i]);
-      m.lvl[i] = Math.max(v, m.lvl[i] * 0.9 + v * 0.1, m.lvl[i] - 0.025);
+      const keep = Math.pow(0.9, env.fall);
+      m.lvl[i] = Math.max(v, m.lvl[i] * keep + v * (1 - keep), m.lvl[i] - 0.025 * env.fall);
       if (m.lvl[i] >= m.pk[i]) {
         m.pk[i] = m.lvl[i];
         m.vel[i] = 0;
       } else {
-        m.vel[i] += 0.0009;
-        m.pk[i] = Math.max(m.lvl[i], m.pk[i] - m.vel[i]);
+        m.vel[i] += 0.0009 * env.fall;
+        m.pk[i] = Math.max(m.lvl[i], m.pk[i] - m.vel[i] * env.fall);
       }
       const x = padL + i * colW + (colW - barW) / 2;
       const bh = m.lvl[i] * ph;
@@ -297,10 +300,10 @@
     const sx = clamp(w / h, 1, 2.4); // stretch horizontally on wide panels
     let bass = 0;
     for (let i = 0; i < half; i++) {
-      m.lvl[i] = Math.max(normBar(b[i]), m.lvl[i] - 0.03);
+      m.lvl[i] = Math.max(normBar(b[i]), m.lvl[i] - 0.03 * env.fall);
       if (i < 6) bass += m.lvl[i] / 6;
     }
-    m.bass = Math.max(bass, m.bass - 0.02);
+    m.bass = Math.max(bass, m.bass - 0.02 * env.fall);
     if (env.playing) m.rot += 0.002;
     const r0 = R * (0.3 + m.bass * 0.08);
     const len = R - r0;
@@ -347,8 +350,9 @@
     for (let i = 0; i < n; i++) {
       const vl = norm(bl[i]);
       const vr = norm(br[i]);
-      m.l[i] = vl > m.l[i] ? m.l[i] * 0.4 + vl * 0.6 : Math.max(vl, m.l[i] - 0.025);
-      m.r[i] = vr > m.r[i] ? m.r[i] * 0.4 + vr * 0.6 : Math.max(vr, m.r[i] - 0.025);
+      const rise = Math.pow(0.4, env.fall);
+      m.l[i] = vl > m.l[i] ? m.l[i] * rise + vl * (1 - rise) : Math.max(vl, m.l[i] - 0.025 * env.fall);
+      m.r[i] = vr > m.r[i] ? m.r[i] * rise + vr * (1 - rise) : Math.max(vr, m.r[i] - 0.025 * env.fall);
     }
     const mid = h / 2;
     const amp = mid - 6 * dpr;

@@ -49,6 +49,7 @@ const state = {
     chipLength: 180,
     specType: 0,
     scopeType: 0,
+    specSpeed: 1, // Analyzer spectrum: 0 slow, 1 normal, 2 fast, 3 instant (SPEC_SPEEDS)
     autoSubsong: true,
     sidebar: 'auto', // auto | rail | full
     lang: 'en'
@@ -1201,7 +1202,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'autoSubsong', 'lang', 'radio'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'autoSubsong', 'lang', 'radio'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -3988,6 +3989,27 @@ const viz = {
   accent: '#2f7bff'
 };
 
+// How quickly the Analyzer's spectrum follows the music: the analyser's smoothing over time,
+// its window (4096 points react sooner to drum hits, 8192 resolve the bass better) and how fast
+// bars and peak caps fall (a factor on the visualizations' rates, which are made for 60 fps)
+const SPEC_SPEEDS = [
+  { smooth: 0.85, fft: 8192, fall: 0.6 },
+  { smooth: 0.72, fft: 8192, fall: 1 },
+  { smooth: 0.45, fft: 4096, fall: 2 },
+  { smooth: 0.15, fft: 4096, fall: 3.5 }
+];
+const specSpeed = () => SPEC_SPEEDS[state.settings.specSpeed] || SPEC_SPEEDS[1];
+
+function vizApplySpeed() {
+  if (!viz.an) return;
+  const sp = specSpeed();
+  viz.an.smoothingTimeConstant = sp.smooth;
+  if (viz.an.fftSize !== sp.fft) {
+    viz.an.fftSize = sp.fft;
+    viz.freq = new Float32Array(viz.an.frequencyBinCount).fill(-120);
+  }
+}
+
 function vizEnsure() {
   if (viz.ctx) return;
   const ctx = new AudioContext({ latencyHint: 'playback' });
@@ -4011,6 +4033,7 @@ function vizEnsure() {
   viz.splitter.connect(viz.anL, 0);
   viz.splitter.connect(viz.anR, 1);
   viz.freq = new Float32Array(viz.an.frequencyBinCount);
+  vizApplySpeed();
   viz.tdL = new Float32Array(viz.anL.fftSize);
   viz.tdR = new Float32Array(viz.anR.fftSize);
 }
@@ -4353,6 +4376,8 @@ function vizFrame(now) {
   const active = playing || now - viz.lastActive < 1500;
   const onAnalyzer = state.view === 'analyzer';
   const full = onAnalyzer && state.settings.smoothAnim;
+  // Falling bars move by the time since the last frame (30 or 60 fps, or a frame late)
+  viz.fall = specSpeed().fall * Math.min(4, Math.max(0.25, (now - (viz.drawnAt || now - 16.7)) / 16.7));
   viz.drawnAt = now;
   const ready = viz.ctx && viz.src;
 
@@ -4427,6 +4452,7 @@ function vizEnv(ready, tdR, now) {
     ready,
     playing: !media.paused,
     now,
+    fall: viz.fall || 1, // multiplies the per-frame rates at which bars and peaks fall
     freq: viz.freq,
     binHz: viz.ctx ? viz.ctx.sampleRate / viz.an.fftSize : 1,
     sampleRate: viz.ctx ? viz.ctx.sampleRate : 48000,
@@ -4607,7 +4633,7 @@ function drawSpectrum(c, ready) {
     let v = -120;
     for (; b0 <= b1; b0++) if (viz.freq[b0] > v) v = viz.freq[b0];
     pts[i] = v;
-    viz.specPeak[i] = Math.max(v, viz.specPeak[i] - 0.35);
+    viz.specPeak[i] = Math.max(v, viz.specPeak[i] - 0.35 * (viz.fall || 1));
   }
   const grad = g.createLinearGradient(0, 4 * dpr, 0, 4 * dpr + ph);
   grad.addColorStop(0, hexA(viz.accent, 0.75));
@@ -6904,6 +6930,8 @@ function applySettings() {
   $('#setAutoSub').checked = s.autoSubsong;
   $('#setBarVu').checked = s.barVu;
   $('#setSmooth').checked = s.smoothAnim;
+  $('#setSpecSpeed').value = String(s.specSpeed);
+  vizApplySpeed();
   viz.accent = getComputedStyle(body).getPropertyValue('--accent').trim() || '#2f7bff';
   viz.specPeak = null;
   applyLayout();
@@ -7437,6 +7465,7 @@ function bindEvents() {
     setSetting('smoothAnim', e.target.checked);
     vizStart();
   });
+  $('#setSpecSpeed').addEventListener('change', (e) => setSetting('specSpeed', Number(e.target.value)));
   $('#setLang').addEventListener('change', (e) => {
     state.settings.lang = e.target.value;
     applyLanguage();

@@ -277,6 +277,12 @@ I18N.add('cs', {
   'set.barVuHint': 'Malý stereo ukazatel úrovně vedle hlasitosti',
   'set.smooth': 'Plynulé animace',
   'set.smoothHint': 'Analyzér a patterny v plné snímkové frekvenci displeje. Víc zatěžuje procesor.',
+  'set.specSpeed': "Rychlost spektra",
+  'set.specSpeedHint': "Jak rychle spektrum v Analyzátoru stoupá a klesá s hudbou",
+  'set.specSpeed.slow': "Pomalá",
+  'set.specSpeed.normal': "Normální",
+  'set.specSpeed.fast': "Rychlá",
+  'set.specSpeed.instant': "Okamžitá",
   'about.info': 'Verze {version}\n{platform} {arch}\nData: {data}',
 
   'keys.space': 'Mezerník',

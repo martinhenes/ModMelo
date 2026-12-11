@@ -291,6 +291,12 @@ I18N.add('da', {
   'set.barVuHint': 'Lille stereoniveaumåler ved siden af lydstyrken',
   'set.smooth': 'Glidende animationer',
   'set.smoothHint': 'Analyse og patterns ved skærmens fulde billedfrekvens. Bruger mere CPU.',
+  'set.specSpeed': "Spektrumhastighed",
+  'set.specSpeedHint': "Hvor hurtigt analysatorens spektrum stiger og falder med musikken",
+  'set.specSpeed.slow': "Langsom",
+  'set.specSpeed.normal': "Normal",
+  'set.specSpeed.fast': "Hurtig",
+  'set.specSpeed.instant': "Øjeblikkelig",
   'about.info': 'Version {version}\n{platform} {arch}\nData: {data}',
 
   // Genvejstabel

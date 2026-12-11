@@ -288,6 +288,12 @@ I18N.add('hu', {
   'set.barVuHint': 'Kis sztereó szintmérő a hangerő mellett',
   'set.smooth': 'Folyamatos animációk',
   'set.smoothHint': 'Analizátor és patternek a kijelző teljes képfrissítésével. Jobban terheli a processzort.',
+  'set.specSpeed': "Spektrum sebessége",
+  'set.specSpeedHint': "Milyen gyorsan emelkedik és süllyed az elemző spektruma a zenével",
+  'set.specSpeed.slow': "Lassú",
+  'set.specSpeed.normal': "Normál",
+  'set.specSpeed.fast': "Gyors",
+  'set.specSpeed.instant': "Azonnali",
   'about.info': 'Verzió {version}\n{platform} {arch}\nAdatok: {data}',
 
   // Shortcuts table

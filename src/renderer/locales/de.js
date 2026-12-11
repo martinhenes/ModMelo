@@ -274,6 +274,12 @@ I18N.add('de', {
   'set.barVuHint': 'Kleine Stereo-Pegelanzeige neben der Lautstärke',
   'set.smooth': 'Flüssige Animationen',
   'set.smoothHint': 'Analyzer und Patterns mit voller Bildrate des Displays. Braucht mehr CPU.',
+  'set.specSpeed': "Spektrum-Geschwindigkeit",
+  'set.specSpeedHint': "Wie schnell das Spektrum im Analyzer mit der Musik steigt und fällt",
+  'set.specSpeed.slow': "Langsam",
+  'set.specSpeed.normal': "Normal",
+  'set.specSpeed.fast': "Schnell",
+  'set.specSpeed.instant': "Sofort",
   'about.info': 'Version {version}\n{platform} {arch}\nDaten: {data}',
 
   'keys.space': 'Leertaste',

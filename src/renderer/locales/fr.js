@@ -274,6 +274,12 @@ I18N.add('fr', {
   'set.barVuHint': 'Petit indicateur de niveau stéréo à côté du volume',
   'set.smooth': 'Animations fluides',
   'set.smoothHint': 'Analyseur et patterns à la fréquence complète de l’écran. Utilise plus le processeur.',
+  'set.specSpeed': "Vitesse du spectre",
+  'set.specSpeedHint': "À quelle vitesse le spectre de l'analyseur monte et descend avec la musique",
+  'set.specSpeed.slow': "Lente",
+  'set.specSpeed.normal': "Normale",
+  'set.specSpeed.fast': "Rapide",
+  'set.specSpeed.instant': "Instantanée",
   'about.info': 'Version {version}\n{platform} {arch}\nDonnées : {data}',
 
   'keys.space': 'Espace',

@@ -292,6 +292,12 @@ I18N.add('en', {
   'set.barVuHint': 'Small stereo level meter next to the volume',
   'set.smooth': 'Smooth animations',
   'set.smoothHint': 'Analyzer and patterns at the full display frame rate. Uses more CPU.',
+  'set.specSpeed': "Spectrum speed",
+  'set.specSpeedHint': "How quickly the Analyzer's spectrum rises and falls with the music",
+  'set.specSpeed.slow': "Slow",
+  'set.specSpeed.normal': "Normal",
+  'set.specSpeed.fast': "Fast",
+  'set.specSpeed.instant': "Instant",
   'about.info': 'Version {version}\n{platform} {arch}\nData: {data}',
 
   // Shortcuts table

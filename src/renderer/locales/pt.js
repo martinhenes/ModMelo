@@ -288,6 +288,12 @@ I18N.add('pt', {
   'set.barVuHint': 'Pequeno medidor de nível estéreo junto ao volume',
   'set.smooth': 'Animações suaves',
   'set.smoothHint': 'Analisador e padrões na taxa total de atualização do ecrã. Usa mais CPU.',
+  'set.specSpeed': "Velocidade do espetro",
+  'set.specSpeedHint': "A rapidez com que o espetro do analisador sobe e desce com a música",
+  'set.specSpeed.slow': "Lenta",
+  'set.specSpeed.normal': "Normal",
+  'set.specSpeed.fast': "Rápida",
+  'set.specSpeed.instant': "Instantânea",
   'about.info': 'Versão {version}\n{platform} {arch}\nDados: {data}',
 
   // Shortcuts table
