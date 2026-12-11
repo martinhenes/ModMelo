@@ -970,6 +970,20 @@ window.api = {
     return path || null;
   },
   writeBytes: (path, bytes) => writeFile(path, bytes),
+  // Instrument detection results per song: <user data>/analysis/<name>.bin
+  analysisLoad: async (name) => {
+    const f = join(await userDir(), 'analysis', `${name.replace(/[^\w-]/g, '_')}.bin`);
+    if (!(await exists(f).catch(() => false))) return null;
+    return readBytes(f).catch(() => null);
+  },
+  analysisSave: async (name, bytes) => {
+    const dir = join(await userDir(), 'analysis');
+    const f = join(dir, `${name.replace(/[^\w-]/g, '_')}.bin`);
+    await mkdir(dir, { recursive: true }).catch(() => {});
+    await writeFile(`${f}.part`, bytes);
+    await rename(`${f}.part`, f);
+    return true;
+  },
   loadState: () => readJson('state.json'),
   saveState: async (s) => {
     try {

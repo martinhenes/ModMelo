@@ -230,6 +230,10 @@
 
       <!-- ---------- Pattern view (tracker modules) ---------- -->
       <section class="view is-empty" id="view-pattern">
+        <div class="pv-tabs" id="pvTabs" role="tablist">
+          <button data-pvtab="patterns" role="tab" aria-selected="true" class="active"><svg><use href="#i-grid"/></svg><span data-i18n="pv.tab.patterns">Patterns</span></button>
+          <button data-pvtab="inst" role="tab" aria-selected="false"><svg><use href="#i-music"/></svg><span data-i18n="pv.tab.inst">Detect instruments</span></button>
+        </div>
         <div class="now-empty pv-empty">
           <div class="now-empty-art"><svg><use href="#i-grid"/></svg></div>
           <h2><span data-i18n="pv.title">Pattern view</span></h2>
@@ -279,6 +283,27 @@
         </div>
         <!-- SID view: instead of the patterns while C64 music plays -->
         <div class="sv" id="sidView"></div>
+        <!-- Instrument detection (tab) -->
+        <div class="iv" id="instView">
+          <div class="iv-card card">
+            <div class="iv-head">
+              <svg class="iv-icon"><use href="#i-music"/></svg>
+              <div class="iv-head-text">
+                <div class="iv-title"><span data-i18n="iv.title">Instrument detection</span></div>
+                <div class="iv-sub ellip" id="ivSub"></div>
+              </div>
+              <span class="iv-badge hidden" id="ivBadge"></span>
+            </div>
+            <div class="iv-wrap" id="ivWrap">
+              <canvas class="iv-canvas hidden" id="ivCanvas" title="Click to jump to that point" data-i18n-title="iv.seekTip"></canvas>
+              <div class="iv-empty" id="ivEmpty">
+                <div class="now-empty-art"><svg><use href="#i-music"/></svg></div>
+                <p><span data-i18n="iv.empty">Play a song and its instruments appear here as numbered sources, with exactly when each one sounds. The analysis runs on this device; nothing is sent anywhere.</span></p>
+              </div>
+            </div>
+          </div>
+          <p class="iv-note"><span data-i18n="iv.note">Sources are told apart by the shape of their spectrum, which moves up and down with the note, so one instrument stays one number whatever it plays. A bright stroke is a hit or a new note, the faint trace is the sound held; tonal sources show their notes at their height. Learned from the song itself while it plays; the results are saved with each song, so what has been analysed once is never analysed again.</span></p>
+        </div>
       </section>
 
       <!-- ---------- Online archives ---------- -->
@@ -670,6 +695,7 @@
   <script src="locales/nb.js"></script>
   <script src="locales/da.js"></script>
   <script src="visualizers.js"></script>
+  <script src="instruments.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

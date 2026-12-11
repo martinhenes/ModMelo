@@ -166,6 +166,10 @@ src/
     styles.css       styling
     renderer.js      player logic, playlist, pattern view, SceneSat, analyzer (Web Audio), settings
     tracker.worklet.js  AudioWorklet with libopenmpt: module playback, position, channel VU, pattern text
+    instruments.js   pattern view tab "Detect instruments": timeline of numbered sources, per-song memory
+    instruments.worker.js  resampling, spectra, learning the song's sounds, activations every 11.6 ms
+    instruments.core.js    semitone-band spectrum, NMF, grouping of templates into sources
+    capture.worklet.js     hands the playing audio to the worker
     i18n.js          translations (I18N.T, plurals via Intl.PluralRules)
     locales/*.js     interface strings per language (en.js is the reference; missing keys fall back to English)
 scripts/build-tauri.mjs  builds the web part into www-tauri/ (Tauri runs it itself)
@@ -226,6 +230,31 @@ Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL
 the export encoders LAME 3.100 and FAAC 2.2 LGPL and Apple's ALAC encoder Apache-2.0, the rest
 (HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi, libFLAC, libopus, libvorbis) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
+
+### Instrument detection
+
+The "Detect instruments" tab of the pattern view splits whatever plays (files, streams, modules, chip music)
+into numbered sources and shows when each one sounds – no names, no trained model, all on the device.
+`capture.worklet.js` takes the audio from the analyzer's source and sends it to `instruments.worker.js`:
+
+- the audio is resampled to 22.05 kHz and cut into spectra of 2048 samples every 256 (11.6 ms), in semitone
+  bands from E1 to D♯9 (square root of the magnitude, so quiet hi-hats still count). In semitone bands a change
+  of pitch is a shift of the spectrum;
+- after 4 s, and again every 8 s, a non-negative matrix factorisation (Kullback–Leibler, 24 templates) learns
+  the song's sounds from a sample of everything heard so far; a template ends up as roughly one note of one
+  instrument or one drum;
+- templates of one instrument are joined into a source: tonal templates when their harmonic profile (partials
+  1–8 relative to the fundamental) is the same, whatever the pitch; broad ones (drums, noise) when their outline
+  is the same at the same place; a tonal and a broad template, or a sharp hit and a held sound, never;
+- every frame gets the templates' activations, and per source its strength and pitch. Templates that barely
+  change when the model is refined keep their source, so the numbers stay.
+
+The tab draws 15 s at a time: a bright stroke for each hit or new note, a faint trace while it sounds, notes at
+their height for tonal sources. Results are kept per song and saved – with the learned templates, so the
+sources keep their numbers – in `<user data>/analysis/` on the desktop (`window.api.analysisSave`) and in the
+browser's Cache Storage on the web and on Android. When a song plays again (from the history, or added again: the
+name comes from its file or address, not from the playlist entry), the saved results are loaded and only parts
+not analysed yet are listened to.
 
 ### Online playlists
 

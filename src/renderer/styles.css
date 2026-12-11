@@ -882,6 +882,34 @@ body.paused .eq i { animation-play-state: paused; }
   .sv-body { grid-template-columns: minmax(0, 1fr); }
   .sv-voices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Pattern view tabs: patterns | instrument detection */
+.pv-tabs { display: flex; gap: 2px; padding: 6px 12px 0; flex: none; border-bottom: 1px solid var(--line); }
+.pv-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 7px; margin-bottom: -1px; font-size: 12.5px; font-weight: 650; color: var(--text-2); border-bottom: 2px solid transparent; border-radius: 7px 7px 0 0; white-space: nowrap; }
+.pv-tabs button svg { width: 15px; height: 15px; flex: none; }
+.pv-tabs button:hover { color: var(--text); background: var(--hover); }
+.pv-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.pv-tabs[hidden] { display: none; }
+
+/* Instrument detection */
+.iv { display: none; }
+#view-pattern.tab-inst .pv, #view-pattern.tab-inst .pv-empty, #view-pattern.tab-inst .sv { display: none !important; }
+#view-pattern.tab-inst .iv { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; padding: 12px; gap: 10px; }
+.iv-card { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 12px; flex: none; }
+.iv-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.iv-icon { width: 20px; height: 20px; flex: none; color: var(--text); }
+.iv-head-text { flex: 1; min-width: 0; }
+.iv-title { font-weight: 750; font-size: 15px; }
+.iv-sub { font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.iv-badge { flex: none; font-size: 11.5px; font-weight: 650; padding: 3px 10px; border-radius: 999px; color: var(--text-2); background: var(--panel-2); border: 1px solid var(--line-2); }
+.iv-badge.live, .iv-badge.done { color: var(--ok); background: rgba(47, 213, 143, .12); border-color: rgba(47, 213, 143, .3); }
+.iv-badge.loading { color: var(--warn); background: rgba(245, 197, 66, .1); border-color: rgba(245, 197, 66, .28); }
+.iv-badge.error { color: var(--danger); background: rgba(255, 92, 108, .1); border-color: rgba(255, 92, 108, .3); }
+.iv-wrap { position: relative; min-width: 0; }
+.iv-canvas { display: block; width: 100%; cursor: pointer; touch-action: none; }
+.iv-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 12px 34px; text-align: center; }
+.iv-empty p { margin: 0; max-width: 420px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.iv-note { margin: 0 4px; font-size: 11.5px; line-height: 1.5; color: var(--text-3); }
+
 .pv { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 10px 12px 12px; gap: 8px; }
 .pv-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .pv-name { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }

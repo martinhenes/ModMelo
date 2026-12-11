@@ -37,6 +37,7 @@ const state = {
     pvScroll: 'smooth', // pattern view while following: smooth | row | page | ease
     pvCompact: false, // pattern view shows only the note of each cell (fits many more channels)
     pvLiveCh: 8, // channels of the live analysis of ordinary audio: 4 | 8 | 16 | 32
+    pvTab: 'patterns', // pattern view tab: patterns | inst (instrument detection)
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
@@ -2644,6 +2645,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
   renderPlaylist();
   renderRadioView();
   scheduleSave();
+  instView.trackChanged();
   if (track.type === 'remote') {
     // A song from an online playlist: download it now (often already prefetched)
     setLoading(true);
@@ -2727,6 +2729,7 @@ async function playStation(station) {
   renderPlaylist();
   renderRadioView();
   updateNowPlaying();
+  instView.trackChanged();
   setCover(station.favicon || null);
   await loadSource(station.url, true);
   refreshRadios();
@@ -4950,6 +4953,10 @@ const sidView = {
       this.hide();
       return;
     }
+    if (instView.tabOn()) {
+      this.stop();
+      return;
+    }
     if (document.hidden) return;
     this.draw();
     if (!chip.paused) this.kick();
@@ -5641,7 +5648,7 @@ const patternView = {
   },
 
   visible() {
-    return state.view === 'pattern' && !document.hidden && this.active();
+    return state.view === 'pattern' && !document.hidden && !instView.tabOn() && this.active();
   },
 
   reset() {
@@ -5657,6 +5664,16 @@ const patternView = {
 
   show() {
     const regView = sidView.applies() ? sidView : ayView.applies() ? ayView : null;
+    if (instView.tabOn()) {
+      // Instrument detection: the patterns (or the SID / AY view) stay as they are, hidden
+      sidView.stop();
+      ayView.stop();
+      $('#view-pattern').classList.toggle('sid-mode', !!regView);
+      $('#view-pattern').classList.toggle('is-empty', !this.active() && !regView);
+      instView.show();
+      return;
+    }
+    instView.hide();
     if (regView) {
       (regView === sidView ? ayView : sidView).stop();
       regView.show();
@@ -5968,7 +5985,9 @@ const patternView = {
 
   onPosition() {
     const p = this.src.pos;
-    if (!p || !this.active()) return;
+    // With the instrument tab open the patterns are not shown (and their meta is not read,
+    // so show() would run again on every position report)
+    if (!p || !this.active() || instView.tabOn()) return;
     if (this.metaKey !== this.src.meta) {
       if (state.view === 'pattern') this.show();
       else return;
@@ -7566,6 +7585,7 @@ function bindEvents() {
   patternView.bind();
   sidView.bind();
   ayView.bind();
+  instView.bind();
   liveSrc.bind();
   archivesView.bind();
 
