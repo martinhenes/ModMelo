@@ -817,6 +817,14 @@ function setRangeFill(input) {
   input.style.setProperty('--p', `${p}%`);
 }
 
+// Easter egg: Fluke73's music (Tony "Fluke73" Wirén) has his picture as its cover, wherever it
+// comes from: tags, archives, playlists, file names or a radio's now playing
+const FLUKE73_ART = 'img/fluke73.jpg';
+const FLUKE73_RE = /fluke[\s_-]*73/i;
+const isFluke73 = (...texts) => texts.some((x) => typeof x === 'string' && FLUKE73_RE.test(x));
+const trackIsFluke73 = (t) => !!t && isFluke73(t.artist, t.fileName, t.path, t.url, t.remote && t.remote.url, t.remote && t.remote.fileName);
+const fluke73Art = () => new URL(FLUKE73_ART, location.href).href;
+
 function setBg(el, url) {
   if (url) {
     el.style.backgroundImage = `url("${String(url).replace(/"/g, '%22')}")`;
@@ -2938,6 +2946,10 @@ async function fetchCover(track) {
 async function loadCover(track) {
   setCover(null);
   if (!track) return;
+  if (trackIsFluke73(track)) {
+    setCover(FLUKE73_ART);
+    return;
+  }
   if (track.type !== 'local') {
     if (track.favicon) setCover(track.favicon);
     return;
@@ -2984,6 +2996,7 @@ async function pumpThumbs() {
 }
 
 function thumbHtml(t) {
+  if (trackIsFluke73(t)) return `<span class="r-thumb" style="background-image:url('${FLUKE73_ART}')"></span>`;
   const th = thumbCache.get(t.id);
   if (th) return `<span class="r-thumb" style="background-image:url('${th}')"></span>`;
   if (t.type === 'stream') {
@@ -3087,7 +3100,7 @@ function nowInfo() {
     info.title = t.title;
     info.artist = t.artist || (t.type === 'module' ? T('info.trackerModule') : t.type === 'chip' ? t.codec || 'Chiptune' : t.type === 'local' ? T('info.unknownArtist') : T('pill.stream'));
     info.album = t.album || '';
-    info.art = t.type === 'stream' ? t.favicon : coverCache.get(t.id) || '';
+    info.art = trackIsFluke73(t) ? fluke73Art() : t.type === 'stream' ? t.favicon : coverCache.get(t.id) || '';
     info.tech = trackTechShort(t);
   } else if (currentStation) {
     info.title = currentStation.name;
@@ -3102,6 +3115,7 @@ function nowInfo() {
     info.artist = uniqJoin([ri.now.artist, ri.now.album]) || (radio ? radio.short : '');
     info.album = currentStation ? currentStation.name : radio ? radio.name : '';
     if (ri.now.artwork) info.art = ri.now.artwork;
+    if (isFluke73(ri.now.artist, ri.now.title)) info.art = fluke73Art();
   }
   return info;
 }
@@ -3117,9 +3131,11 @@ function updateNowPlaying() {
   $('#nowArtist').textContent = [info.artist, info.album].filter(Boolean).join(' · ');
   $('#nowTech').innerHTML = info.tech ? `<span class="dot"></span>${esc(info.tech)}` : '';
   const rinf = playingRadioInfo();
-  if (rinf && rinf.ok && rinf.now && rinf.now.artwork) setCover(rinf.now.artwork);
+  if (rinf && rinf.ok && rinf.now && isFluke73(rinf.now.artist, rinf.now.title)) setCover(FLUKE73_ART);
+  else if (rinf && rinf.ok && rinf.now && rinf.now.artwork) setCover(rinf.now.artwork);
   else if (currentStation) setCover(currentStation.favicon || null);
   else if (!t) setCover(null);
+  else if (trackIsFluke73(t)) setCover(FLUKE73_ART); // at once, also while an archive song downloads
   document.title = t || currentStation ? `${info.title} – ModMelo` : 'ModMelo';
   $('#radioLiveDot').classList.toggle('hidden', !playingRadio() || media.paused);
   $('#patternDot').classList.toggle('hidden', !(t && t.type === 'module'));
@@ -3808,7 +3824,7 @@ function renderRadioDetail() {
   $('#rReq').textContent = now && now.requestedBy ? T('radio.requestedBy', { name: now.requestedBy }) : '';
   const listeners = inf && inf.ok ? (inf.listeners ?? (now && now.listeners)) : null;
   $('#rListeners').textContent = listeners != null ? T('radio.listeners', { n: listeners }) : '';
-  setBg($('#rArt'), (now && now.artwork) || radio.logo || '');
+  setBg($('#rArt'), now && isFluke73(now.artist, now.title) ? FLUKE73_ART : (now && now.artwork) || radio.logo || '');
   tickRadio();
 
   // tabs and lists
@@ -6902,13 +6918,128 @@ const archivesView = {
 // ---------------------------------------------------------------------------
 // Views, layout & settings
 // ---------------------------------------------------------------------------
+// Easter egg (a click on Fluke73's picture): a lemming floats down under its umbrella onto the
+// player bar and walks to and fro, turning round at the window's edges. After LEM_LIFE ms of
+// walking it stops, counts down 5…1 over its head, says "oh no" and explodes. Sprites:
+// img/lemming.png, 16×16 frames (walk right 0–7, fall 8–11, umbrella 12–19, oh no 20–35,
+// explosion 36–49, digits 1–5 50–54, walk left 55–62), drawn at LEM_SCALE; the original pace,
+// one step every LEM_TICK ms
+const LEM_SCALE = 3;
+const LEM_TICK = 60;
+const LEM_LIFE = 120000;
+const LEM_MAX = 20;
+const LEM_FRAMES = 63;
+const LEM_UMBRELLA = [15, 16, 17, 18, 19, 18, 17, 16];
+const LEM_SECOND = Math.round(1000 / LEM_TICK);
+let lemLayer = null;
+
+function spawnLemming(clientX) {
+  if (!lemLayer) {
+    lemLayer = document.createElement('div');
+    lemLayer.className = 'lemmings';
+    document.body.appendChild(lemLayer);
+  }
+  if (lemLayer.childElementCount >= LEM_MAX) return;
+  const S = LEM_SCALE;
+  const size = 16 * S;
+  const sprite = (el, frame) => {
+    el.style.width = el.style.height = `${size}px`;
+    el.style.backgroundSize = `${LEM_FRAMES * size}px ${size}px`;
+    el.style.backgroundPosition = `${-frame * size}px 0`;
+  };
+  const el = document.createElement('div');
+  el.className = 'lemming';
+  sprite(el, 8);
+  const count = document.createElement('div'); // the countdown digit over its head
+  count.className = 'lemming-count';
+  count.style.top = `${-11 * S}px`;
+  count.style.left = `${Math.round(2.5 * S)}px`; // the digits sit 2.5 px left of the standing lemming's middle
+  lemLayer.appendChild(el);
+  // It stands on the player bar (or the window's bottom edge), also after the window is resized
+  const player = $('.player');
+  const ground = () => {
+    const pr = player && player.offsetParent ? player.getBoundingClientRect() : null;
+    return (pr && pr.top > size ? pr.top : innerHeight) - size;
+  };
+  let x = Math.round(clientX - size / 2);
+  let y = -size;
+  let phase = 'fall';
+  let n = 0; // ticks in the current phase
+  let walked = 0; // ticks spent walking
+  let dir = 1; // 1 right, -1 left
+  let last = performance.now();
+  let acc = 0;
+  const draw = (frame) => {
+    el.style.backgroundPosition = `${-frame * size}px 0`;
+    el.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  const step = () => {
+    if (phase === 'fall') {
+      draw(8 + (n % 4));
+      y += 3 * S;
+      if (++n >= 8) { phase = 'open'; n = 0; }
+    } else if (phase === 'open' || phase === 'float') {
+      draw(phase === 'open' ? 12 + n : LEM_UMBRELLA[n % LEM_UMBRELLA.length]);
+      y = Math.min(y + 2 * S, ground());
+      n++;
+      if (phase === 'open' && n >= 3) { phase = 'float'; n = 0; }
+      if (y >= ground()) { phase = 'walk'; n = 0; }
+    } else if (phase === 'walk') {
+      y = ground();
+      x = Math.max(0, Math.min(x, innerWidth - size)); // also when the window got smaller
+      draw((dir > 0 ? 0 : 55) + (n % 8));
+      n++;
+      if (++walked * LEM_TICK >= LEM_LIFE) {
+        phase = 'count';
+        n = 0;
+        el.appendChild(count);
+        return true;
+      }
+      x += dir * S;
+      if ((dir > 0 && x + size >= innerWidth) || (dir < 0 && x <= 0)) dir = -dir;
+    } else if (phase === 'count') {
+      const left = 5 - Math.floor(n / LEM_SECOND);
+      draw(20); // standing still
+      sprite(count, 49 + left);
+      if (++n >= 5 * LEM_SECOND) {
+        count.remove();
+        phase = 'ohno';
+        n = 0;
+      }
+    } else if (phase === 'ohno') {
+      draw(20 + n);
+      if (++n >= 16) { phase = 'boom'; n = 0; }
+    } else {
+      if (n >= 14) return false;
+      draw(36 + n);
+      n++;
+    }
+    return true;
+  };
+  const frame = (now) => {
+    if (!el.isConnected) return;
+    acc += Math.min(now - last, 1000);
+    last = now;
+    while (acc >= LEM_TICK) {
+      acc -= LEM_TICK;
+      if (!step()) {
+        el.remove();
+        return;
+      }
+    }
+    requestAnimationFrame(frame);
+  };
+  step();
+  requestAnimationFrame(frame);
+}
+
 function showView(view) {
   if (!VIEW_TITLES[view]) return;
   state.view = view;
   tracker.post('posRate', { val: trackerPosRate() });
   $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-  $('#viewTitle').textContent = T(VIEW_TITLES[view]);
+  $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
   $('#app').classList.remove('drawer-open');
   if (view === 'archives') archivesView.show();
   if (view === 'radio') {
@@ -7087,6 +7218,11 @@ function bindEvents() {
   $('#btnMiniExit').addEventListener('click', () => api.setMini(false));
   $('#btnPin').addEventListener('click', () => api.setAlwaysOnTop(!state.alwaysOnTop));
   $('#cover').addEventListener('click', () => showView('now'));
+  // A click on Fluke73's picture (wherever it shows) drops a lemming
+  document.addEventListener('click', (e) => {
+    const art = e.target instanceof Element && e.target.closest('#cover, #npCover, #rArt, .r-thumb');
+    if (art && art.style.backgroundImage.includes(FLUKE73_ART)) spawnLemming(e.clientX);
+  });
   if (api.platform === 'darwin') {
     $('.topbar').addEventListener('dblclick', (e) => {
       if (e.target === e.currentTarget || e.target.id === 'viewTitle') api.toggleMaximize();

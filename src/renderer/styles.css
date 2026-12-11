@@ -146,6 +146,17 @@ symbol .f { fill: currentColor; stroke: none; }
   min-width: 0;
   padding-left: 2px;
 }
+/* Easter egg: lemmings over the whole window (see spawnLemming) */
+.lemmings { position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden; }
+.lemming {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: url("img/lemming.png") no-repeat;
+  image-rendering: pixelated;
+  will-change: transform;
+}
+.lemming-count { position: absolute; left: 0; background: url("img/lemming.png") no-repeat; image-rendering: pixelated; }
 .tb-btn {
   width: 28px;
   height: 28px;
