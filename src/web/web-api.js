@@ -4,8 +4,9 @@
   www-web/web-api.js and loaded before renderer.js.
 
   Files picked or dropped are kept in IndexedDB (as Blobs) so the playlist survives a reload;
-  they get object URLs for playback. Radios and archives go through fetch(), so only the
-  services that allow cross-origin requests (CORS) work here; the rest report an error.
+  they get object URLs for playback. Radios and archives go through fetch(). Services that
+  send no CORS headers are read through ModMelo's proxy on sampl.cz (NO_CORS below; the
+  server side is docs/web-proxy-nginx.conf), the rest directly.
 */
 import { parseBuffer, selectCover } from 'music-metadata';
 import formats from '../shared/formats.js';
@@ -265,10 +266,43 @@ async function readMeta(path, withCover) {
 }
 
 // ---------------------------------------------------------------------------
-// Radios and archives: plain fetch (cross-origin rules of the browser apply)
+// Radios and archives: fetch, through the proxy for sites without CORS headers
 // ---------------------------------------------------------------------------
+// Sites a web page may not read (no Access-Control-Allow-Origin). The proxy forwards GET
+// requests to exactly these hosts: keep this list and the server's in step.
+const NO_CORS = new Set([
+  // archives
+  'aminet.net', 'amp.dascene.net', 'modarchive.org', 'api.modarchive.org', 'http.us.scene.org', 'files.scene.org',
+  'hvsc.brona.dk', 'www.prg.dtu.dk', 'opl.wafflenet.com', 'remix.kwed.org',
+  // radios: now playing, queues, history
+  'scenesat.com', 'ssl.radio-paralax.de:8443', 'www.rpgamers.net', 'relay.rainwave.cc', 'www.cvgm.net',
+  'scenestream.net', 'stream.hyperadio.ru'
+]);
+// /modmelo/proxy/<scheme>/<host[:port]>/<path?query>; on sampl.cz itself the same origin. For
+// testing another proxy: localStorage.modmeloProxy = 'http://localhost:8766/modmelo/proxy/'.
+const PROXY = (() => {
+  try {
+    const own = window.localStorage && localStorage.getItem('modmeloProxy');
+    if (own) return own;
+  } catch {
+    /* storage blocked */
+  }
+  return /(^|\.)sampl\.cz$/.test(location.hostname) ? `${location.origin}/modmelo/proxy/` : 'https://www.sampl.cz/modmelo/proxy/';
+})();
+
+function viaProxy(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  if (!NO_CORS.has(u.host)) return url;
+  return `${PROXY}${u.protocol.replace(':', '')}/${u.host}${u.pathname}${u.search}`;
+}
+
 async function httpGet(url, as, signal) {
-  const res = await fetch(url, { headers: { Accept: as === 'json' ? 'application/json' : '*/*' }, signal });
+  const res = await fetch(viaProxy(url), { headers: { Accept: as === 'json' ? 'application/json' : '*/*' }, signal });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   if (as === 'json') return res.json();
   if (as === 'bytes') return new Uint8Array(await res.arrayBuffer());
@@ -280,7 +314,7 @@ const ctx = {
   fetchJson: (url) => httpGet(url, 'json'),
   fetchText: (url) => httpGet(url, 'text'),
   postJson: async (url, body) => {
-    const res = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetch(viaProxy(url), { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
     return res.json();
   },
