@@ -37,6 +37,8 @@ const state = {
     pvScroll: 'smooth', // pattern view while following: smooth | row | page | ease
     pvCompact: false, // pattern view shows only the note of each cell (fits many more channels)
     pvLiveCh: 8, // channels of the live analysis of ordinary audio: 4 | 8 | 16 | 32
+    pvTab: 'patterns', // pattern view tab: patterns | inst (instrument detection)
+    instDetect: false, // the instrument detection tab is offered (experimental; off: nothing of it runs)
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
@@ -1211,7 +1213,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'autoSubsong', 'lang', 'radio'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'autoSubsong', 'instDetect', 'lang', 'radio'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -2644,6 +2646,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
   renderPlaylist();
   renderRadioView();
   scheduleSave();
+  instView.trackChanged();
   if (track.type === 'remote') {
     // A song from an online playlist: download it now (often already prefetched)
     setLoading(true);
@@ -2727,6 +2730,7 @@ async function playStation(station) {
   renderPlaylist();
   renderRadioView();
   updateNowPlaying();
+  instView.trackChanged();
   setCover(station.favicon || null);
   await loadSource(station.url, true);
   refreshRadios();
@@ -4950,6 +4954,10 @@ const sidView = {
       this.hide();
       return;
     }
+    if (instView.tabOn()) {
+      this.stop();
+      return;
+    }
     if (document.hidden) return;
     this.draw();
     if (!chip.paused) this.kick();
@@ -5641,7 +5649,7 @@ const patternView = {
   },
 
   visible() {
-    return state.view === 'pattern' && !document.hidden && this.active();
+    return state.view === 'pattern' && !document.hidden && !instView.tabOn() && this.active();
   },
 
   reset() {
@@ -5657,6 +5665,16 @@ const patternView = {
 
   show() {
     const regView = sidView.applies() ? sidView : ayView.applies() ? ayView : null;
+    if (instView.tabOn()) {
+      // Instrument detection: the patterns (or the SID / AY view) stay as they are, hidden
+      sidView.stop();
+      ayView.stop();
+      $('#view-pattern').classList.toggle('sid-mode', !!regView);
+      $('#view-pattern').classList.toggle('is-empty', !this.active() && !regView);
+      instView.show();
+      return;
+    }
+    instView.hide();
     if (regView) {
       (regView === sidView ? ayView : sidView).stop();
       regView.show();
@@ -5701,7 +5719,7 @@ const patternView = {
     const list = m.instruments.length ? m.instruments : m.samples;
     $('#pvSamplesTitle').textContent = T(m.instruments.length ? 'pv.instruments' : 'pv.samples');
     $('#pvSamples').innerHTML = list
-      .map((n, i) => `<li><span class="o-i">${hex(i + 1)}</span><span class="s-n">${esc(n) || '&nbsp;'}</span></li>`)
+      .map((n, i) => `<li><span class="o-i">${m.instNums ? m.instNums[i] : hex(i + 1)}</span><span class="s-n">${esc(n) || '&nbsp;'}</span></li>`)
       .join('');
   },
 
@@ -5951,7 +5969,14 @@ const patternView = {
   frame(ts) {
     this.raf = 0;
     if (!this.visible()) return;
-    if (this.src === liveSrc) liveSrc.tick();
+    if (this.src === liveSrc) {
+      liveSrc.tick();
+      // the instrument detection found another source: its channels change
+      if (this.metaKey !== liveSrc.meta) {
+        this.renderMeta();
+        this.layout();
+      }
+    }
     this.draw(ts);
     this.drawnAt = performance.now();
     const settling = this.vu.some((v) => v > 0.002);
@@ -5968,7 +5993,9 @@ const patternView = {
 
   onPosition() {
     const p = this.src.pos;
-    if (!p || !this.active()) return;
+    // With the instrument tab open the patterns are not shown (and their meta is not read,
+    // so show() would run again on every position report)
+    if (!p || !this.active() || instView.tabOn()) return;
     if (this.metaKey !== this.src.meta) {
       if (state.view === 'pattern') this.show();
       else return;
@@ -6270,6 +6297,10 @@ const liveSrc = {
   vu: [],
   spec: null,
   sal: new Float32Array(128),
+  det: null, // sources of the instrument detection shown as the channels, or null (estimate from the spectrum)
+  detOn: 0, // … of them sounding now
+  detVer: -1,
+  detAt: 0,
 
   bind() {
     $$('#pvLiveCh button').forEach((b) =>
@@ -6281,7 +6312,12 @@ const liveSrc = {
     );
   },
 
+  // Audio files and streams; on the desktop MP3 plays as decoded PCM through the chip engine
   isOn() {
+    if (media === chip) {
+      const t = currentTrack();
+      return !!(chip.loaded && t && pcmDecoded(t));
+    }
     return (isAudioEl(media) || media === cue) && hasSource();
   },
 
@@ -6289,12 +6325,33 @@ const liveSrc = {
     return LIVE_LAYOUTS[state.settings.pvLiveCh] || LIVE_LAYOUTS[8];
   },
 
-  // A new song, stream or channel count starts a fresh "module"
+  // The instrument detection's sources for the song that plays (Settings → Instrument detection,
+  // MP3 and WAV), once it has told some apart; null: the channels are estimated from the spectrum
+  detSources() {
+    if (!instView.applies()) return null;
+    const song = instView.song;
+    if (!song || song.key !== instView.songKey()) return null;
+    const rows = instView.rowsOf(song).slice(0, 32);
+    return rows.length ? { song, rows } : null;
+  },
+
+  // A new song, stream or channel count (or another source found) starts a fresh "module"
   ensureMeta() {
     const t = currentTrack();
-    const key = `${(t && t.id) || ''}|${(currentStation && currentStation.url) || ''}|${state.settings.pvLiveCh}`;
-    if (key === this.key && this.meta) return;
+    const det = this.detSources();
+    const key = `${(t && t.id) || ''}|${(currentStation && currentStation.url) || ''}|${det ? 'det:' + det.rows.map((r) => `${r.id}${r.pitched ? 't' : ''}`).join(',') : state.settings.pvLiveCh}`;
+    if (key === this.key && this.meta) {
+      if (det) this.det = det;
+      return;
+    }
     this.key = key;
+    this.det = det;
+    this.detVer = -1;
+    $('#view-pattern').classList.toggle('pv-det', !!det);
+    if (det) {
+      this.ensureDetMeta(t, det);
+      return;
+    }
     const roles = this.layout();
     const count = {};
     const names = roles.map((r) => {
@@ -6327,9 +6384,97 @@ const liveSrc = {
     this.pos = null;
   },
 
+  ensureDetMeta(t, det) {
+    const dur = media.duration;
+    const pats = isFinite(dur) && dur > 0 ? Math.max(1, Math.ceil(dur / (64 * LIVE_ROW))) : 256;
+    this.meta = {
+      title: t ? t.title : '',
+      type: 'LIVE',
+      typeLong: T('pv.detType'),
+      tracker: T('pv.detNote'),
+      channels: det.rows.map((r) => `#${r.id}`),
+      orders: Array.from({ length: pats }, (_, i) => i % 256),
+      patternRows: new Array(256).fill(64),
+      // the instrument column carries the source's number
+      instruments: det.rows.map((r) => (r.pitched ? T('pv.detTonal', { n: r.id, lo: instNoteName(r.lo), hi: instNoteName(r.hi) }) : T('pv.detPerc', { n: r.id }))),
+      instNums: det.rows.map((r) => String(r.id).padStart(2, '0')),
+      samples: [],
+      canMute: false,
+      rowsPerBeat: 4,
+      rowsPerMeasure: 16
+    };
+    this.rows.clear();
+    this.voices = det.rows.map(() => null);
+    this.vu = new Array(det.rows.length * 2).fill(0);
+    this.bands = {};
+    this.lastRow = -1;
+    this.pos = null;
+  },
+
+  // Row abs (LIVE_ROW seconds) from the detection: a note where a source starts to sound or moves to
+  // another pitch, a note-off where it stops; empty where nothing changes or nothing is analysed yet
+  detCells(abs) {
+    const { song, rows } = this.det;
+    const j0 = Math.floor((abs * LIVE_ROW) / INST.HOP);
+    const j1 = Math.floor(((abs + 1) * LIVE_ROW) / INST.HOP);
+    return rows.map((r) => {
+      const before = instView.at(song, r.id, j0 - 1);
+      let prevA = before ? before[0] : 0;
+      let prevP = before ? before[1] : 0;
+      let seen = false;
+      let note = null;
+      let off = false;
+      let peak = 0;
+      for (let j = j0; j < j1; j++) {
+        const v = instView.at(song, r.id, j);
+        if (!v) continue;
+        seen = true;
+        const [a, p] = v;
+        const on = a >= INST.ON;
+        if (on && (prevA < INST.ON * 0.7 || (r.pitched && prevA >= INST.ON && p !== prevP && Math.abs(p - prevP) <= 24)) && !note) note = p;
+        if (on && a > peak) peak = a;
+        if (!on && prevA >= INST.ON) off = true;
+        prevA = a;
+        prevP = p;
+      }
+      if (!seen) return LIVE_EMPTY;
+      if (note !== null) {
+        const name = LIVE_NOTES[note % 12] + (Math.floor(note / 12) - 1);
+        const vol = Math.max(1, Math.min(64, Math.round(Math.min(1, peak / 1.2) * 64)));
+        return [`${name} ${String(r.id).padStart(2, '0')} C${vol.toString(16).toUpperCase().padStart(2, '0')}`, 'nnn ii eff'];
+      }
+      if (off && prevA < INST.ON) return ['=== .. ...', 'mmm       '];
+      return LIVE_EMPTY;
+    });
+  },
+
+  // The rows of the last seconds again, as the detection fills them in (and redoes them after
+  // it has learned more); the levels of the channels at time t
+  detTick(abs, t) {
+    const { song, rows } = this.det;
+    const now = performance.now();
+    if (song.ver !== this.detVer && now - this.detAt >= 150) {
+      this.detVer = song.ver;
+      this.detAt = now;
+      const back = Math.ceil(14 / LIVE_ROW);
+      for (let r = Math.max(0, abs - back); r <= abs; r++) this.store(r, this.detCells(r));
+    }
+    const j = Math.floor(t / INST.HOP);
+    this.detOn = 0;
+    rows.forEach((r, c) => {
+      const v = instView.at(song, r.id, j);
+      if (v && v[0] >= INST.ON) this.detOn++;
+      const a = v ? Math.min(1, v[0] / 1.2) : 0;
+      this.vu[c * 2] = this.vu[c * 2 + 1] = a * a;
+    });
+  },
+
   getPattern(p) {
     const out = [];
-    for (let r = 0; r < 64; r++) out.push(this.rows.get(p * 64 + r) || this.meta.channels.map(() => LIVE_EMPTY));
+    for (let r = 0; r < 64; r++) {
+      const abs = p * 64 + r;
+      out.push(this.det ? this.detCells(abs) : this.rows.get(abs) || this.meta.channels.map(() => LIVE_EMPTY));
+    }
     return Promise.resolve(out);
   },
 
@@ -6354,7 +6499,10 @@ const liveSrc = {
     this.ensureMeta();
     const t = Math.max(0, media.currentTime || 0);
     const abs = Math.floor(t / LIVE_ROW);
-    if (abs !== this.lastRow && !media.paused) {
+    if (this.det) {
+      this.detTick(abs, t);
+      this.lastRow = abs;
+    } else if (abs !== this.lastRow && !media.paused) {
       if (abs < this.lastRow || abs - this.lastRow > 8) this.voices = this.voices.map(() => null); // seek
       else for (let r = this.lastRow + 1; r < abs; r++) this.store(r, null); // frames skipped
       this.store(abs, this.analyse());
@@ -6369,7 +6517,7 @@ const liveSrc = {
       speed: 6,
       tempo: 125,
       bpm: 125,
-      voices: this.voices.filter(Boolean).length,
+      voices: this.det ? this.detOn : this.voices.filter(Boolean).length,
       vu: this.vu
     };
     if (state.view === 'pattern') patternView.updateStatus(this.pos);
@@ -7095,6 +7243,7 @@ function applySettings() {
   $('#modEngineSelect').value = engineForFormat('mod');
   $$('#chipLenSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.len) === s.chipLength));
   $('#setAutoSub').checked = s.autoSubsong;
+  $('#setInstDetect').checked = !!s.instDetect;
   $('#setBarVu').checked = s.barVu;
   $('#setSmooth').checked = s.smoothAnim;
   $('#setSpecSpeed').value = String(s.specSpeed);
@@ -7566,6 +7715,7 @@ function bindEvents() {
   patternView.bind();
   sidView.bind();
   ayView.bind();
+  instView.bind();
   liveSrc.bind();
   archivesView.bind();
 
@@ -7623,6 +7773,12 @@ function bindEvents() {
     chip.setLimit(state.settings.chipLength);
   }));
   $('#setAutoSub').addEventListener('change', (e) => setSetting('autoSubsong', e.target.checked));
+  $('#setInstDetect').addEventListener('change', (e) => {
+    setSetting('instDetect', e.target.checked);
+    // the tab appears or goes away (and with it, when it was open, all of its work)
+    if (state.view === 'pattern') patternView.show();
+    else instView.applyTab();
+  });
   $('#npSubPrev').addEventListener('click', () => changeSubsong(-1));
   $('#btnSubPrev').addEventListener('click', () => changeSubsong(-1));
   $('#btnSubNext').addEventListener('click', () => changeSubsong(1));

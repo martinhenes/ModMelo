@@ -166,9 +166,14 @@ src/
     styles.css       styling
     renderer.js      player logic, playlist, pattern view, SceneSat, analyzer (Web Audio), settings
     tracker.worklet.js  AudioWorklet with libopenmpt: module playback, position, channel VU, pattern text
+    instruments.js   instrument detection in the pattern view: Timeline tab, results per song, sources for liveSrc
+    instruments.worker.js  resampling, spectra, learning the song's sounds, activations every 11.6 ms
+    instruments.core.js    semitone-band spectrum, NMF, grouping of templates into sources
+    capture.worklet.js     hands the playing audio (left, right) to the worker
     i18n.js          translations (I18N.T, plurals via Intl.PluralRules)
     locales/*.js     interface strings per language (en.js is the reference; missing keys fall back to English)
 scripts/build-tauri.mjs  builds the web part into www-tauri/ (Tauri runs it itself)
+scripts/instruments-train/  accuracy of the instrument detection on MODs, training of its pair model
 build/icon.png       app icon
 ```
 
@@ -226,6 +231,42 @@ Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL
 the export encoders LAME 3.100 and FAAC 2.2 LGPL and Apple's ALAC encoder Apache-2.0, the rest
 (HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi, libFLAC, libopus, libvorbis) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
+
+### Instrument detection
+
+Instrument detection (off by default; Settings → General → Instrument detection) splits a local MP3 or WAV
+into numbered sources (at most 32) and shows when each one sounds – no names, all on the device. It runs while
+the pattern view shows such a file, on either of its tabs; turned off, nothing of it runs.
+`capture.worklet.js` takes the audio (left and right) from the analyzer's source and sends it to `instruments.worker.js`:
+
+- the audio is resampled to 22.05 kHz and cut into spectra of 2048 samples every 256 (11.6 ms), per channel, in
+  semitone bands from E1 to D♯9 (square root of the magnitude, so quiet hi-hats still count). In semitone bands a
+  change of pitch is a shift of the spectrum; left and right side by side keep where a sound sits in the stereo
+  field (a module's channels are panned, and an instrument tends to stay in its channel);
+- after 4 s, and again every 8 s, a non-negative matrix factorisation (Kullback–Leibler, 48 templates) learns
+  the song's sounds from a sample of everything heard so far plus the frames the model explained worst (rare
+  sounds); a template ends up as roughly one note of one instrument or one drum. The last 12 s are then scored
+  again with the new templates;
+- templates are joined into sources by a small network trained on 4-channel modules whose instruments are known
+  (`const PAIRS` in `instruments.core.js`, see `scripts/instruments-train/`): it weighs the shape of the two
+  templates at the same pitch, their harmonic profile, attack, how often they sound together, how often one
+  starts as the other stops (the next note in a channel), and their places in the stereo field;
+- every frame gets the templates' activations, and per source its share of the sound and its pitch. Templates
+  that barely change when the model is refined keep their source, so the numbers stay.
+
+The **Patterns** tab shows the sources as the channels of the live analysis: a note (with the source's number in
+the instrument column) where a source starts to sound or moves to another pitch, a note-off where it stops –
+until the first sources are told apart, the channels are estimated from the spectrum as before. The **Timeline**
+tab shows the whole song, a lane per source: tonal sources with their notes at their height, drums and noise a
+bar as tall as each hit, the song's loudness below and what is analysed along the top; Ctrl/⌘ + wheel (or a pinch)
+zooms, sideways scrolling moves, a click jumps there, and a zoomed timeline follows the play position. Results are kept per song and saved – with the learned templates, so the
+sources keep their numbers – in `<user data>/analysis/` on the desktop (`window.api.analysisSave`) and in the
+browser's Cache Storage on the web and on Android. When a song plays again (from the history, or added again: the
+name comes from its file or address, not from the playlist entry), the saved results are loaded and only parts
+not analysed yet are listened to.
+
+Accuracy is measured on 4-channel MODs, whose instruments (samples) and when each sounds are known exactly:
+`scripts/instruments-train/README.md`.
 
 ### Online playlists
 
