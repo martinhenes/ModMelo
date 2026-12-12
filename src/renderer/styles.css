@@ -377,8 +377,20 @@ symbol .f { fill: currentColor; stroke: none; }
 .st-n { font-weight: 700; font-size: 13px; }
 .st-last { font-size: 10.5px; color: var(--text-3); }
 .st-empty { padding: 24px; text-align: center; font-size: 13px; }
+.st-bar { flex-wrap: wrap; row-gap: 6px; }
+.st-tabs { flex: none; }
+.st-clear-hist { margin-left: auto; height: 30px; }
+.st-clear-hist.hidden { display: none; }
+.st-clear-hist svg { width: 15px; height: 15px; }
+.st-day { padding: 12px 10px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.st-day:first-child { padding-top: 2px; }
+.st-time { text-align: right; color: var(--text-3); font-size: 11.5px; white-space: nowrap; }
+.st-row.st-hist { grid-template-columns: 64px minmax(0, 1fr) auto; }
+.st-more { padding: 0 24px 12px; font-size: 11.5px; text-align: center; flex: none; }
+.st-more.hidden { display: none; }
 /* Statistics chart: plays per hour / day / week, one series in the accent */
 .st-chart { margin: 0 calc(var(--gap) + 4px) 10px; padding: 10px 14px 6px; flex: none; }
+.st-chart.hidden { display: none; }
 .st-chart-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
 .st-total { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 .st-total b { font-size: 18px; color: var(--text); margin-right: 2px; }
@@ -388,7 +400,7 @@ symbol .f { fill: currentColor; stroke: none; }
 .st-base { stroke: var(--line-2); stroke-width: 1; }
 .st-ylab, .st-xlab { fill: var(--text-3); font-size: 10px; font-family: var(--mono, ui-monospace, monospace); }
 .st-xlab.now { fill: var(--text-2); }
-.st-bar { fill: var(--accent); pointer-events: none; }
+.st-col { fill: var(--accent); pointer-events: none; }
 .st-plot text { pointer-events: none; }
 .st-hit { fill: transparent; cursor: default; }
 .st-hit.on { fill: var(--hover); }

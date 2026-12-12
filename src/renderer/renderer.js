@@ -23,7 +23,7 @@ const state = {
   history: [],
   shuffleDone: new Set(), // shuffle: the songs of the playlist played in this round (each once)
   stats: {}, // play counts: trackKey -> { n, first, last, t: the track (snapshot, for playing it) }
-  playLog: [], // each counted play of the last PLAY_LOG_DAYS days: [time (ms), trackKey], oldest first
+  playLog: [], // every counted play (the play history, up to PLAY_LOG_MAX): [time (ms), trackKey], oldest first
   playlists: [], // saved playlists: { id, name, tracks }
   favorites: [], // track snapshots marked with the heart; shown as the Favorites playlist
   // Google sync bookkeeping: when favorites / playlists were removed, when settings changed
@@ -47,6 +47,8 @@ const state = {
     arHintSeen: false, // the archive's left / right click hint was dismissed
     arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
     stRange: '7d', // Statistics chart: 12h | 24h | 7d | 30d | 3m
+    stChart: true, // Statistics: the chart is shown (the button next to the bin hides it)
+    stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first)
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     modStereo: 100,
     modEngine: 'openmpt', // .mod files (kept for older versions; trackerEngines.mod wins)
@@ -3110,14 +3112,11 @@ function prefetchRemote() {
 // of a shorter one). Kept by trackKey with a copy of the track, so it can be played again.
 // ---------------------------------------------------------------------------
 const PLAY_COUNT_S = 30;
-const PLAY_LOG_DAYS = 92; // the chart's longest range (3 months) and a little more
+const PLAY_LOG_MAX = 20000; // plays kept in the history (the oldest go first); ~1–2 MB saved
 let playCount = null; // { track, counted } for the song that plays
 
 function prunePlayLog(log) {
-  const from = Date.now() - PLAY_LOG_DAYS * 864e5;
-  let i = 0;
-  while (i < log.length && log[i][0] < from) i++;
-  return i ? log.slice(i) : log;
+  return log.length > PLAY_LOG_MAX ? log.slice(log.length - PLAY_LOG_MAX) : log;
 }
 
 function countPlay() {
@@ -7178,6 +7177,7 @@ function fmtBytes(n) {
 const STAT_TYPES = { module: 'st.tModule', chip: 'st.tChip', local: 'st.tAudio', stream: 'st.tStream' };
 const STAT_TOP = 200;
 const STAT_RANGES = ['12h', '24h', '7d', '30d', '3m'];
+const STAT_HISTORY_SHOWN = 500; // history rows on the page (the newest)
 
 const statsView = {
   source: '', // '' all | '@local' | '@stream' | archive id
@@ -7231,8 +7231,21 @@ const statsView = {
     $('#stSource').innerHTML = opt('', T('st.allSources'), !this.source) + named.map(([v, l]) => opt(v, l, v === this.source)).join('');
     $('#stType').innerHTML = opt('', T('st.allTypes'), !this.type) + types.map((k) => opt(k, T(STAT_TYPES[k]), k === this.type)).join('');
     $('#stClear').disabled = !all.length;
+    const tab = state.settings.stTab === 'history' ? 'history' : 'top';
+    document.querySelectorAll('#stTabs [data-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+      b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    });
+    const clearHist = $('#stClearHistory');
+    clearHist.classList.toggle('hidden', tab !== 'history');
+    clearHist.disabled = !state.playLog.length;
 
     this.renderChart();
+    if (tab === 'history') {
+      this.renderHistory();
+      return;
+    }
+    $('#stHistoryNote').classList.add('hidden');
     const list = all
       .filter((e) => this.matches(e.t))
       .sort((a, b) => b.n - a.n || (b.last || 0) - (a.last || 0))
@@ -7265,6 +7278,60 @@ const statsView = {
     return (!this.source || this.sourceOf(t) === this.source) && (!this.type || this.typeOf(t) === this.type);
   },
 
+  // History: every play, newest first, under a heading per day (the filters apply)
+  renderHistory() {
+    const plays = [];
+    for (let i = state.playLog.length - 1; i >= 0 && plays.length < STAT_HISTORY_SHOWN; i--) {
+      const [at, key] = state.playLog[i];
+      const e = state.stats[key];
+      if (e && e.t && this.matches(e.t)) plays.push({ at, key, e });
+    }
+    const total = this.source || this.type
+      ? state.playLog.filter(([, key]) => state.stats[key] && this.matches(state.stats[key].t)).length
+      : state.playLog.length;
+    const lang = I18N.lang;
+    const fTime = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' });
+    const fDay = new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const dayOf = (ms) => new Date(ms).toDateString();
+    const today = dayOf(Date.now());
+    const yesterday = dayOf(Date.now() - 864e5);
+    const cur = currentTrack();
+    const curKey = cur ? trackKey(cur) : null;
+    let lastDay = '';
+    let html = '';
+    for (const { at, key, e } of plays) {
+      const d = dayOf(at);
+      if (d !== lastDay) {
+        lastDay = d;
+        const label = d === today ? T('st.today') : d === yesterday ? T('st.yesterday') : fDay.format(at);
+        html += `<li class="st-day">${esc(label)}</li>`;
+      }
+      const t = e.t;
+      const fmt = this.formatOf(t);
+      const sub = [t.artist, this.sourceName(this.sourceOf(t))].filter(Boolean).join(' · ');
+      html += `<li class="st-row st-hist${key === curKey ? ' on' : ''}" data-key="${esc(key)}" title="${esc(T('st.playTip'))}">
+        <span class="st-time mono">${esc(fTime.format(at))}</span>
+        <span class="st-text"><span class="st-title">${esc(t.title || fileNameOf(t) || '?')}</span>
+          <span class="st-sub">${fmt ? `<span class="st-badge mono">${esc(fmt)}</span>` : ''}${esc(sub)}</span></span>
+        <span class="st-count"><span class="st-last" title="${esc(T('st.timesPlayed'))}">${e.n}×</span></span>
+      </li>`;
+    }
+    $('#stList').innerHTML = html;
+    const note = $('#stHistoryNote');
+    note.textContent = total > plays.length ? T('st.historyMore', { shown: plays.length, n: total }) : '';
+    note.classList.toggle('hidden', !(total > plays.length));
+    const empty = $('#stEmpty');
+    empty.textContent = state.playLog.length ? T('st.none') : T('st.historyEmpty');
+    empty.classList.toggle('hidden', plays.length > 0);
+  },
+
+  clearHistory() {
+    if (!state.playLog.length || !confirm(T('st.confirmClearHistory'))) return;
+    state.playLog = [];
+    scheduleSave();
+    this.render();
+  },
+
   // Plays over time (state.playLog, with the filters): one bar per hour, day or week
   rangeSpec() {
     const H = 36e5;
@@ -7295,6 +7362,18 @@ const statsView = {
 
   renderChart() {
     const box = $('#stChart');
+    // shown or hidden with the button in the header
+    const shown = state.settings.stChart !== false;
+    const toggle = $('#stChartToggle');
+    toggle.classList.toggle('on', shown);
+    toggle.setAttribute('aria-pressed', String(shown));
+    toggle.title = T(shown ? 'st.hideChart' : 'st.showChart');
+    box.classList.toggle('hidden', !shown);
+    if (!shown) {
+      box.innerHTML = '';
+      this.chart = null;
+      return;
+    }
     const range = STAT_RANGES.includes(state.settings.stRange) ? state.settings.stRange : '7d';
     const { unit, bars, every } = this.rangeSpec();
     const counts = bars.map(() => 0);
@@ -7350,7 +7429,7 @@ const statsView = {
         const rad = Math.min(4, bw / 2, h);
         const yt = y(0) - h;
         // rounded data end at the top, square at the baseline
-        marks += `<path class="st-bar" d="M${x},${y(0)}V${yt + rad}Q${x},${yt} ${x + rad},${yt}H${x + bw - rad}Q${x + bw},${yt} ${x + bw},${yt + rad}V${y(0)}Z"/>`;
+        marks += `<path class="st-col" d="M${x},${y(0)}V${yt + rad}Q${x},${yt} ${x + rad},${yt}H${x + bw - rad}Q${x + bw},${yt} ${x + bw},${yt + rad}V${y(0)}Z"/>`;
       }
       const last = i === bars.length - 1;
       if ((bars.length - 1 - i) % every === 0) marks += `<text x="${L + i * slot + slot / 2}" y="${Hh - 5}" class="st-xlab${last ? ' now' : ''}" text-anchor="middle">${esc(tick(r))}</text>`;
@@ -7403,6 +7482,18 @@ const statsView = {
       if (row) this.play(row.dataset.key);
     });
     $('#stClear').addEventListener('click', () => this.clear());
+    $('#stTabs').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-tab]');
+      if (!b) return;
+      setSetting('stTab', b.dataset.tab);
+      $('#stList').scrollTop = 0;
+      this.render();
+    });
+    $('#stClearHistory').addEventListener('click', () => this.clearHistory());
+    $('#stChartToggle').addEventListener('click', () => {
+      setSetting('stChart', state.settings.stChart === false);
+      this.renderChart();
+    });
     const chart = $('#stChart');
     chart.addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-range]');

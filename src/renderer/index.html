@@ -418,15 +418,22 @@
             <p class="muted" id="stSummary"></p>
           </div>
           <div class="vh-tools">
+            <button class="icon-btn" id="stChartToggle" title="Hide graph" aria-pressed="true"><svg><use href="#i-stats"/></svg></button>
             <button class="icon-btn danger" id="stClear" title="Clear statistics" data-i18n-title="st.clear"><svg><use href="#i-trash"/></svg></button>
           </div>
         </header>
         <div class="pl-bar st-bar">
+          <div class="segmented st-tabs" id="stTabs" role="tablist">
+            <button type="button" role="tab" data-tab="top"><span data-i18n="st.tabTop">Most played</span></button>
+            <button type="button" role="tab" data-tab="history"><span data-i18n="st.tabHistory">History</span></button>
+          </div>
           <select class="select" id="stSource" title="Source" data-i18n-title="st.source"></select>
           <select class="select" id="stType" title="Type" data-i18n-title="st.type"></select>
+          <button type="button" class="btn ghost st-clear-hist hidden" id="stClearHistory"><svg><use href="#i-trash"/></svg><span data-i18n="st.clearHistory">Clear history</span></button>
         </div>
         <div class="card st-chart" id="stChart"></div>
         <ol class="st-list" id="stList"></ol>
+        <p class="st-more muted hidden" id="stHistoryNote"></p>
         <p class="st-empty muted hidden" id="stEmpty"></p>
       </section>
 
