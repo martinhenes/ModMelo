@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1 – 12 December 2026
+
+### Fixed
+
+- **The radio no longer jumps to the playlist.** When a station's stream dropped – which happens on a phone
+  moving between Wi-Fi and mobile data – the next song of the playlist started. The station now connects again
+  by itself; if it cannot within a minute, it stops with a message.
+
 ## 1.5.0 – 12 December 2026
 
 ### New
