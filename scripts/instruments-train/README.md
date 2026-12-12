@@ -25,6 +25,28 @@ node scripts/instruments-train/train-pairs.mjs lists/train.json lists/pool.json 
 `bench.mjs` runs `instruments.worker.js` itself, in a vm, fed with blocks of the stereo MP3 the way
 `capture.worklet.js` sends them (`INST_SRC=<dir>` tests another copy). Per module the first 90 s.
 
+## Neural model (experiment)
+
+`nn.py` trains a model that does the whole task at once, like speaker diarization: from the stereo spectra
+(`features.mjs`: the worker's own `Spec`, 2 × 96 semitone bands every 11.6 ms) it says every 46 ms, for each of
+32 slots, whether it sounds; one instrument should keep one slot. A convolutional front end, then blocks of
+self-attention over the whole song (it can notice that a sample repeats), a local convolution and a
+feed-forward layer, no absolute positions; trained permutation-invariant (each instrument matched to its best
+slot by the Hungarian method).
+
+```bash
+uv venv ~/.cache/modmelo-instruments/venv -p 3.13   # or python3.13 -m venv
+~/.cache/modmelo-instruments/venv/bin/pip install torch numpy scipy
+node scripts/instruments-train/prep.mjs --list lists/nn-train.json        # ground truth (parallel)
+node scripts/instruments-train/features.mjs lists/nn-train.json           # model input
+PY=~/.cache/modmelo-instruments/venv/bin/python
+$PY scripts/instruments-train/nn.py pack lists/nn-train.json train.pt
+$PY scripts/instruments-train/nn.py pack lists/val.json val.pt
+$PY scripts/instruments-train/nn.py train train.pt val.pt model.pt --steps 4000
+$PY scripts/instruments-train/nn.py predict model.pt lists/test.json      # pred.u8 per module
+node scripts/instruments-train/nnscore.mjs lists/test.json --v           # same scores as bench.mjs
+```
+
 ## Scores
 
 Each instrument gets at most one source (optimal one-to-one assignment by F1 of "sounds" per 11.6 ms frame):

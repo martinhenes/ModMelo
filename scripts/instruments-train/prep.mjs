@@ -9,7 +9,8 @@
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
-import { openmpt, caseDir, RATE, readJSON } from './common.mjs';
+import { fileURLToPath } from 'url';
+import { openmpt, caseDir, RATE, readJSON, args, pool, list } from './common.mjs';
 
 const LIMIT = +process.env.LIMIT || 90; // seconds per module
 const HOP = 512; // detector grid at 44.1 kHz (256 at 22.05 kHz)
@@ -161,9 +162,20 @@ export async function prepare(file) {
   return gt;
 }
 
-// node prep.mjs <module>: prints the instruments found
+// node prep.mjs <module>: prints the instruments found; --list <list>: prepares every module of a list
+// (in parallel processes, those already prepared are skipped)
 if (process.argv[1] && process.argv[1].endsWith('prep.mjs')) {
-  const gt = await prepare(process.argv[2]);
-  console.log(`${gt.inst.length} instruments, renders add up to the mix within ${gt.sumErrDb.toFixed(1)} dB`);
-  for (const i of gt.inst) console.log(String(i.n).padStart(2), i.name.padEnd(22), `${((100 * i.on) / gt.frames).toFixed(0)}% of the time, ${i.rel.toFixed(1)} dB vs mix`);
+  const { opt, rest } = args();
+  if (opt.one) {
+    const gt = await prepare(opt.one);
+    console.log(JSON.stringify({ file: path.basename(opt.one), inst: gt.inst.length }));
+  } else if (opt.list) {
+    const files = list(opt.list).filter((f) => !fs.existsSync(path.join(caseDir(f), 'gt.json')));
+    const res = await pool(fileURLToPath(import.meta.url), files);
+    console.log(`${res.length} of ${files.length} modules prepared`);
+  } else {
+    const gt = await prepare(rest[0]);
+    console.log(`${gt.inst.length} instruments, renders add up to the mix within ${gt.sumErrDb.toFixed(1)} dB`);
+    for (const i of gt.inst) console.log(String(i.n).padStart(2), i.name.padEnd(22), `${((100 * i.on) / gt.frames).toFixed(0)}% of the time, ${i.rel.toFixed(1)} dB vs mix`);
+  }
 }
