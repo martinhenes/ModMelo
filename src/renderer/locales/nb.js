@@ -389,6 +389,7 @@ I18N.add('nb', {
   'err.cantPlay': 'Kan ikke spille av «{name}».',
   'err.format': 'Formatet støttes ikke, eller kilden er utilgjengelig.',
   'err.network': 'Nettverksfeil.',
+  'err.streamLost': 'Strømmen ble brutt og kunne ikke kobles til igjen',
   'err.load': 'Kan ikke laste filen ({status}).',
   'err.notLoaded': 'Filen er ikke lastet.',
   'err.cue': 'Dette CUE-sporet kan ikke spilles av.',

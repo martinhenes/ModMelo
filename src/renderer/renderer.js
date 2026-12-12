@@ -769,6 +769,8 @@ let looseTrack = null; // a song played straight from an archive (left click), n
 // The archive list it was played from: when it ends the next song of that list follows.
 // { files: the list's playable files as they were when clicked, at: index, pre: prefetch }
 let looseQueue = null;
+const STREAM_RETRIES = 5; // reconnects of a dropped live stream within a minute (reconnectStream)
+const streamRetry = { n: 0, at: 0, timer: 0 };
 const LOOSE_PREFETCH_S = 20; // the next song is downloaded this long before the end
 const isLoose = (id = state.currentId) => !!looseTrack && looseTrack.id === id;
 let seeking = false;
@@ -3008,6 +3010,7 @@ async function loadChip(track, sub, engine = track.engine) {
 }
 
 async function playTrack(id, { fromHistory = false } = {}) {
+  clearTimeout(streamRetry.timer); // a stream waiting to reconnect: something else plays now
   const track = state.playlist.find((t) => t.id === id) || (isLoose(id) ? looseTrack : null);
   if (!track) return;
   if (track !== looseTrack) {
@@ -3175,6 +3178,7 @@ async function looseAdvance(step) {
 }
 
 async function playStation(station) {
+  clearTimeout(streamRetry.timer);
   currentStation = station;
   looseTrack = null;
   playCount = null;
@@ -3242,6 +3246,7 @@ function fadeTo(target, ms) {
 }
 
 async function pausePlayback() {
+  clearTimeout(streamRetry.timer);
   if (media.paused) return;
   if (state.settings.fade) {
     await fadeTo(0, 180);
@@ -3331,6 +3336,44 @@ function next(auto = false) {
     }
   }
   playTrack(nextId);
+}
+
+// A live stream (a radio station, an internet stream in the playlist) has no end: when it
+// stops, its connection dropped (often on a phone moving between networks, where streams go
+// through the app's own proxy). It is connected again instead of the playlist moving on;
+// after STREAM_RETRIES tries within a minute it stops with a message (streamRetry: top).
+
+function liveStreamPlays() {
+  if (currentStation) return true;
+  const t = currentTrack();
+  // an URL to a file is a stream track too, but it has a length and ends like a file
+  return !!t && t.type === 'stream' && !(media.duration > 0 && isFinite(media.duration));
+}
+
+function onEnded() {
+  if (liveStreamPlays()) reconnectStream();
+  else next(true);
+}
+
+function reconnectStream() {
+  const now = Date.now();
+  if (now - streamRetry.at > 60000) streamRetry.n = 0;
+  streamRetry.at = now;
+  clearTimeout(streamRetry.timer);
+  if (++streamRetry.n > STREAM_RETRIES) {
+    streamRetry.n = 0;
+    updatePlayButton();
+    toast(T('err.streamLost'), 'error');
+    return;
+  }
+  const station = currentStation;
+  const id = state.currentId;
+  setLoading(true);
+  streamRetry.timer = setTimeout(() => {
+    if (currentStation !== station || state.currentId !== id) return; // something else plays now
+    if (station) playStation(station);
+    else if (id) playTrack(id, { fromHistory: true });
+  }, Math.min(8000, 1000 * 2 ** (streamRetry.n - 1)));
 }
 
 function prev() {
@@ -8377,7 +8420,7 @@ function bindEvents() {
   });
   on('waiting', () => setLoading(true));
   on('canplay', () => setLoading(false));
-  on('ended', () => next(true));
+  on('ended', onEnded);
   on('position', () => patternView.onPosition());
   for (const el of new Set([audio, streamAudio])) el.addEventListener('error', () => {
     if (media !== el || !el.getAttribute('src') || hls) return;

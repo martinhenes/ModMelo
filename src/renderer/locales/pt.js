@@ -386,6 +386,7 @@ I18N.add('pt', {
   'err.cantPlay': 'Não é possível reproduzir “{name}”.',
   'err.format': 'O formato não é suportado ou a origem não está disponível.',
   'err.network': 'Erro de rede.',
+  'err.streamLost': 'O stream parou e não foi possível voltar a ligá-lo',
   'err.load': 'Não é possível carregar o ficheiro ({status}).',
   'err.notLoaded': 'O ficheiro não está carregado.',
   'err.cue': 'Não é possível reproduzir esta faixa CUE.',

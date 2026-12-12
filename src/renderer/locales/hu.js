@@ -386,6 +386,7 @@ I18N.add('hu', {
   'err.cantPlay': 'Nem lehet lejátszani: „{name}”.',
   'err.format': 'A formátum nem támogatott, vagy a forrás nem érhető el.',
   'err.network': 'Hálózati hiba.',
+  'err.streamLost': 'A stream megszakadt, és nem sikerült újra csatlakozni',
   'err.load': 'A fájl nem tölthető be ({status}).',
   'err.notLoaded': 'A fájl nincs betöltve.',
   'err.cue': 'Ez a CUE szám nem játszható le.',

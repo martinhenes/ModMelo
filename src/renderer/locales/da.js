@@ -389,6 +389,7 @@ I18N.add('da', {
   'err.cantPlay': 'Kan ikke afspille »{name}«.',
   'err.format': 'Formatet understøttes ikke, eller kilden er ikke tilgængelig.',
   'err.network': 'Netværksfejl.',
+  'err.streamLost': 'Streamen blev afbrudt og kunne ikke forbindes igen',
   'err.load': 'Kan ikke indlæse filen ({status}).',
   'err.notLoaded': 'Filen er ikke indlæst.',
   'err.cue': 'Dette CUE-nummer kan ikke afspilles.',

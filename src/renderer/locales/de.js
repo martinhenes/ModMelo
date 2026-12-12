@@ -368,6 +368,7 @@ I18N.add('de', {
   'err.cantPlay': '„{name}“ kann nicht abgespielt werden.',
   'err.format': 'Das Format wird nicht unterstützt oder die Quelle ist nicht verfügbar.',
   'err.network': 'Netzwerkfehler.',
+  'err.streamLost': 'Der Stream ist abgebrochen und ließ sich nicht wieder verbinden',
   'err.load': 'Die Datei kann nicht geladen werden ({status}).',
   'err.notLoaded': 'Die Datei ist nicht geladen.',
   'err.cue': 'Dieser CUE-Track kann nicht abgespielt werden.',

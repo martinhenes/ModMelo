@@ -390,6 +390,7 @@ I18N.add('en', {
   'err.cantPlay': 'Cannot play “{name}”.',
   'err.format': 'The format is not supported or the source is unavailable.',
   'err.network': 'Network error.',
+  'err.streamLost': 'The stream stopped and could not be connected again',
   'err.load': 'Cannot load the file ({status}).',
   'err.notLoaded': 'The file is not loaded.',
   'err.cue': 'This CUE track cannot be played.',

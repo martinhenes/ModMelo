@@ -371,6 +371,7 @@ I18N.add('cs', {
   'err.cantPlay': 'Nelze přehrát „{name}“.',
   'err.format': 'Formát není podporován nebo je zdroj nedostupný.',
   'err.network': 'Chyba sítě.',
+  'err.streamLost': 'Stream se přerušil a nepodařilo se ho znovu připojit',
   'err.load': 'Soubor nelze načíst ({status}).',
   'err.notLoaded': 'Soubor není načtený.',
   'err.cue': 'Stopu ze CUE nelze přehrát.',

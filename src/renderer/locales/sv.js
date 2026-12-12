@@ -389,6 +389,7 @@ I18N.add('sv', {
   'err.cantPlay': 'Kan inte spela ”{name}”.',
   'err.format': 'Formatet stöds inte eller så är källan inte tillgänglig.',
   'err.network': 'Nätverksfel.',
+  'err.streamLost': 'Strömmen avbröts och kunde inte anslutas igen',
   'err.load': 'Kan inte ladda filen ({status}).',
   'err.notLoaded': 'Filen är inte laddad.',
   'err.cue': 'Det här CUE-spåret kan inte spelas.',

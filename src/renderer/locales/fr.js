@@ -368,6 +368,7 @@ I18N.add('fr', {
   'err.cantPlay': 'Impossible de lire « {name} ».',
   'err.format': 'Format non pris en charge ou source indisponible.',
   'err.network': 'Erreur réseau.',
+  'err.streamLost': 'Le flux s’est interrompu et n’a pas pu être reconnecté',
   'err.load': 'Impossible de charger le fichier ({status}).',
   'err.notLoaded': 'Le fichier n’est pas chargé.',
   'err.cue': 'Impossible de lire cette piste CUE.',
