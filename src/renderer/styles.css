@@ -358,6 +358,45 @@ symbol .f { fill: currentColor; stroke: none; }
 }
 .pl-bar .select { flex: 1 1 auto; min-width: 0; max-width: 360px; margin-right: 4px; }
 .pl-bar .icon-btn:disabled { opacity: .35; pointer-events: none; }
+
+/* Statistics: the songs played most */
+.st-bar { gap: 8px; }
+.st-bar .select { flex: 0 1 220px; margin: 0; }
+.st-list { list-style: none; margin: 0; padding: 0 10px 80px; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.st-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.st-row:hover { background: var(--hover); }
+.st-row.on { background: var(--accent-soft); }
+.st-row.on .st-title { color: var(--accent-2, var(--accent)); }
+.st-rank { text-align: right; color: var(--text-3); font-size: 12px; }
+.st-row:nth-child(-n+3) .st-rank { color: var(--accent-2, var(--accent)); font-weight: 700; }
+.st-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.st-title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-sub { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-badge { padding: 0 5px; margin-right: 6px; border-radius: 4px; background: var(--line-2); color: var(--text-2); font-size: 9.5px; font-weight: 700; letter-spacing: .04em; }
+.st-count { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.st-n { font-weight: 700; font-size: 13px; }
+.st-last { font-size: 10.5px; color: var(--text-3); }
+.st-empty { padding: 24px; text-align: center; font-size: 13px; }
+/* Statistics chart: plays per hour / day / week, one series in the accent */
+.st-chart { margin: 0 calc(var(--gap) + 4px) 10px; padding: 10px 14px 6px; flex: none; }
+.st-chart-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.st-total { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.st-total b { font-size: 18px; color: var(--text); margin-right: 2px; }
+.st-plot { position: relative; }
+.st-plot svg { display: block; width: 100%; height: auto; overflow: visible; stroke: none; }
+.st-grid { stroke: var(--line); stroke-width: 1; }
+.st-base { stroke: var(--line-2); stroke-width: 1; }
+.st-ylab, .st-xlab { fill: var(--text-3); font-size: 10px; font-family: var(--mono, ui-monospace, monospace); }
+.st-xlab.now { fill: var(--text-2); }
+.st-bar { fill: var(--accent); pointer-events: none; }
+.st-plot text { pointer-events: none; }
+.st-hit { fill: transparent; cursor: default; }
+.st-hit.on { fill: var(--hover); }
+.st-tip { position: absolute; top: 0; pointer-events: none; padding: 6px 9px; border-radius: 8px; background: var(--panel-2, #1c1f26); border: 1px solid var(--line-2); box-shadow: 0 6px 18px rgba(0,0,0,.35); font-size: 11.5px; color: var(--text-2); white-space: nowrap; z-index: 2; }
+.st-tip b { color: var(--text); font-size: 13px; }
+.st-tip-when { color: var(--text-3); font-size: 10.5px; margin-bottom: 1px; }
+.st-tip.hidden { display: none; }
+.st-nodata { position: absolute; inset: 0 0 20px 28px; display: flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 12px; pointer-events: none; }
 /* Whose list is on screen: the user's own (local) or an online one */
 .pl-kind {
   display: inline-flex;
@@ -1841,6 +1880,8 @@ dialog input:focus { border-color: var(--accent); }
 .ar-row.dir > svg { color: #e0b44c; }
 .ar-row.off { opacity: .45; cursor: default; }
 .ar-row.off:hover { background: none; }
+.ep-row.off { opacity: .5; }
+.ep-row.off .switch, .ep-row.off .switch input { cursor: default; }
 .ar-text { min-width: 0; display: flex; flex-direction: column; }
 .ar-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ar-row.dir .ar-name { font-weight: 600; }
@@ -1852,6 +1893,16 @@ dialog input:focus { border-color: var(--accent); }
 .ar-row.busy { pointer-events: none; }
 .ar-row.busy > svg { animation: spin 1s linear infinite; color: var(--accent); }
 .ar-status { font-size: 12.5px; padding: 4px 8px; }
+/* Onboarding over the archive list: what the left and right click do */
+.ar-hint { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); }
+.ar-hint.hidden { display: none; }
+.ar-hint-title { flex-basis: 100%; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-2, var(--accent)); }
+.ar-hint-item { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ar-hint-item b { display: block; font-size: 12.5px; color: var(--text); }
+.ar-hint-item span { display: block; font-size: 11.5px; line-height: 1.35; color: var(--text-2); }
+.ar-mouse { flex: none; width: 22px; height: 30px; color: var(--text-2); }
+.ar-mouse .on { fill: var(--accent); }
+.ar-hint .btn { flex: none; height: 30px; margin-left: auto; }
 .ar-status:empty { display: none; }
 .ar-pager { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 12px; }
 .ar-pager.hidden { display: none; }
@@ -1895,5 +1946,11 @@ dialog input:focus { border-color: var(--accent); }
 .xp-foot { display: flex; align-items: center; gap: 10px; padding: 6px 2px 2px; border-top: 1px solid var(--line-2); }
 .xp-size { margin-left: auto; color: var(--text-3); font-size: 11px; }
 .xp-foot .btn { height: 30px; }
+.xp-foot .btn:disabled { opacity: .5; cursor: default; }
+/* Output: mix / by channel / by instrument */
+.xp-out { gap: 6px; }
+.xp-out .segmented button { flex: 1; }
+.xp-out .segmented button:disabled { opacity: .4; cursor: default; }
+.xp-out-hint { padding: 0 2px 2px; }
 @media (max-width: 520px) { .xp-list { grid-template-columns: 1fr; } }
 .pv-live-ch button { min-width: 30px; }

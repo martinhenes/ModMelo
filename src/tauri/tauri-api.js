@@ -513,6 +513,7 @@ async function resolveStream(url, { tap } = {}) {
 const STR = {
   'dlg.addFiles': 'Add tracks',
   'dlg.addFolder': 'Add a music folder',
+  'dlg.exportFolder': 'Choose where to save the tracks',
   'flt.all': 'Audio and modules',
   'flt.modules': 'Tracker modules',
   'flt.chip': 'Chiptune and emulated formats',
@@ -970,6 +971,18 @@ window.api = {
     return path || null;
   },
   writeBytes: (path, bytes) => writeFile(path, bytes),
+  // Export of several files (stems by instrument): ask for a folder (starting in Music) and
+  // make `name` in it, "name (2)" when that exists; returns its path or null
+  exportFolder: async (name) => {
+    const start = await audioDir().catch(() => '');
+    const base = await openDialog({ title: STR['dlg.exportFolder'], directory: true, multiple: false, defaultPath: start || undefined });
+    if (!base || typeof base !== 'string') return null;
+    let dir = join(base, name);
+    for (let i = 2; await exists(dir).catch(() => false); i++) dir = join(base, `${name} (${i})`);
+    await mkdir(dir, { recursive: true });
+    return dir;
+  },
+  joinPath: (dir, name) => join(dir, name),
   // Instrument detection results per song: <user data>/analysis/<name>.bin
   analysisLoad: async (name) => {
     const f = join(await userDir(), 'analysis', `${name.replace(/[^\w-]/g, '_')}.bin`);

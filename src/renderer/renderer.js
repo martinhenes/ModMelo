@@ -21,6 +21,9 @@ const state = {
   view: 'now',
   filter: '',
   history: [],
+  shuffleDone: new Set(), // shuffle: the songs of the playlist played in this round (each once)
+  stats: {}, // play counts: trackKey -> { n, first, last, t: the track (snapshot, for playing it) }
+  playLog: [], // each counted play of the last PLAY_LOG_DAYS days: [time (ms), trackKey], oldest first
   playlists: [], // saved playlists: { id, name, tracks }
   favorites: [], // track snapshots marked with the heart; shown as the Favorites playlist
   // Google sync bookkeeping: when favorites / playlists were removed, when settings changed
@@ -41,6 +44,9 @@ const state = {
     instDetect: false, // the instrument detection tab is offered (experimental; off: nothing of it runs)
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
+    arHintSeen: false, // the archive's left / right click hint was dismissed
+    arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
+    stRange: '7d', // Statistics chart: 12h | 24h | 7d | 30d | 3m
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     modStereo: 100,
     modEngine: 'openmpt', // .mod files (kept for older versions; trackerEngines.mod wins)
@@ -48,6 +54,9 @@ const state = {
     engineOpts: {}, // engine -> its options changed from the defaults
     exportFormat: 'wav', // pattern view Export ▾: wav | flac | mp3 | opus | aac | vorbis | alac | aiff
     exportOpts: {}, // export format -> its settings changed from the defaults
+    exportOutput: 'mix', // Export ▾ output: mix (one file) | channels (a file per channel) | instruments (stems)
+    exportInstChannels: true, // stems by instrument: also a file per channel the instrument plays in
+    exportInstModules: false, // stems by instrument: also the original and the isolated modules
     chipLength: 180,
     specType: 0,
     scopeType: 0,
@@ -66,9 +75,10 @@ const VIEW_TITLES = {
   radio: 'nav.radio',
   archives: 'nav.archives',
   analyzer: 'nav.analyzer',
+  stats: 'nav.stats',
   settings: 'nav.settings'
 };
-const VIEW_ORDER = ['now', 'radio', 'archives', 'playlist', 'pattern', 'analyzer', 'settings'];
+const VIEW_ORDER = ['now', 'radio', 'archives', 'playlist', 'pattern', 'analyzer', 'settings', 'stats'];
 
 const audio = new Audio();
 audio.preload = 'auto';
@@ -753,6 +763,12 @@ const engines = [...new Set([audio, streamAudio, tracker, chip, cue])];
 let media = audio; // the engine currently in use
 let hls = null;
 let currentStation = null; // a radio stream played directly from the Radio screen (not from the playlist)
+let looseTrack = null; // a song played straight from an archive (left click), not added to the playlist
+// The archive list it was played from: when it ends the next song of that list follows.
+// { files: the list's playable files as they were when clicked, at: index, pre: prefetch }
+let looseQueue = null;
+const LOOSE_PREFETCH_S = 20; // the next song is downloaded this long before the end
+const isLoose = (id = state.currentId) => !!looseTrack && looseTrack.id === id;
 let seeking = false;
 let loadToken = 0;
 let corsFallback = false; // true when the current stream had to be loaded without CORS
@@ -838,7 +854,7 @@ function setBg(el, url) {
 }
 
 function currentTrack() {
-  return state.playlist.find((t) => t.id === state.currentId) || null;
+  return state.playlist.find((t) => t.id === state.currentId) || (isLoose() ? looseTrack : null);
 }
 
 function isStreamSource() {
@@ -888,12 +904,16 @@ function scheduleSave() {
     api.saveState({
       version: 2,
       playlist: state.playlist.map(({ error, ...t }) => t),
-      currentId: state.currentId,
+      currentId: isLoose() ? null : state.currentId,
+      keep: looseTrack && looseTrack.path ? [{ path: looseTrack.path }] : [], // its file is kept (web version)
       playlists: state.playlists,
       activePlaylist: state.activePlaylist,
       favorites: state.favorites,
       sync: state.sync,
       shuffle: state.shuffle,
+      shuffleDone: [...state.shuffleDone],
+      stats: state.stats,
+      playLog: state.playLog,
       repeat: state.repeat,
       volume: state.volume,
       muted: state.muted,
@@ -918,6 +938,9 @@ async function loadState() {
   state.activePlaylist =
     s.activePlaylist === PL_FAV || state.playlists.some((p) => p.id === s.activePlaylist) ? s.activePlaylist : null;
   state.shuffle = !!s.shuffle;
+  state.shuffleDone = new Set(Array.isArray(s.shuffleDone) ? s.shuffleDone : []);
+  if (s.stats && typeof s.stats === 'object') state.stats = s.stats;
+  if (Array.isArray(s.playLog)) state.playLog = prunePlayLog(s.playLog.filter((x) => Array.isArray(x) && x[0] > 0));
   state.repeat = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
   state.volume = typeof s.volume === 'number' ? s.volume : 0.8;
   state.muted = !!s.muted;
@@ -976,10 +999,12 @@ function removeTracks(ids) {
 function clearPlaylist() {
   if (!state.playlist.length) return;
   if (!confirm(T('confirm.clear'))) return;
-  if (!currentStation) stopPlayback();
+  const loose = isLoose(); // a song played from an archive is not in the list: it plays on
+  if (!currentStation && !loose) stopPlayback();
   state.playlist = [];
-  state.currentId = null;
+  if (!loose) state.currentId = null;
   state.history = [];
+  state.shuffleDone.clear();
   state.selected.clear();
   coverCache.clear();
   thumbCache.clear();
@@ -1189,11 +1214,13 @@ async function loadSavedPlaylist(id) {
     renderPlaylistPicker();
     return;
   }
-  if (!currentStation) stopPlayback();
+  const loose = isLoose(); // a song played from an archive is not in the list: it plays on
+  if (!currentStation && !loose) stopPlayback();
   // Fresh ids so the loaded copy never shares identity with the saved one
   state.playlist = target ? trackSnapshot(target.tracks).map((t) => ({ ...t, id: uid() })) : [];
   state.activePlaylist = target ? target.id : null;
-  state.currentId = state.playlist.length ? state.playlist[0].id : null;
+  if (!loose) state.currentId = state.playlist.length ? state.playlist[0].id : null;
+  state.shuffleDone.clear();
   state.history = [];
   state.selected.clear();
   coverCache.clear();
@@ -1213,7 +1240,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'autoSubsong', 'instDetect', 'lang', 'radio'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -1577,7 +1604,7 @@ async function queueMetadata() {
         const t = todo.shift();
         if (!t.metaLoaded) return t; // a track removed meanwhile is harmless (no row)
       }
-      todo = state.playlist.filter((t) => isFileTrack(t) && !t.metaLoaded);
+      todo = (looseTrack ? [...state.playlist, looseTrack] : state.playlist).filter((t) => isFileTrack(t) && !t.metaLoaded);
       return todo.shift();
     };
     while ((pending = nextPending())) {
@@ -1787,11 +1814,57 @@ function exportFileName(base, channels, muted, ext) {
   return `${clean} (${list.length <= 40 ? `ch ${list}` : `${heard.length} of ${channels} ch`}).${ext}`;
 }
 
-function renderModule(buf, muted, format, settings, onProgress) {
+// "Space Debris - 03 Bass.flac": a channel's own file next to the one picked in the save
+// dialog (`path`), numbered from 1, with the channel's name from the module when it has one
+function stemPath(path, ch, channels, chName, ext) {
+  const base = path.replace(/\.[^.\\/]*$/, '');
+  const nn = String(ch + 1).padStart(Math.max(2, String(channels).length), '0');
+  const name = String(chName || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return `${base} - ${nn}${name ? ` ${name}` : ''}.${ext}`;
+}
+
+// The channels a stem export writes: those heard (not muted in the pattern view)
+function stemChannels() {
+  const meta = tracker.meta;
+  if (!meta || !meta.canMute) return [];
+  const muted = exportMuted();
+  return meta.channels.map((_, c) => c).filter((c) => !muted.includes(c));
+}
+
+const EXPORT_OUTPUTS = ['mix', 'channels', 'instruments'];
+// (exportStems: the older on/off setting of "Separate tracks")
+const exportOutput = () => (EXPORT_OUTPUTS.includes(state.settings.exportOutput) ? state.settings.exportOutput : state.settings.exportStems ? 'channels' : 'mix');
+const exportStemsOn = () => exportOutput() === 'channels';
+
+// A cancellable export of many files: cancel() stops every render under way
+function exportJob() {
+  const job = {
+    cancelled: false,
+    workers: new Set(),
+    cancel() {
+      if (job.cancelled) return;
+      job.cancelled = true;
+      for (const x of job.workers) x.stop();
+      job.workers.clear();
+    }
+  };
+  return job;
+}
+const cancelledError = () => Object.assign(new Error('cancelled'), { cancelled: true });
+
+// `isolate`: an instrument rendered alone (stems/); `job`: the exportJob it belongs to
+function renderModule(buf, muted, format, settings, onProgress, { isolate = null, job = null, fileChannels = false } = {}) {
   return new Promise((resolve, reject) => {
+    if (job && job.cancelled) {
+      reject(cancelledError());
+      return;
+    }
     const w = new Worker('tracker-render.worker.js', { type: 'module' });
+    const entry = { stop: () => done(reject, cancelledError()) };
+    if (job) job.workers.add(entry);
     const done = (fn, v) => {
       w.terminate();
+      if (job) job.workers.delete(entry);
       fn(v);
     };
     w.onmessage = (e) => {
@@ -1804,7 +1877,7 @@ function renderModule(buf, muted, format, settings, onProgress) {
     const engine = (tracker.meta && tracker.meta.engine) || 'openmpt';
     w.postMessage({
       buf, sampleRate: Number(settings.rate) || 48000, stereo: state.settings.modStereo, muted, engine,
-      opts: engineOpts(engine), ext: moduleFormat(currentTrack()), format, settings
+      opts: engineOpts(engine), ext: moduleFormat(currentTrack()), format, settings, isolate, fileChannels
     }, [buf]);
   });
 }
@@ -1816,6 +1889,8 @@ function exportMuted() {
 
 async function exportModule(fmt = exportFormat()) {
   if (moduleExport || !api.saveDialog || media !== tracker || !tracker.meta || !tracker.url) return;
+  if (exportOutput() === 'instruments') return exportModuleInstruments(fmt);
+  if (exportStemsOn() && tracker.meta.canMute) return exportModuleStems(fmt);
   const meta = tracker.meta;
   const f = EXPORT_FORMATS[fmt];
   const settings = exportOpts(fmt);
@@ -1854,6 +1929,242 @@ async function exportModule(fmt = exportFormat()) {
   }
 }
 
+// Separate tracks: every channel heard rendered alone (the others muted) into a file of its
+// own, a few at a time in parallel workers. Channels that stay silent the whole song (empty
+// in the module) are not saved.
+async function exportModuleStems(fmt) {
+  const meta = tracker.meta;
+  const f = EXPORT_FORMATS[fmt];
+  const settings = exportOpts(fmt);
+  const t = currentTrack();
+  const chans = stemChannels();
+  if (!chans.length) {
+    toast(T('pv.exportAllMuted'), 'error');
+    return;
+  }
+  const total = meta.channels.length;
+  const name = exportFileName((meta.title && meta.title.trim()) || (t && t.title), total, [], f.ext);
+  const path = await api.saveDialog(name, { name: f.name, ext: f.ext });
+  if (!path) return;
+  const btn = $('#pvExport');
+  const label = $('#pvExportLabel');
+  const job = exportJob();
+  moduleExport = { path, job };
+  btn.classList.add('busy');
+  btn.title = T('pv.exportCancel');
+  const prog = new Array(chans.length).fill(0);
+  let lastP = -1;
+  const showP = () => {
+    const p = Math.round((prog.reduce((a, b) => a + b, 0) / prog.length) * 100);
+    if (p === lastP) return;
+    lastP = p;
+    label.textContent = T('pv.exporting', { p });
+  };
+  showP();
+  let saved = 0;
+  let silent = 0;
+  let first = '';
+  try {
+    const res = await fetch(tracker.url);
+    if (!res.ok) throw new Error(T('err.load', { status: res.status }));
+    const buf = await res.arrayBuffer();
+    const all = meta.channels.map((_, c) => c);
+    // each worker holds an engine and an encoder of its own: a few at a time
+    const parallel = Math.max(1, Math.min(4, chans.length, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
+    let next = 0;
+    const run = async () => {
+      while (next < chans.length && !job.cancelled) {
+        const i = next++;
+        const ch = chans[i];
+        const out = await renderModule(buf.slice(0), all.filter((c) => c !== ch), fmt, settings, (p) => {
+          prog[i] = p;
+          showP();
+        }, { job });
+        prog[i] = 1;
+        showP();
+        if (!(out.peak > 0)) {
+          silent++;
+          continue;
+        }
+        const file = stemPath(path, ch, total, meta.channels[ch], f.ext);
+        await api.writeBytes(api.web ? file.split(/[\\/]/).pop() : file, new Uint8Array(out.bytes), f.mime);
+        if (!first) first = file.split(/[\\/]/).pop();
+        saved++;
+      }
+    };
+    await Promise.all(Array.from({ length: parallel }, run));
+    if (job.cancelled) throw cancelledError();
+    if (!saved) throw new Error(T('pv.stemsAllSilent'));
+    let msg = saved === 1 ? T('pv.exported', { name: first }) : T('pv.exportedStems', { n: saved });
+    if (silent) msg += ` · ${T('pv.stemsSilent', { n: silent })}`;
+    toast(msg, 'ok');
+  } catch (err) {
+    job.cancel();
+    const done = saved ? ` (${T('pv.exportedStems', { n: saved })})` : '';
+    if (err && err.cancelled) toast(T('pv.exportCancelled') + done);
+    else toast(T('pv.exportFail', { err: ((err && err.message) || String(err)) + done }), 'error');
+  } finally {
+    moduleExport = null;
+    btn.classList.remove('busy');
+    btn.title = T('pv.exportTip');
+    label.textContent = T('pv.export');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stems by instrument (docs/stem-export-analysis.md): the module is analysed by its format's
+// handler (stems/), every instrument is rendered alone (the others silenced in the file, so
+// every engine can do it) per channel it plays in and in all of them, plus the whole song.
+// Into a folder on the desktop, one ZIP in the web version.
+// ---------------------------------------------------------------------------
+const stemInfo = { url: null, promise: null, result: null };
+
+// The playing module's analysis, read once per song: { handler, analysis, bytes, ext, lib }
+// ({ handler: null } when its format has no stem handler yet)
+function stemAnalysis() {
+  if (media !== tracker || !tracker.url) return Promise.resolve({ handler: null });
+  if (stemInfo.url === tracker.url && stemInfo.promise) return stemInfo.promise;
+  stemInfo.url = tracker.url;
+  stemInfo.result = null;
+  const url = tracker.url;
+  const ext = moduleFormat(currentTrack());
+  stemInfo.promise = (async () => {
+    const lib = await import('./stems/index.js');
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(T('err.load', { status: res.status }));
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const handler = lib.stemHandler(bytes, ext);
+    if (!handler) return { handler: null };
+    const usage = handler.usage(bytes);
+    const instruments = handler.instruments(bytes).map((x) => ({ ...x, channels: [...(usage.get(x.index) || [])].sort((a, b) => a - b) }));
+    return { handler, analysis: { channels: handler.channels(bytes), instruments }, bytes, ext, lib };
+  })().catch(() => ({ handler: null }));
+  stemInfo.promise.then((r) => {
+    if (stemInfo.url !== url) return;
+    stemInfo.result = r;
+    if (exportPop.open) exportPop.render();
+  });
+  return stemInfo.promise;
+}
+
+// The renders for the current settings (muted pattern-view channels left out; the pattern
+// view numbers channels as the engine does, the plan as the file does)
+function stemPlan(info) {
+  const perChannel = state.settings.exportInstChannels !== false && !!(tracker.meta && tracker.meta.canMute);
+  const engine = (tracker.meta && tracker.meta.engine) || 'openmpt';
+  const skip = info.lib.channelMapper(info.handler, info.bytes, engine).fromEngine(exportMuted());
+  return info.lib.planStems(info.analysis, { skip, perChannel });
+}
+
+// "Space Debris": the song's name as files and folders may carry it
+function exportSongName() {
+  const t = currentTrack();
+  const meta = tracker.meta || {};
+  return exportFileName((meta.title && meta.title.trim()) || (t && t.title), 0, [], 'x').slice(0, -2);
+}
+
+async function exportModuleInstruments(fmt) {
+  const f = EXPORT_FORMATS[fmt];
+  const settings = exportOpts(fmt);
+  const info = await stemAnalysis();
+  if (!info.handler) {
+    toast(T('xp.instNone'), 'error');
+    return;
+  }
+  const plan = stemPlan(info);
+  if (plan.length <= 1) {
+    toast(T('pv.exportAllMuted'), 'error');
+    return;
+  }
+  const song = exportSongName();
+  // where to: a new folder (desktop) or one ZIP download (web)
+  let dir = null;
+  let zip = null;
+  if (api.exportFolder) {
+    dir = await api.exportFolder(song);
+    if (!dir) return;
+  } else if (api.web) {
+    zip = (await import('./stems/zip.js')).createZip();
+  } else return;
+  let zipBytes = 0;
+  const write = async (name, bytes, mime) => {
+    if (zip) {
+      // a ZIP without ZIP64 ends at 4 GB (and it is all in memory until it is saved)
+      zipBytes += bytes.length + 100;
+      if (zipBytes > 0xffff0000) throw new Error(T('xp.instTooBig'));
+      zip.add(`${song}/${name}`, bytes);
+    }
+    else await api.writeBytes(api.joinPath(dir, name), bytes, mime);
+  };
+
+  const btn = $('#pvExport');
+  const label = $('#pvExportLabel');
+  const job = exportJob();
+  moduleExport = { job };
+  btn.classList.add('busy');
+  btn.title = T('pv.exportCancel');
+  const prog = new Array(plan.length).fill(0);
+  let finished = 0;
+  let lastText = '';
+  const showP = () => {
+    const p = Math.round((prog.reduce((a, b) => a + b, 0) / prog.length) * 100);
+    const text = T('pv.exportingN', { i: Math.min(plan.length, finished + 1), n: plan.length, p });
+    if (text !== lastText) label.textContent = lastText = text;
+  };
+  showP();
+  let saved = 0;
+  let silent = 0;
+  try {
+    if (state.settings.exportInstModules) {
+      const modExt = info.ext || 'mod';
+      await write(`${song}_original.${modExt}`, info.bytes, 'application/octet-stream');
+      saved++;
+      for (const idx of [...new Set(plan.filter((r) => r.isolate != null).map((r) => r.isolate))]) {
+        const id = idx.toString(16).toUpperCase().padStart(2, '0');
+        await write(`${song}_inst-${id}.${modExt}`, info.handler.isolate(info.bytes, idx), 'application/octet-stream');
+        saved++;
+      }
+    }
+    const parallel = Math.max(1, Math.min(4, plan.length, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
+    let next = 0;
+    const run = async () => {
+      while (next < plan.length && !job.cancelled) {
+        const i = next++;
+        const r = plan[i];
+        const out = await renderModule(info.bytes.slice().buffer, r.muted, fmt, settings, (p) => {
+          prog[i] = p;
+          showP();
+        }, { isolate: r.isolate, job, fileChannels: true });
+        prog[i] = 1;
+        finished++;
+        showP();
+        // an instrument that never sounds (its notes all cut, say) is left out; the song is not
+        if (r.isolate != null && !(out.peak > 0)) {
+          silent++;
+          continue;
+        }
+        await write(`${song}_${r.name}.${f.ext}`, new Uint8Array(out.bytes), f.mime);
+        saved++;
+      }
+    };
+    await Promise.all(Array.from({ length: parallel }, run));
+    if (job.cancelled) throw cancelledError();
+    if (zip) await api.writeBytes(`${song}.zip`, zip.finish(), 'application/zip');
+    let msg = T('pv.exportedFiles', { n: saved, dir: zip ? `${song}.zip` : dir.split(/[\\/]/).pop() });
+    if (silent) msg += ` · ${T('pv.stemsSilent', { n: silent })}`;
+    toast(msg, 'ok');
+  } catch (err) {
+    job.cancel();
+    if (err && err.cancelled) toast(T('pv.exportCancelled'));
+    else toast(T('pv.exportFail', { err: (err && err.message) || String(err) }), 'error');
+  } finally {
+    moduleExport = null;
+    btn.classList.remove('busy');
+    btn.title = T('pv.exportTip');
+    label.textContent = T('pv.export');
+  }
+}
+
 // The Export ▾ popup under the button: the formats with what each is for, the chosen
 // one's settings and the button that saves the file
 const exportPop = {
@@ -1862,8 +2173,21 @@ const exportPop = {
   init() {
     this.el = $('#exportPop');
     this.btn = $('#pvExport');
-    this.btn.addEventListener('click', () => (this.open ? this.close() : this.show()));
+    this.btn.addEventListener('click', () => {
+      if (moduleExport) {
+        if (moduleExport.job) moduleExport.job.cancel(); // a stem export: the button stops it
+        return;
+      }
+      if (this.open) this.close();
+      else this.show();
+    });
     this.el.addEventListener('click', (e) => {
+      const out = e.target.closest('[data-xout]');
+      if (out && !out.disabled) {
+        setSetting('exportOutput', out.dataset.xout);
+        this.render();
+        return;
+      }
       const pick = e.target.closest('[data-fmt]');
       if (pick) {
         setSetting('exportFormat', pick.dataset.fmt);
@@ -1940,6 +2264,12 @@ const exportPop = {
   },
 
   onInput(el, committed) {
+    if (el.dataset && el.dataset.xinst) {
+      if (!committed) return;
+      setSetting(el.dataset.xinst === 'modules' ? 'exportInstModules' : 'exportInstChannels', el.checked);
+      this.render();
+      return;
+    }
     const key = el.dataset && el.dataset.xopt;
     if (!key) return;
     const fmt = exportFormat();
@@ -1985,12 +2315,57 @@ const exportPop = {
       }
     }
     html += '</div>';
-    const muted = media === tracker && tracker.meta ? exportMuted() : [];
+    // Output: the mix in one file, a file per channel, or stems by instrument
+    const meta = media === tracker ? tracker.meta : null;
+    const canMute = !meta || !!meta.canMute;
+    let out = exportOutput();
+    if (out === 'channels' && !canMute) out = 'mix';
+    const outBtn = (id, key, off) => `<button type="button" data-xout="${id}" class="${id === out ? 'active' : ''}" aria-pressed="${id === out}"${off ? ' disabled' : ''}>${esc(T(key))}</button>`;
+    const outHint = { mix: 'xp.outMixHint', channels: canMute ? 'xp.stemsHint' : 'xp.stemsNoMute', instruments: 'xp.instHint' }[out];
+    html += `<div class="ep-sec">${esc(T('xp.output'))}</div><div class="ep-opts xp-out">
+      <div class="segmented" role="group" aria-label="${esc(T('xp.output'))}">${outBtn('mix', 'xp.outMix')}${outBtn('channels', 'xp.outChannels', !canMute)}${outBtn('instruments', 'xp.outInstruments')}</div>
+      <div class="ep-hint xp-out-hint">${esc(T(outHint))}</div>`;
+    let files = 1; // renders (for the size)
+    let saving = 1; // files saved (renders and modules)
+    let ready = true;
+    const notes = [];
+    if (out === 'channels' && meta) {
+      files = stemChannels().length;
+      notes.push(T('xp.stemsNote', { n: files }));
+    }
+    if (out === 'instruments') {
+      const toggle = (key, on, label, hint, off) => `<label class="ep-row${off ? ' off' : ''}"><span class="ep-lab">${esc(T(label))}<span class="ep-hint">${esc(T(hint))}</span></span>
+        <span class="ep-ctl"><span class="switch"><input type="checkbox" data-xinst="${key}"${on ? ' checked' : ''}${off ? ' disabled' : ''} aria-label="${esc(T(label))}" /><span></span></span></span></label>`;
+      html += toggle('channels', canMute && state.settings.exportInstChannels !== false, 'xp.instPerChannel', canMute ? 'xp.instPerChannelHint' : 'xp.stemsNoMute', !canMute);
+      html += toggle('modules', !!state.settings.exportInstModules, 'xp.instModules', 'xp.instModulesHint');
+      const info = meta && stemInfo.url === tracker.url ? stemInfo.result : null;
+      if (meta && !info) {
+        stemAnalysis();
+        notes.push(T('xp.instLoading'));
+        ready = false;
+      } else if (meta && !info.handler) {
+        notes.push(`!${T('xp.instNone')}`);
+        ready = false;
+      } else if (meta) {
+        const plan = stemPlan(info);
+        files = plan.length;
+        const mods = state.settings.exportInstModules ? 1 + new Set(plan.filter((r) => r.isolate != null).map((r) => r.isolate)).size : 0;
+        const where = api.exportFolder ? exportSongName() : `${exportSongName()}.zip`;
+        saving = files + mods;
+        notes.push(T(api.exportFolder ? 'xp.instNote' : 'xp.instNoteZip', { n: saving, name: where }));
+      }
+    }
+    html += '</div>';
+    for (const n of notes) html += `<div class="ep-note${n[0] === '!' ? ' warn' : ''}">${esc(n[0] === '!' ? n.slice(1) : n)}</div>`;
+    const muted = meta ? exportMuted() : [];
     if (muted.length) html += `<div class="ep-note">${esc(T('xp.mutedNote', { n: muted.length }))}</div>`;
-    const size = exportSizeGuess(fmt, s, media === tracker ? tracker.duration : 0);
+    const size = exportSizeGuess(fmt, s, media === tracker ? tracker.duration : 0) * files;
+    // the web version keeps the whole ZIP in memory
+    if (out === 'instruments' && !api.exportFolder && size > 1024 ** 3) html += `<div class="ep-note warn">${esc(T('xp.instBig'))}</div>`;
+    const goLabel = out === 'instruments' && ready && meta ? T('xp.saveInst', { n: saving }) : T(out === 'mix' ? 'xp.save' : 'xp.saveStems', { name: f.name });
     html += `<div class="xp-foot"><button type="button" class="link-btn" data-reset>${esc(T('ep.reset'))}</button>
       <span class="xp-size mono">${size ? esc(`≈ ${fmtBytes(size)}`) : ''}</span>
-      <button type="button" class="btn primary" data-go><svg><use href="#i-save"/></svg><span>${esc(T('xp.save', { name: f.name }))}</span></button></div>`;
+      <button type="button" class="btn primary" data-go${ready ? '' : ' disabled'}><svg><use href="#i-save"/></svg><span>${esc(goLabel)}</span></button></div>`;
     this.el.setAttribute('aria-label', T('xp.title'));
     this.el.innerHTML = html;
     this.el.querySelectorAll('input[type="range"]').forEach(setRangeFill);
@@ -2631,8 +3006,13 @@ async function loadChip(track, sub, engine = track.engine) {
 }
 
 async function playTrack(id, { fromHistory = false } = {}) {
-  const track = state.playlist.find((t) => t.id === id);
+  const track = state.playlist.find((t) => t.id === id) || (isLoose(id) ? looseTrack : null);
   if (!track) return;
+  if (track !== looseTrack) {
+    looseTrack = null;
+    state.shuffleDone.add(id);
+  }
+  playCount = { track, counted: false };
   // something else plays now: an archive still downloading to be played is not wanted any more
   archivesView.cancelPlayJob();
   if (!fromHistory && state.currentId && state.currentId !== id) {
@@ -2644,6 +3024,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
   state.currentId = id;
   updateNowPlaying();
   renderPlaylist();
+  if (state.view === 'stats') statsView.render();
   renderRadioView();
   scheduleSave();
   instView.trackChanged();
@@ -2724,8 +3105,80 @@ function prefetchRemote() {
   if (t && t.type === 'remote' && !state.shuffle) resolveRemote(t).then(() => updateRow(t)).catch(() => {});
 }
 
+// ---------------------------------------------------------------------------
+// Play counts (the Statistics page): a song counts once it has played 30 seconds (or half
+// of a shorter one). Kept by trackKey with a copy of the track, so it can be played again.
+// ---------------------------------------------------------------------------
+const PLAY_COUNT_S = 30;
+const PLAY_LOG_DAYS = 92; // the chart's longest range (3 months) and a little more
+let playCount = null; // { track, counted } for the song that plays
+
+function prunePlayLog(log) {
+  const from = Date.now() - PLAY_LOG_DAYS * 864e5;
+  let i = 0;
+  while (i < log.length && log[i][0] < from) i++;
+  return i ? log.slice(i) : log;
+}
+
+function countPlay() {
+  const p = playCount;
+  if (!p || p.counted || media.paused || currentTrack() !== p.track) return;
+  const dur = media.duration;
+  const need = dur > 0 && isFinite(dur) ? Math.min(PLAY_COUNT_S, dur / 2) : PLAY_COUNT_S;
+  if ((media.currentTime || 0) < need) return;
+  p.counted = true;
+  const t = p.track;
+  const key = trackKey(t);
+  const now = Date.now();
+  const e = state.stats[key] || (state.stats[key] = { n: 0, first: now });
+  e.n++;
+  e.last = now;
+  state.playLog.push([now, key]);
+  state.playLog = prunePlayLog(state.playLog);
+  const { id, error, ...copy } = t;
+  e.t = copy;
+  scheduleSave();
+  if (state.view === 'stats') statsView.render();
+}
+
+// A song played without adding it to the playlist (an archive file, left click)
+function playLoose(track, queue = null) {
+  looseTrack = track;
+  looseQueue = queue;
+  playTrack(track.id);
+  queueMetadata();
+}
+
+// Near the end of a song played from an archive: download the next one of its list now,
+// so it starts right away when this one ends
+function prefetchLoose() {
+  const q = looseQueue;
+  if (!q || q.pre || !isLoose() || !hasSource() || !state.settings.arAutoNext) return;
+  const dur = media.duration;
+  if (!(dur > 0) || !isFinite(dur) || dur - (media.currentTime || 0) > LOOSE_PREFETCH_S) return;
+  const e = q.files[q.at + 1];
+  if (!e) return;
+  q.pre = { e, job: archivesView.download(e).catch((err) => ({ ok: false, error: String((err && err.message) || err) })) };
+}
+
+// The next (step 1) or previous (−1) song of the archive list, skipping any that fail
+async function looseAdvance(step) {
+  const q = looseQueue;
+  const id = state.currentId;
+  for (let at = q.at + step; at >= 0 && at < q.files.length; at += step) {
+    const e = q.files[at];
+    const pre = q.pre && q.pre.e === e ? q.pre.job : null;
+    const tracks = await archivesView.get(e, true, { files: q.files, at, pre: null }, pre);
+    if (tracks.length) return true;
+    if (state.currentId !== id || looseQueue !== q) return true; // something else plays now
+  }
+  return false;
+}
+
 async function playStation(station) {
   currentStation = station;
+  looseTrack = null;
+  playCount = null;
   state.currentId = null;
   renderPlaylist();
   renderRadioView();
@@ -2846,10 +3299,29 @@ function next(auto = false) {
     media.play();
     return;
   }
+  if (isLoose() && looseQueue && (!auto || state.settings.arAutoNext)) {
+    // a song played from an archive: the next one of its list, not the playlist
+    looseAdvance(1).then((ok) => ok || updatePlayButton());
+    return;
+  }
+  if (auto && isLoose()) {
+    updatePlayButton(); // a song played from an archive ends there, the playlist does not start
+    return;
+  }
   let nextId;
   if (state.shuffle && ids.length > 1) {
-    const candidates = ids.filter((id) => id !== state.currentId);
-    nextId = candidates[Math.floor(Math.random() * candidates.length)];
+    // Each song once per round: only those not played yet in this one
+    let left = ids.filter((id) => id !== state.currentId && !state.shuffleDone.has(id));
+    if (!left.length) {
+      if (auto && state.repeat !== 'all') {
+        updatePlayButton(); // the whole list has played
+        return;
+      }
+      state.shuffleDone.clear(); // a new round
+      if (state.currentId) state.shuffleDone.add(state.currentId);
+      left = ids.filter((id) => id !== state.currentId);
+    }
+    nextId = left[Math.floor(Math.random() * left.length)];
   } else {
     const idx = ids.indexOf(state.currentId);
     if (idx + 1 < ids.length) nextId = ids[idx + 1];
@@ -2865,6 +3337,10 @@ function next(auto = false) {
 function prev() {
   if (media.currentTime > 3 && !isLive()) {
     media.currentTime = 0;
+    return;
+  }
+  if (isLoose() && looseQueue && looseQueue.at > 0) {
+    looseAdvance(-1);
     return;
   }
   const ids = state.playlist.map((t) => t.id);
@@ -2902,6 +3378,9 @@ function toggleMute() {
 
 function toggleShuffle() {
   state.shuffle = !state.shuffle;
+  // a new round starts with the song that plays
+  state.shuffleDone.clear();
+  if (state.shuffle && state.currentId && !isLoose()) state.shuffleDone.add(state.currentId);
   updateModeButtons();
   renderUpNext();
   scheduleSave();
@@ -3245,6 +3724,8 @@ function updateTime() {
     cur = Math.max(0, cur - (liveOffset || 0));
   }
   const hasSrc = hasSource();
+  prefetchLoose();
+  countPlay();
   setText($('#timeCur'), fmtTime(cur));
   setText($('#timeDur'), live ? (hasSrc ? T('time.live') : '0:00') : fmtTime(dur));
   const bar = $('#seekBar');
@@ -3522,8 +4003,20 @@ const rowOf = (id) => {
   return row && row.isConnected ? row : null;
 };
 
+// The playlist keeps its place: through a re-render (a song played, tags read) and while
+// another page is shown. WebKit (the macOS app) forgets the scroll position of a hidden
+// list and can drop it when the rows are replaced, so it is kept here and put back.
+let playlistScroll = 0;
+const playlistShown = () => state.view === 'playlist';
+
+function restorePlaylistScroll() {
+  const wrap = $('#listWrap');
+  if (playlistShown() && wrap.scrollTop !== playlistScroll) wrap.scrollTop = playlistScroll;
+}
+
 function renderPlaylist() {
   const body = $('#playlistBody');
+  if (playlistShown()) playlistScroll = $('#listWrap').scrollTop;
   const f = state.filter.trim().toLowerCase();
   const frag = document.createDocumentFragment();
   thumbObserver.disconnect();
@@ -3541,6 +4034,7 @@ function renderPlaylist() {
     frag.appendChild(row);
   });
   body.replaceChildren(frag);
+  restorePlaylistScroll();
   body.classList.toggle('selecting', state.selecting);
   const empty = state.playlist.length === 0;
   $('#playlistEmpty').classList.toggle('show', empty);
@@ -3548,6 +4042,7 @@ function renderPlaylist() {
   renderSelection();
   renderUpNext();
   renderPlaylistPicker();
+  restorePlaylistScroll();
 }
 
 // One odd entry must not break the whole list (and with it playback): it gets a plain row
@@ -6675,6 +7170,276 @@ function fmtBytes(n) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// ---------------------------------------------------------------------------
+// Statistics: the songs played most (state.stats, counted by countPlay), filtered by source
+// (an archive, local files, streams) and type. A click plays the song without adding it
+// to the playlist; a song from an archive is downloaded again when it is not cached.
+// ---------------------------------------------------------------------------
+const STAT_TYPES = { module: 'st.tModule', chip: 'st.tChip', local: 'st.tAudio', stream: 'st.tStream' };
+const STAT_TOP = 200;
+const STAT_RANGES = ['12h', '24h', '7d', '30d', '3m'];
+
+const statsView = {
+  source: '', // '' all | '@local' | '@stream' | archive id
+  type: '', // '' all | module | chip | local | stream
+  archives: null, // [{ id, name }] for the source names
+
+  sourceOf(t) {
+    const a = (t.remote && t.remote.archiveId) || t.arc || t.archiveId;
+    return a || (t.type === 'stream' ? '@stream' : '@local');
+  },
+  typeOf(t) {
+    return t.type === 'remote' ? 'local' : STAT_TYPES[t.type] ? t.type : 'local';
+  },
+  sourceName(src) {
+    if (src === '@local') return T('st.local');
+    if (src === '@stream') return T('st.tStream');
+    const a = (this.archives || []).find((x) => x.id === src);
+    return a ? a.name : src;
+  },
+  formatOf(t) {
+    if (t.type === 'stream') return streamFormat(t.src, t.codec);
+    const name = (t.remote && t.remote.fileName) || t.fileName || t.path || t.url || t.src || '';
+    const ext = t.format || (/\.([a-z0-9]{1,5})$/i.exec(name.split(/[?#]/)[0]) || [])[1] || '';
+    return ext.toUpperCase();
+  },
+
+  async show() {
+    if (!this.archives) {
+      this.archives = (await api.archiveList().catch(() => [])) || [];
+    }
+    this.render();
+  },
+
+  entries() {
+    return Object.entries(state.stats)
+      .filter(([, e]) => e && e.t && e.n > 0)
+      .map(([key, e]) => ({ key, ...e }));
+  },
+
+  render() {
+    const all = this.entries();
+    const totalPlays = all.reduce((n, e) => n + e.n, 0);
+    $('#stSummary').textContent = all.length ? `${T('st.songs', { n: all.length })} · ${T('st.plays', { n: totalPlays })}` : T('st.sub');
+    // the filters offer what is there
+    const sources = [...new Set(all.map((e) => this.sourceOf(e.t)))];
+    if (this.source && !sources.includes(this.source)) this.source = '';
+    const types = Object.keys(STAT_TYPES).filter((k) => all.some((e) => this.typeOf(e.t) === k));
+    if (this.type && !types.includes(this.type)) this.type = '';
+    const opt = (v, label, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(label)}</option>`;
+    const named = sources.map((src) => [src, this.sourceName(src)]).sort((a, b) => (a[0][0] === '@') - (b[0][0] === '@') || a[1].localeCompare(b[1]));
+    $('#stSource').innerHTML = opt('', T('st.allSources'), !this.source) + named.map(([v, l]) => opt(v, l, v === this.source)).join('');
+    $('#stType').innerHTML = opt('', T('st.allTypes'), !this.type) + types.map((k) => opt(k, T(STAT_TYPES[k]), k === this.type)).join('');
+    $('#stClear').disabled = !all.length;
+
+    this.renderChart();
+    const list = all
+      .filter((e) => this.matches(e.t))
+      .sort((a, b) => b.n - a.n || (b.last || 0) - (a.last || 0))
+      .slice(0, STAT_TOP);
+    const cur = currentTrack();
+    const curKey = cur ? trackKey(cur) : null;
+    const day = new Intl.DateTimeFormat(I18N.lang, { day: 'numeric', month: 'short', year: 'numeric' });
+    const time = new Intl.DateTimeFormat(I18N.lang, { hour: '2-digit', minute: '2-digit' });
+    const today = new Date().toDateString();
+    const when = (ms) => (ms ? (new Date(ms).toDateString() === today ? time.format(ms) : day.format(ms)) : '');
+    $('#stList').innerHTML = list
+      .map((e, i) => {
+        const t = e.t;
+        const fmt = this.formatOf(t);
+        const sub = [t.artist, this.sourceName(this.sourceOf(t))].filter(Boolean).join(' · ');
+        return `<li class="st-row${e.key === curKey ? ' on' : ''}" data-key="${esc(e.key)}" title="${esc(T('st.playTip'))}">
+          <span class="st-rank mono">${i + 1}</span>
+          <span class="st-text"><span class="st-title">${esc(t.title || fileNameOf(t) || '?')}</span>
+            <span class="st-sub">${fmt ? `<span class="st-badge mono">${esc(fmt)}</span>` : ''}${esc(sub)}</span></span>
+          <span class="st-count"><span class="st-n mono">${e.n}×</span><span class="st-last">${esc(when(e.last))}</span></span>
+        </li>`;
+      })
+      .join('');
+    const empty = $('#stEmpty');
+    empty.textContent = all.length ? T('st.none') : T('st.empty');
+    empty.classList.toggle('hidden', list.length > 0);
+  },
+
+  matches(t) {
+    return (!this.source || this.sourceOf(t) === this.source) && (!this.type || this.typeOf(t) === this.type);
+  },
+
+  // Plays over time (state.playLog, with the filters): one bar per hour, day or week
+  rangeSpec() {
+    const H = 36e5;
+    const D = 864e5;
+    const now = new Date();
+    const hour = new Date(now);
+    hour.setMinutes(0, 0, 0);
+    const day = new Date(now);
+    day.setHours(0, 0, 0, 0);
+    // bars: [start, end) in ms; days follow the calendar (summer time included)
+    const hours = (n) => Array.from({ length: n }, (_, i) => hour.getTime() - (n - 1 - i) * H).map((a) => [a, a + H]);
+    const days = (n, size = 1) =>
+      Array.from({ length: n }, (_, i) => {
+        const a = new Date(day);
+        a.setDate(a.getDate() - (n - 1 - i) * size - (size - 1));
+        const b = new Date(a);
+        b.setDate(b.getDate() + size);
+        return [a.getTime(), b.getTime()];
+      });
+    switch (state.settings.stRange) {
+      case '12h': return { unit: 'hour', bars: hours(12), every: 2 };
+      case '24h': return { unit: 'hour', bars: hours(24), every: 4 };
+      case '30d': return { unit: 'day', bars: days(30), every: 5 };
+      case '3m': return { unit: 'week', bars: days(13, 7), every: 2 };
+      default: return { unit: 'day', bars: days(7), every: 1 };
+    }
+  },
+
+  renderChart() {
+    const box = $('#stChart');
+    const range = STAT_RANGES.includes(state.settings.stRange) ? state.settings.stRange : '7d';
+    const { unit, bars, every } = this.rangeSpec();
+    const counts = bars.map(() => 0);
+    const from = bars[0][0];
+    const to = bars[bars.length - 1][1];
+    for (const [at, key] of state.playLog) {
+      if (at < from || at >= to) continue;
+      const e = state.stats[key];
+      if (e && e.t && !this.matches(e.t)) continue;
+      if (!e && (this.source || this.type)) continue; // cleared from the counts: only in "all"
+      const i = bars.findIndex(([a, b]) => at >= a && at < b);
+      if (i >= 0) counts[i]++;
+    }
+    const total = counts.reduce((a, b) => a + b, 0);
+    const lang = I18N.lang;
+    const fHour = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' });
+    const fDay = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'numeric' });
+    const fWeekday = new Intl.DateTimeFormat(lang, { weekday: 'short' });
+    const fFull = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'numeric' });
+    const tick = ([a]) => (unit === 'hour' ? fHour.format(a) : range === '7d' ? fWeekday.format(a) : fDay.format(a));
+    const span = ([a, b]) =>
+      unit === 'hour' ? `${fFull.format(a)} ${fHour.format(a)}–${fHour.format(b)}`
+        : unit === 'day' ? fFull.format(a)
+          : `${fDay.format(a)} – ${fDay.format(b - 1)}`;
+
+    // geometry: the box's own width, plot below the range buttons
+    const W = Math.max(280, Math.round(box.clientWidth || 600) - 28);
+    const Hh = 150;
+    const L = 28;
+    const B = 20;
+    const T0 = 8;
+    const plotW = W - L - 4;
+    const plotH = Hh - B - T0;
+    const max = Math.max(...counts);
+    // a few whole-number gridlines
+    const step = max <= 4 ? 1 : Math.ceil(max / 4 / (max > 40 ? 10 : max > 20 ? 5 : 2)) * (max > 40 ? 10 : max > 20 ? 5 : 2);
+    const top = Math.max(step, Math.ceil(max / step) * step);
+    const y = (v) => T0 + plotH - (v / top) * plotH;
+    const slot = plotW / bars.length;
+    const bw = Math.max(2, Math.min(28, slot - 2)); // a 2px gap between bars
+    let grid = '';
+    for (let v = 0; v <= top; v += step) {
+      grid += `<line x1="${L}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" class="${v ? 'st-grid' : 'st-base'}"/>`;
+      grid += `<text x="${L - 6}" y="${y(v) + 3.5}" class="st-ylab" text-anchor="end">${v}</text>`;
+    }
+    let marks = '';
+    let hits = ''; // the hover targets, drawn under the bars
+    bars.forEach((r, i) => {
+      const x = L + i * slot + (slot - bw) / 2;
+      const v = counts[i];
+      if (v) {
+        const h = Math.max(2, y(0) - y(v));
+        const rad = Math.min(4, bw / 2, h);
+        const yt = y(0) - h;
+        // rounded data end at the top, square at the baseline
+        marks += `<path class="st-bar" d="M${x},${y(0)}V${yt + rad}Q${x},${yt} ${x + rad},${yt}H${x + bw - rad}Q${x + bw},${yt} ${x + bw},${yt + rad}V${y(0)}Z"/>`;
+      }
+      const last = i === bars.length - 1;
+      if ((bars.length - 1 - i) % every === 0) marks += `<text x="${L + i * slot + slot / 2}" y="${Hh - 5}" class="st-xlab${last ? ' now' : ''}" text-anchor="middle">${esc(tick(r))}</text>`;
+      // the hover target: the whole column
+      hits += `<rect class="st-hit" x="${L + i * slot}" y="${T0}" width="${slot}" height="${plotH}" data-i="${i}"/>`;
+    });
+    const btn = (r) => `<button type="button" class="${r === range ? 'active' : ''}" data-range="${r}" aria-pressed="${r === range}">${esc(T(`st.r${r}`))}</button>`;
+    box.innerHTML = `<div class="st-chart-head">
+        <div><div class="label-sm">${esc(T('st.chart'))}</div><div class="st-total"><b class="mono">${total}</b> ${esc(T('st.inRange', { n: total }))}</div></div>
+        <div class="segmented" role="group" aria-label="${esc(T('st.chart'))}">${STAT_RANGES.map(btn).join('')}</div>
+      </div>
+      <div class="st-plot">
+        <svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="${esc(`${T('st.chart')}: ${total} ${T('st.inRange', { n: total })}`)}">${grid}${hits}${marks}</svg>
+        <div class="st-tip hidden" id="stTip"></div>
+        ${total ? '' : `<div class="st-nodata">${esc(T('st.noneInRange'))}</div>`}
+      </div>`;
+    this.chart = { bars, counts, span, slot, L };
+  },
+
+  // Played as a song of its own (not added to the playlist)
+  play(key) {
+    const e = state.stats[key];
+    if (!e || !e.t) return;
+    const t = e.t;
+    const track = t.remote && t.remote.url
+      ? { ...remoteTrack({ archiveId: t.remote.archiveId, url: t.remote.url, fileName: t.remote.fileName, title: t.title, artist: t.artist }), arc: t.remote.archiveId }
+      : { ...t, id: uid() };
+    playLoose(track);
+  },
+
+  clear() {
+    if (!Object.keys(state.stats).length || !confirm(T('st.confirmClear'))) return;
+    state.stats = {};
+    state.playLog = [];
+    scheduleSave();
+    this.render();
+  },
+
+  bind() {
+    $('#stSource').addEventListener('change', (ev) => {
+      this.source = ev.target.value;
+      this.render();
+    });
+    $('#stType').addEventListener('change', (ev) => {
+      this.type = ev.target.value;
+      this.render();
+    });
+    $('#stList').addEventListener('click', (ev) => {
+      const row = ev.target.closest('[data-key]');
+      if (row) this.play(row.dataset.key);
+    });
+    $('#stClear').addEventListener('click', () => this.clear());
+    const chart = $('#stChart');
+    chart.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-range]');
+      if (!b) return;
+      setSetting('stRange', b.dataset.range);
+      this.render();
+    });
+    // hover: the bar's period and its count
+    chart.addEventListener('pointermove', (ev) => {
+      const hit = ev.target.closest('.st-hit');
+      const tip = $('#stTip');
+      if (!tip) return;
+      chart.querySelectorAll('.st-hit.on').forEach((r) => r !== hit && r.classList.remove('on'));
+      if (!hit || !this.chart) {
+        tip.classList.add('hidden');
+        return;
+      }
+      hit.classList.add('on');
+      const i = Number(hit.dataset.i);
+      const n = this.chart.counts[i];
+      tip.innerHTML = `<div class="st-tip-when">${esc(this.chart.span(this.chart.bars[i]))}</div><div><b class="mono">${n}</b> ${esc(T('st.inRange', { n }))}</div>`;
+      tip.classList.remove('hidden');
+      const plot = tip.parentElement.getBoundingClientRect();
+      const x = ev.clientX - plot.left;
+      tip.style.left = `${Math.max(4, Math.min(plot.width - tip.offsetWidth - 4, x - tip.offsetWidth / 2))}px`;
+    });
+    chart.addEventListener('pointerleave', () => {
+      const tip = $('#stTip');
+      if (tip) tip.classList.add('hidden');
+      chart.querySelectorAll('.st-hit.on').forEach((r) => r.classList.remove('on'));
+    });
+    window.addEventListener('resize', () => {
+      if (state.view === 'stats') this.renderChart();
+    });
+  }
+};
+
 const archivesView = {
   list: null, // [{ id, name, tagline, homepage, mark, color, canSearch }]
   sel: null,
@@ -6891,12 +7656,34 @@ const archivesView = {
     const keep = box.scrollTop;
     box.innerHTML = res.entries.map((e, i) => this.rowHtml(e, i)).join('');
     box.scrollTop = keep;
+    this.renderHint();
     const many = res.pages > 1;
     $('#arPager').classList.toggle('hidden', !many);
     $('#arPage').textContent = T('ar.page', { page: res.page, pages: res.pages });
     $('#arPrev').disabled = res.page <= 1;
     $('#arNext').disabled = res.page >= res.pages;
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
+  },
+
+  // Onboarding: the first time an archive's list shows, what the left and right click do,
+  // until "Got it" (touch screens: tap and hold)
+  renderHint() {
+    const el = $('#arHint');
+    if (state.settings.arHintSeen) {
+      el.classList.add('hidden');
+      return;
+    }
+    const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    const mouse = (side) => touch ? '' : `<svg class="ar-mouse" viewBox="0 0 24 32" aria-hidden="true">
+      <path class="on" d="${side === 'left' ? 'M12 12V2A10 10 0 0 0 2 12Z' : 'M12 12V2A10 10 0 0 1 22 12Z'}"/>
+      <rect x="2" y="2" width="20" height="28" rx="10" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M12 2v10M2 12h20" stroke="currentColor" stroke-width="1.6"/></svg>`;
+    const item = (side, key, desc) => `<div class="ar-hint-item">${mouse(side)}<div><b>${esc(T(key))}</b><span>${esc(T(desc))}</span></div></div>`;
+    el.innerHTML = `<div class="ar-hint-title">${esc(T('ar.hintTitle'))}</div>
+      ${item('left', touch ? 'ar.hintTap' : 'ar.hintLeft', 'ar.hintLeftDesc')}
+      ${item('right', touch ? 'ar.hintHold' : 'ar.hintRight', 'ar.hintRightDesc')}
+      <button type="button" class="btn primary" data-hint-ok>${esc(T('ar.hintOk'))}</button>`;
+    el.classList.remove('hidden');
   },
 
   renderGroups() {
@@ -6921,6 +7708,7 @@ const archivesView = {
       .join('');
     box.scrollTop = keep;
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
+    this.renderHint();
   },
 
   rowHtml(e, i) {
@@ -6949,13 +7737,28 @@ const archivesView = {
     }
   },
 
-  async get(e, play) {
+  // The file from its archive (cached), without playing or adding it
+  download(e, signal) {
+    const a = this.archive(e.archiveId || this.cur.archiveId || this.sel);
+    if (!a) return Promise.resolve({ ok: false, error: '?' });
+    return api.archiveGet(a.id, { url: e.url, name: e.name, fileName: e.fileName || '' }, signal ? { signal } : undefined);
+  },
+
+  // The list a left-clicked song was played from, for the songs that follow it
+  queueFrom(e) {
+    const files = ((this.data && this.data.entries) || []).filter((x) => x.kind === 'file' && x.playable);
+    const at = files.indexOf(e);
+    return at < 0 ? null : { files, at, pre: null };
+  },
+
+  // play: true plays it (not added; `queue`: the list it is played from, `pre`: its download
+  // already under way), false adds it to the playlist, null only returns the tracks
+  async get(e, play, queue = null, pre = null) {
     if (!e || !e.playable) return [];
     if (this.busy.has(e.url)) {
       if (play && this.playJob && this.playJob.url === e.url) this.cancelPlayJob(); // a second click stops it
       return [];
     }
-    const a = this.archive(e.archiveId || this.cur.archiveId || this.sel);
     const ctrl = new AbortController();
     if (play) {
       this.cancelPlayJob();
@@ -6964,7 +7767,7 @@ const archivesView = {
     this.busy.add(e.url);
     this.refreshRows(e.url);
     try {
-      const res = await api.archiveGet(a.id, { url: e.url, name: e.name, fileName: e.fileName || '' }, { signal: ctrl.signal });
+      const res = await (pre || this.download(e, ctrl.signal));
       if (ctrl.signal.aborted || (res && res.error === 'cancelled')) return [];
       if (this.playJob && this.playJob.ctrl === ctrl) this.playJob = null; // done: its own playTrack must not cancel it
       if (!res || !res.ok) {
@@ -6973,12 +7776,18 @@ const archivesView = {
         return [];
       }
       const tracks = res.tracks || [];
+      const archiveId = e.archiveId || this.cur.archiveId || this.sel;
       for (const t of tracks) {
+        // where it came from: the statistics' source, and how to download it again
+        t.arc = archiveId;
+        if (tracks.length === 1) t.remote = { archiveId, url: e.url, fileName: e.fileName || '' };
         // Remix sites know title and artist better than the file name
         if (e.title && tracks.length === 1) t.title = e.title;
         if (e.artist && tracks.length === 1) t.artist = e.artist;
       }
-      if (tracks.length && play !== null) addTracks(tracks, { playFirst: !!play });
+      // left click: played, not added; right click / +: added to the playlist
+      if (tracks.length && play) playLoose(tracks[0], queue);
+      else if (tracks.length && play !== null) addTracks(tracks);
       return tracks;
     } finally {
       if (this.playJob && this.playJob.ctrl === ctrl) this.playJob = null;
@@ -7020,7 +7829,21 @@ const archivesView = {
         }
         this.go({ path: e.path, label: trOr(e.key, e.name) });
       }
-      else this.get(e, !add);
+      else if (add) this.get(e, false);
+      else this.get(e, true, this.queueFrom(e));
+    });
+    // Right click on a song: add it to the playlist without playing (instead of the menu)
+    $('#arEntries').addEventListener('contextmenu', (ev) => {
+      const row = ev.target.closest('.ar-row[data-i]');
+      if (!row || !this.data) return;
+      ev.preventDefault();
+      const e = this.data.entries[Number(row.dataset.i)];
+      if (e && e.kind === 'file') this.get(e, false);
+    });
+    $('#arHint').addEventListener('click', (ev) => {
+      if (!ev.target.closest('[data-hint-ok]')) return;
+      setSetting('arHintSeen', true);
+      this.renderHint();
     });
     $('#arBack').addEventListener('click', () => this.back());
     $('#arEntries').addEventListener('scroll', () => {
@@ -7196,6 +8019,8 @@ function showView(view) {
   }
   if (view === 'now') renderNow();
   if (view === 'pattern') patternView.show();
+  if (view === 'playlist') restorePlaylistScroll();
+  if (view === 'stats') statsView.show();
   vizStart();
   scheduleSave();
 }
@@ -7243,6 +8068,7 @@ function applySettings() {
   $('#modEngineSelect').value = engineForFormat('mod');
   $$('#chipLenSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.len) === s.chipLength));
   $('#setAutoSub').checked = s.autoSubsong;
+  $('#setArAutoNext').checked = s.arAutoNext !== false;
   $('#setInstDetect').checked = !!s.instDetect;
   $('#setBarVu').checked = s.barVu;
   $('#setSmooth').checked = s.smoothAnim;
@@ -7288,7 +8114,7 @@ function fillLanguageSelect() {
   sel.value = I18N.lang;
 }
 
-const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
+const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
 
 // Re-render everything that was built from translated strings
 function applyLanguage() {
@@ -7310,6 +8136,7 @@ function applyLanguage() {
     patternView.show();
   }
   if (exportPop.open) exportPop.render();
+  if (state.view === 'stats') statsView.render();
   renderAbout();
   api.setStrings(Object.fromEntries(MAIN_STRING_KEYS.map((k) => [k, T(k)])));
 }
@@ -7514,6 +8341,9 @@ function bindEvents() {
     const t = row && state.playlist.find((x) => x.id === row.dataset.id);
     if (t && t.path) api.showItem(t.path);
   });
+  $('#listWrap').addEventListener('scroll', () => {
+    if (playlistShown()) playlistScroll = $('#listWrap').scrollTop;
+  }, { passive: true });
   $('#listWrap').addEventListener('click', (e) => {
     if (e.target === e.currentTarget && !state.selecting) {
       state.selected.clear();
@@ -7718,6 +8548,7 @@ function bindEvents() {
   instView.bind();
   liveSrc.bind();
   archivesView.bind();
+  statsView.bind();
 
   // File drop from the OS
   const overlay = $('#dropOverlay');
@@ -7773,6 +8604,7 @@ function bindEvents() {
     chip.setLimit(state.settings.chipLength);
   }));
   $('#setAutoSub').addEventListener('change', (e) => setSetting('autoSubsong', e.target.checked));
+  $('#setArAutoNext').addEventListener('change', (e) => setSetting('arAutoNext', e.target.checked));
   $('#setInstDetect').addEventListener('change', (e) => {
     setSetting('instDetect', e.target.checked);
     // the tab appears or goes away (and with it, when it was open, all of its work)
@@ -7899,7 +8731,7 @@ function bindEvents() {
       openUrlDialog();
     } else if (!mod && (e.key === ',' || e.key === '.')) {
       changeSubsong(e.key === '.' ? 1 : -1);
-    } else if (!mod && /^[1-7]$/.test(e.key)) {
+    } else if (!mod && /^[1-8]$/.test(e.key)) {
       showView(VIEW_ORDER[Number(e.key) - 1]);
     } else if (!mod && key === 'm') toggleMute();
     else if (!mod && key === 's') toggleShuffle();

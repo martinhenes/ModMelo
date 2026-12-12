@@ -12,9 +12,10 @@ module.exports = {
   color: '#15803d',
   hosts: ['www.amigaremix.com', 'amigaremix.com'],
 
-  // Newest first, 40 per page
+  // Newest first, 40 per page. The site keeps the last search in its session (cookie) and
+  // filters "?p=" by it too, so the listing says "no search" (empty q) every time.
   list(ctx, _path = '', page = 1) {
-    return this.parse(ctx, `${BASE}/?p=${page}`, page);
+    return this.parse(ctx, `${BASE}/?q=&p=${page}`, page);
   },
 
   canSearch: true,

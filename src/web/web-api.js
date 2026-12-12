@@ -91,6 +91,7 @@ function collectGarbage(state) {
     (state.playlist || []).forEach(add);
     (state.favorites || []).forEach(add);
     (state.playlists || []).forEach((p) => (p.tracks || []).forEach(add));
+    (state.keep || []).forEach(add); // a song that plays without being in a list (from an archive)
     for (const [id, f] of files) {
       if (used.has(id) || (id.endsWith(SAMPLES_SUFFIX) && used.has(id.slice(0, -SAMPLES_SUFFIX.length)))) continue;
       if (f.url) URL.revokeObjectURL(f.url);
