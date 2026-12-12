@@ -23,6 +23,7 @@ const INST = {
   KEEP: 20, // songs whose results are kept in memory
   SAVE_EVERY: 15000, // ms between saves of a song's results while it plays
   COVERED: 0.97, // share of the next second already analysed from which no analysis runs
+  PULSE: 100, // ms between looks at the playback while the tab is open (also with the window hidden)
   FORMAT: 1, // version of the saved results
   WAVE_H: 44,
   ROW_H: 30,
@@ -227,12 +228,15 @@ const instView = {
 
   // Away from the tab nothing of it may run: the results are saved, the worker ends and the
   // capture node leaves the audio graph (through which the music itself plays on WebKit).
-  // Coming back starts them again with the learned models.
+  // Coming back starts them again with the learned models. A hidden or covered window is not
+  // away: while the tab is open the analysis goes on, only the drawing waits for the screen.
   release() {
     this.gen = (this.gen || 0) + 1;
     this.starting = null;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    clearInterval(this.timer);
+    this.timer = 0;
     this.setCapture(false);
     this.save(this.song);
     if (this.node) {
@@ -260,8 +264,13 @@ const instView = {
     for (const song of this.songs.values()) if (!song.model) song.state = '';
   },
 
+  // The tab is open in the pattern view (the window may be hidden)
+  active() {
+    return state.view === 'pattern' && this.tabOn();
+  },
+
   visible() {
-    return state.view === 'pattern' && this.tabOn() && !document.hidden;
+    return this.active() && !document.hidden;
   },
 
   // ---- worker and audio tap
@@ -356,7 +365,8 @@ const instView = {
     this.drawnSig = '';
   },
 
-  // Frames already known keep their values: what was detected the first time stays
+  // Frames already known keep their values: what was detected the first time stays, unless the
+  // worker sends them again (redo) after it learned the song's sounds better
   store(song, d) {
     const G = d.ids.length;
     for (let i = 0; i < d.n; i++) {
@@ -368,7 +378,8 @@ const instView = {
         ch = { have: new Uint8Array(INST.CHUNK), src: new Map() };
         song.chunks.set(c, ch);
       }
-      if (ch.have[at]) continue;
+      if (ch.have[at] && !d.redo) continue;
+      if (ch.have[at]) for (const row of ch.src.values()) row.act[at] = 0;
       ch.have[at] = 1;
       for (let g = 0; g < G; g++) {
         const id = d.ids[g];
@@ -486,18 +497,31 @@ const instView = {
     this.kick();
   },
 
+  // Listening runs on a timer, which goes on with the window hidden or covered (where animation
+  // frames stop); drawing runs on animation frames
   kick() {
-    if (!this.raf && this.visible()) this.raf = requestAnimationFrame(() => this.frame());
+    if (!this.active()) {
+      if (this.worker || this.starting || this.timer) this.release();
+      return;
+    }
+    if (!this.timer) this.timer = setInterval(() => this.pulse(), INST.PULSE);
+    if (!this.raf && !document.hidden) this.raf = requestAnimationFrame(() => this.frame());
+  },
+
+  pulse() {
+    if (!this.active()) {
+      this.release();
+      return;
+    }
+    if (!this.worker && !this.starting) this.ensure();
+    this.tick();
   },
 
   frame() {
     this.raf = 0;
-    if (!this.visible()) {
-      this.release();
-      return;
-    }
-    if (!this.worker && !this.starting) this.ensure(); // back after the window was hidden
-    this.tick();
+    if (!this.visible()) return; // the timer keeps listening
+    this.pulse();
+    if (!this.active()) return;
     // 30 frames a second is plenty for a 15 s timeline, unless smooth animations are on
     const now = performance.now();
     if (state.settings.smoothAnim || now - (this.drawnAt || 0) >= 30) {
@@ -549,8 +573,12 @@ const instView = {
     this.setCapture(run);
     if (run) {
       // A jump the engine made (seek bar, keyboard, next pattern…)
-      if (this.prevT >= 0 && (t < this.prevT - 0.25 || t > this.prevT + 1.5)) this.seeked(t);
+      // (against the time that passed: with the window hidden the timer may come once a second or less)
+      const at = performance.now();
+      const expect = this.prevT + ((at - this.prevAt) / 1000) * (media.playbackRate || 1);
+      if (this.prevT >= 0 && Math.abs(t - expect) > 1) this.seeked(t);
       this.prevT = t;
+      this.prevAt = at;
       this.worker.postMessage({ cmd: 'anchor', key, ctx: viz.ctx.currentTime, media: t, rate: media.playbackRate || 1, playing: true });
     }
     this.t = t;

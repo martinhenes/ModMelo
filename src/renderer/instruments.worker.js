@@ -2,13 +2,18 @@
   Instrument separation: finds the instruments of the song that plays, live, and
   says when each one sounds (numbered sources, no names).
 
-  capture.worklet.js sends the mixed-down audio over a MessagePort; the main thread
-  says where in the song the AudioContext is (anchor). The audio is resampled to
-  22.05 kHz and cut into semitone-band spectra every 11.6 ms (frames on a fixed grid
-  of the song). From the frames heard so far the NMF learns K spectral templates;
-  templates that are the same shape at another pitch are one source. Every new frame
-  gets the activations of the templates (with the current templates fixed), and per
-  source: how strongly it sounds (0–255) and at which pitch.
+  capture.worklet.js sends the audio (left and right) over a MessagePort; the main
+  thread says where in the song the AudioContext is (anchor). The audio is resampled
+  to 22.05 kHz and cut into semitone-band spectra of both channels every 11.6 ms
+  (frames on a fixed grid of the song). From the frames heard so far – a uniform
+  sample plus the frames the model explained worst, so rare sounds are learned too –
+  the NMF learns K spectral templates (each with its place in the stereo field);
+  templates of one instrument are joined into a source by the pair model trained on
+  modules whose instruments are known (core: PAIRS, scripts/instruments-train), at
+  most MAX_SOURCES. Every new frame gets the activations of the templates (with the
+  current templates fixed), and per source: its share of the sound (0–255, SHARE of
+  the frame = 64) and its pitch. After each learning the last REDO frames are scored
+  again with the new templates and sent with redo: true (they replace the old).
 
   Messages in:  { cmd: 'init', port }                    audio from the capture worklet
                 { cmd: 'anchor', key, ctx, media, rate, playing }
@@ -18,22 +23,31 @@
   Messages out: { cmd: 'state', state: 'learning' | 'ready', key }
                 { cmd: 'groups', key, groups: [{ id, lo, hi, pitched }] }
                 { cmd: 'model', key, model }             what restore takes back
-                { cmd: 'frames', key, j0, n, ids: Int16Array(G), act: Uint8Array(n·G), pitch: Uint8Array(n·G) }
+                { cmd: 'frames', key, j0, n, redo, ids: Int16Array(G), act: Uint8Array(n·G), pitch: Uint8Array(n·G) }
                 { cmd: 'levels', key, c0, v: Float32Array }   loudness per COL seconds from column c0
+
+  Tunables can be set on self before the script runs (scripts/instruments-train/bench.mjs --set).
 */
 importScripts('instruments.core.js');
-const { SR, FRAME, HOP, LOW, BANDS, Spec, initW, colSums, activate, Learner, group, pitchOf, peakiness, logTemplates } = self.InstCore;
+const { SR, FRAME, HOP, LOW, BANDS, Spec, Stats, initW, colSums, activate, Learner, group, groupLearned, pitchOf, peakiness, logTemplates, PAIRS } = self.InstCore;
 
-const K = 24; // templates
-const F = BANDS;
+const K = 48; // templates
+const B = BANDS; // semitone bands per channel
+const F = 2 * B; // a frame: the bands of the left channel, then of the right
 const FIRST_LEARN = Math.round((4 * SR) / HOP); // frames heard before the first templates
 const RELEARN = Math.round((8 * SR) / HOP); // frames between refinements
-const RESERVOIR = 1500; // frames kept for learning (a uniform sample of all heard)
+const RESERVOIR = 1200; // frames kept for learning (a uniform sample of all heard)
+const NOVEL = 400; // … and the frames the model explained worst, so rare sounds get templates too
+const REDO = Math.round((12 * SR) / HOP); // frames rescored with the new templates after learning
 const ITERS_FIRST = 120;
 const ITERS_MORE = 30;
 const ITERS_PER_TICK = 3;
-const ACT_ITERS = 20;
-const GROUP_AT = 0.92; // shift similarity from which two templates are one instrument
+const ACT_ITERS = +(self.ACT_ITERS || 20);
+const SHARE = +(self.SHARE || 0.05); // share of a frame from which a source counts as sounding
+const GROUP_AT = +(self.GROUP_AT || 0.92); // without PAIRS: shift similarity from which two templates are one instrument
+const PAIR_AT = +(self.PAIR_AT || 0.7); // with PAIRS: probability from which two templates are one instrument
+const MAX_SOURCES = 32;
+const LEARNED_FROM = Math.round((8 * SR) / HOP); // frames heard before the pair model groups
 const COL = 0.1; // seconds per loudness column
 const KEEP_SONGS = 20;
 const JUMP = 0.25;
@@ -73,6 +87,10 @@ function songFor(key) {
       rise: new Float64Array(K), // per template: sum of rises of its activation
       mass: new Float64Array(K), // … and of the activation itself
       prevH: new Float32Array(K),
+      stats: new Stats(K), // how the templates behave in time, for grouping
+      share: new Float32Array(K),
+      novel: [], // { v, e }: frames with the largest unexplained part since the last learning
+      recent: [], // { j, v }: the last REDO frames, rescored after learning
       nextId: 1,
       rnd: 12345,
       out: null
@@ -99,6 +117,9 @@ function addFrame(s, j, v) {
     if (r < RESERVOIR) s.res.set(v, r * F);
   }
   s.since++;
+  if (self.onFrame) self.onFrame(j, v);
+  s.recent.push({ j, v });
+  if (s.recent.length > REDO) s.recent.shift();
   if (!s.W) {
     s.pending.push({ j, v });
     if (s.pending.length > 3000) s.pending.shift();
@@ -110,8 +131,12 @@ function addFrame(s, j, v) {
 }
 
 function startLearning(s, first) {
-  const T = s.resN;
-  const V = s.res.slice(0, T * F);
+  const nov = s.novel.sort((a, b) => b.e - a.e).slice(0, first ? 0 : NOVEL);
+  const T = s.resN + nov.length;
+  const V = new Float32Array(T * F);
+  V.set(s.res.subarray(0, s.resN * F));
+  nov.forEach((x, i) => V.set(x.v, (s.resN + i) * F));
+  s.novel = [];
   const W = first ? initW(F, K, 7) : s.W.slice();
   job = { song: s, learner: new Learner(V, T, F, K, W), left: first ? ITERS_FIRST : ITERS_MORE, first };
   s.since = 0;
@@ -137,6 +162,22 @@ function tick() {
 function finishLearning() {
   const { song: s, learner, first } = job;
   job = null;
+  // what was gathered about a template that changed into another sound no longer applies
+  if (s.W) {
+    const before = logTemplates(s.W, F, K);
+    const after = logTemplates(learner.W, F, K);
+    for (let k = 0; k < K; k++) {
+      let ab = 0;
+      let aa = 0;
+      let bb = 0;
+      for (let f = 0; f < F; f++) {
+        ab += before[k][f] * after[k][f];
+        aa += before[k][f] ** 2;
+        bb += after[k][f] ** 2;
+      }
+      if (ab / Math.sqrt(aa * bb + 1e-12) < 0.85) s.stats.reset(k);
+    }
+  }
   s.W = learner.W;
   s.cs = colSums(s.W, F, K);
   // Level of "fully on" per template: a high percentile of its activations in the sample
@@ -149,17 +190,47 @@ function finishLearning() {
   }
   regroup(s);
   if (first) postMessage({ cmd: 'state', state: 'ready', key: s.key });
-  // Frames heard while the templates were being learned
-  const pend = s.pending;
+  // Frames heard while the templates were being learned, and the last seconds again with the new ones
   s.pending = [];
-  for (const p of pend) score(s, p.j, p.v);
+  rescore(s);
+}
+
+function rescore(s) {
   flush(s);
+  s.h.fill(0.01);
+  s.redo = true;
+  for (const p of s.recent) score(s, p.j, p.v, true);
+  flush(s);
+  s.redo = false;
+}
+
+// Templates as heard in mono (left + right), for pitch and shape, and where each sits in the stereo field
+function mid(W) {
+  const M = new Float32Array(K * B);
+  const pan = new Float32Array(K);
+  for (let k = 0; k < K; k++) {
+    let l = 0;
+    let r = 0;
+    for (let b = 0; b < B; b++) {
+      M[k * B + b] = W[k * F + b] + W[k * F + B + b];
+      l += W[k * F + b];
+      r += W[k * F + B + b];
+    }
+    pan[k] = (r - l) / (l + r + 1e-12);
+  }
+  return { M, pan };
 }
 
 function regroup(s) {
   const ids = { next: s.nextId };
   const sharp = Array.from({ length: K }, (_, k) => (s.mass[k] > 0 ? s.rise[k] / s.mass[k] : 0));
-  const { groups, pitch, logs, peak } = group(s.W, F, K, GROUP_AT, s.grouping, ids, sharp);
+  const { M, pan } = mid(s.W);
+  // The pair model needs to have heard the templates for a while (how they follow each other);
+  // before that, templates are joined by their shape alone
+  const learned = PAIRS && !self.NO_PAIRS && s.stats.n >= LEARNED_FROM;
+  const { groups, pitch, logs, peak } = learned
+    ? groupLearned(M, B, K, s.stats, PAIRS, PAIR_AT, MAX_SOURCES, s.grouping, ids, pan)
+    : group(M, B, K, GROUP_AT, s.grouping, ids, sharp);
   s.nextId = ids.next;
   s.grouping = { logs, groups };
   adopt(s, groups, pitch, peak);
@@ -172,6 +243,7 @@ function regroup(s) {
       ref: Array.from(s.ref),
       rise: Array.from(s.rise),
       mass: Array.from(s.mass),
+      stats: s.stats.toJSON(),
       groups: groups.map(({ id, members }) => ({ id, members })),
       nextId: s.nextId
     }
@@ -202,33 +274,39 @@ function restore(key, m) {
   s.ref.set(m.ref);
   s.rise.set(m.rise);
   s.mass.set(m.mass);
+  if (m.stats && m.stats.K === K) s.stats = Stats.from(m.stats);
   s.nextId = m.nextId;
   const pitch = [];
   const peak = [];
+  const { M } = mid(s.W);
   for (let k = 0; k < K; k++) {
-    const w = s.W.subarray(k * F, (k + 1) * F);
-    pitch.push(pitchOf(w, F));
+    const w = M.subarray(k * B, (k + 1) * B);
+    pitch.push(pitchOf(w, B));
     peak.push(peakiness(w));
   }
-  s.grouping = { logs: logTemplates(s.W, F, K), groups: m.groups };
+  s.grouping = { logs: logTemplates(M, B, K), groups: m.groups };
   adopt(s, m.groups, pitch, peak);
   postMessage({ cmd: 'state', state: 'ready', key });
   // Frames heard before the model arrived
-  const pend = s.pending;
   s.pending = [];
-  for (const p of pend) score(s, p.j, p.v);
-  flush(s);
+  rescore(s);
 }
 
 // Activations of frame j → strength and pitch per source
-function score(s, j, v) {
+function score(s, j, v, again) {
   const h = s.h;
   let total = 0;
   for (let f = 0; f < F; f++) total += v[f];
   const floor = (total / F) * 1e-3;
   for (let k = 0; k < K; k++) if (h[k] < floor) h[k] = floor;
   activate(s.W, F, K, v, h, ACT_ITERS, s.cs, ratio);
-  for (let k = 0; k < K; k++) {
+  if (!again) {
+    novelty(s, v, h, total);
+    const x = s.share;
+    for (let k = 0; k < K; k++) x[k] = (h[k] * s.cs[k]) / (total + 1e-12);
+    s.stats.add(x);
+  }
+  for (let k = 0; !again && k < K; k++) {
     const x = h[k] / (s.ref[k] + 1e-12);
     const d = x - s.prevH[k];
     if (d > 0) s.rise[k] += d;
@@ -237,26 +315,49 @@ function score(s, j, v) {
   }
   const G = s.groups.length;
   let o = s.out;
-  if (o && (o.j0 + o.n !== j || o.gen !== s.groups)) {
+  if (o && (o.j0 + o.n !== j || o.gen !== s.groups || o.redo !== !!s.redo)) {
     flush(s);
     o = null;
   }
-  if (!o) o = s.out = { j0: j, n: 0, G, gen: s.groups, act: new Uint8Array(OUT_BATCH * G), pitch: new Uint8Array(OUT_BATCH * G) };
+  if (!o) o = s.out = { j0: j, n: 0, G, redo: !!s.redo, gen: s.groups, act: new Uint8Array(OUT_BATCH * G), pitch: new Uint8Array(OUT_BATCH * G) };
+  // Strength of a source: its share of the frame (what of the sound it explains), SHARE → 64
   for (let g = 0; g < G; g++) {
     let best = 0;
+    let part = 0;
     let bk = s.groups[g].members[0];
     for (const k of s.groups[g].members) {
-      const x = h[k] / (s.ref[k] + 1e-12);
+      const x = h[k] * s.cs[k];
+      part += x;
       if (x > best) {
         best = x;
         bk = k;
       }
     }
-    o.act[o.n * G + g] = Math.min(255, Math.round(200 * best));
+    o.act[o.n * G + g] = Math.min(255, Math.round((64 * part) / (SHARE * total + 1e-12)));
     o.pitch[o.n * G + g] = LOW + s.pitch[bk];
   }
   o.n++;
   if (o.n === OUT_BATCH) flush(s);
+}
+
+// How much of frame v the templates leave unexplained (generalised KL divergence per unit of v)
+function novelty(s, v, h, total) {
+  let e = 0;
+  for (let f = 0; f < F; f++) {
+    let l = 1e-9;
+    for (let k = 0; k < K; k++) l += s.W[k * F + f] * h[k];
+    e += v[f] * Math.log(v[f] / l) - v[f] + l;
+  }
+  e /= total + 1e-9;
+  const nv = s.novel;
+  if (nv.length < NOVEL || e > nv.minE) {
+    nv.push({ v, e });
+    if (nv.length >= 2 * NOVEL) {
+      nv.sort((a, b) => b.e - a.e);
+      nv.length = NOVEL;
+    }
+    nv.minE = nv.length >= NOVEL ? Math.min(...nv.map((x) => x.e)) : -Infinity;
+  }
 }
 
 function flush(s) {
@@ -266,7 +367,7 @@ function flush(s) {
   const ids = Int16Array.from(o.gen.map((g) => g.id));
   const act = o.act.slice(0, o.n * o.G);
   const pitch = o.pitch.slice(0, o.n * o.G);
-  postMessage({ cmd: 'frames', key: s.key, j0: o.j0, n: o.n, ids, act, pitch }, [act.buffer, pitch.buffer]);
+  postMessage({ cmd: 'frames', key: s.key, j0: o.j0, n: o.n, redo: o.redo, ids, act, pitch }, [act.buffer, pitch.buffer]);
 }
 
 // ---------------------------------------------------------------------------
@@ -308,11 +409,11 @@ function newSeg(key, t0, rate) {
     rate,
     ratio: rate / SR,
     table: rsTable(rate),
-    inp: new Float32Array(rate * 2),
+    inp: [new Float32Array(rate * 2), new Float32Array(rate * 2)],
     inBase: 0,
     inLen: 0,
     outN: 0,
-    pcm: new Float32Array(SR * 4),
+    pcm: [new Float32Array(SR * 4), new Float32Array(SR * 4)],
     pcmBase: 0,
     pcmLen: 0,
     end: t0,
@@ -324,14 +425,18 @@ function newSeg(key, t0, rate) {
 
 const segIndex = (t) => Math.round((t - seg.t0) * SR);
 
-function append(data) {
+// data: left (or mono) samples, right: right ones (absent for mono)
+function append(data, right) {
   const s = seg;
-  if (s.inLen + data.length > s.inp.length) {
-    const grown = new Float32Array(Math.max(s.inp.length * 2, s.inLen + data.length));
-    grown.set(s.inp.subarray(0, s.inLen));
-    s.inp = grown;
+  if (s.inLen + data.length > s.inp[0].length) {
+    for (let c = 0; c < 2; c++) {
+      const grown = new Float32Array(Math.max(s.inp[c].length * 2, s.inLen + data.length));
+      grown.set(s.inp[c].subarray(0, s.inLen));
+      s.inp[c] = grown;
+    }
   }
-  s.inp.set(data, s.inLen);
+  s.inp[0].set(data, s.inLen);
+  s.inp[1].set(right || data, s.inLen);
   s.inLen += data.length;
   s.end += data.length / s.rate;
 
@@ -341,24 +446,32 @@ function append(data) {
   while (Math.floor(x) + RS_HALF < avail) {
     const i0 = Math.floor(x);
     const row = Math.min(RS_PHASES - 1, Math.round((x - i0) * RS_PHASES)) * taps;
-    let v = 0;
+    let l = 0;
+    let r = 0;
     const first = i0 - RS_HALF + 1 - s.inBase;
+    const [il, ir] = s.inp;
     for (let i = 0; i < taps; i++) {
       const jj = first + i;
-      if (jj >= 0) v += s.inp[jj] * s.table[row + i];
+      if (jj >= 0) {
+        l += il[jj] * s.table[row + i];
+        r += ir[jj] * s.table[row + i];
+      }
     }
-    if (s.pcmLen === s.pcm.length) {
-      const grown = new Float32Array(s.pcm.length * 2);
-      grown.set(s.pcm);
-      s.pcm = grown;
+    if (s.pcmLen === s.pcm[0].length) {
+      for (let c = 0; c < 2; c++) {
+        const grown = new Float32Array(s.pcm[c].length * 2);
+        grown.set(s.pcm[c]);
+        s.pcm[c] = grown;
+      }
     }
-    s.pcm[s.pcmLen++] = v;
+    s.pcm[0][s.pcmLen] = l;
+    s.pcm[1][s.pcmLen++] = r;
     s.outN++;
     x = s.outN * s.ratio;
   }
   const keepFrom = Math.max(0, Math.floor(x) - RS_HALF - s.inBase);
   if (keepFrom > 4096) {
-    s.inp.copyWithin(0, keepFrom, s.inLen);
+    for (const c of s.inp) c.copyWithin(0, keepFrom, s.inLen);
     s.inLen -= keepFrom;
     s.inBase += keepFrom;
   }
@@ -377,7 +490,8 @@ function analyse() {
     }
     if (n + FRAME > top) break;
     const v = new Float32Array(F);
-    spec.frame(s.pcm, n - s.pcmBase, v, 0);
+    spec.frame(s.pcm[0], n - s.pcmBase, v, 0);
+    spec.frame(s.pcm[1], n - s.pcmBase, v, B);
     addFrame(s.song, s.frame, v);
     s.frame++;
   }
@@ -392,7 +506,7 @@ function analyse() {
     if (b > top) break;
     let sum = 0;
     for (let n = a; n < b; n++) {
-      const v = s.pcm[n - s.pcmBase];
+      const v = 0.5 * (s.pcm[0][n - s.pcmBase] + s.pcm[1][n - s.pcmBase]);
       sum += v * v;
     }
     const rms = Math.sqrt(sum / Math.max(1, b - a));
@@ -407,20 +521,20 @@ function analyse() {
   const need = Math.min(segIndex((s.frame * HOP) / SR) - FRAME / 2, segIndex(s.col * COL));
   const drop = need - s.pcmBase;
   if (drop > SR) {
-    s.pcm.copyWithin(0, drop, s.pcmLen);
+    for (const c of s.pcm) c.copyWithin(0, drop, s.pcmLen);
     s.pcmLen -= drop;
     s.pcmBase += drop;
   }
 }
 
-function onBlock({ ct, rate, data }) {
+function onBlock({ ct, rate, data, right }) {
   const a = anchor;
   if (!a || !a.playing || !a.key || ct < dropBefore) return;
   let t = a.media + (ct - a.ctx) * a.rate;
   if (t < 0) return;
   if (!seg && t < 0.05) t = 0;
   if (!seg || seg.key !== a.key || seg.rate !== rate || Math.abs(t - seg.end) > JUMP) newSeg(a.key, t, rate);
-  append(data);
+  append(data, right);
 }
 
 onmessage = (e) => {
