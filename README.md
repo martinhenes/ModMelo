@@ -166,7 +166,7 @@ src/
     styles.css       styling
     renderer.js      player logic, playlist, pattern view, SceneSat, analyzer (Web Audio), settings
     tracker.worklet.js  AudioWorklet with libopenmpt: module playback, position, channel VU, pattern text
-    instruments.js   pattern view tab "Detect instruments": timeline of numbered sources, per-song memory
+    instruments.js   instrument detection in the pattern view: Timeline tab, results per song, sources for liveSrc
     instruments.worker.js  resampling, spectra, learning the song's sounds, activations every 11.6 ms
     instruments.core.js    semitone-band spectrum, NMF, grouping of templates into sources
     capture.worklet.js     hands the playing audio (left, right) to the worker
@@ -234,8 +234,9 @@ players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later 
 
 ### Instrument detection
 
-The "Detect instruments" tab of the pattern view splits whatever plays (files, streams, modules, chip music)
-into numbered sources (at most 32) and shows when each one sounds – no names, all on the device.
+Instrument detection (off by default; Settings → General → Instrument detection) splits a local MP3 or WAV
+into numbered sources (at most 32) and shows when each one sounds – no names, all on the device. It runs while
+the pattern view shows such a file, on either of its tabs; turned off, nothing of it runs.
 `capture.worklet.js` takes the audio (left and right) from the analyzer's source and sends it to `instruments.worker.js`:
 
 - the audio is resampled to 22.05 kHz and cut into spectra of 2048 samples every 256 (11.6 ms), per channel, in
@@ -253,8 +254,12 @@ into numbered sources (at most 32) and shows when each one sounds – no names, 
 - every frame gets the templates' activations, and per source its share of the sound and its pitch. Templates
   that barely change when the model is refined keep their source, so the numbers stay.
 
-The tab draws 15 s at a time: a bright stroke for each hit or new note, a faint trace while it sounds, notes at
-their height for tonal sources. Results are kept per song and saved – with the learned templates, so the
+The **Patterns** tab shows the sources as the channels of the live analysis: a note (with the source's number in
+the instrument column) where a source starts to sound or moves to another pitch, a note-off where it stops –
+until the first sources are told apart, the channels are estimated from the spectrum as before. The **Timeline**
+tab shows the whole song, a lane per source: tonal sources with their notes at their height, drums and noise a
+bar as tall as each hit, the song's loudness below and what is analysed along the top; Ctrl/⌘ + wheel (or a pinch)
+zooms, sideways scrolling moves, a click jumps there, and a zoomed timeline follows the play position. Results are kept per song and saved – with the learned templates, so the
 sources keep their numbers – in `<user data>/analysis/` on the desktop (`window.api.analysisSave`) and in the
 browser's Cache Storage on the web and on Android. When a song plays again (from the history, or added again: the
 name comes from its file or address, not from the playlist entry), the saved results are loaded and only parts

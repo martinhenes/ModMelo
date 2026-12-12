@@ -900,6 +900,8 @@ body.paused .eq i { animation-play-state: paused; }
 .iv-head-text { flex: 1; min-width: 0; }
 .iv-title { font-weight: 750; font-size: 15px; }
 .iv-sub { font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.iv-zoom { flex: none; }
+.iv-zoom button { min-width: 30px; font-weight: 650; }
 .iv-badge { flex: none; font-size: 11.5px; font-weight: 650; padding: 3px 10px; border-radius: 999px; color: var(--text-2); background: var(--panel-2); border: 1px solid var(--line-2); }
 .iv-badge.live, .iv-badge.done { color: var(--ok); background: rgba(47, 213, 143, .12); border-color: rgba(47, 213, 143, .3); }
 .iv-badge.loading { color: var(--warn); background: rgba(245, 197, 66, .1); border-color: rgba(245, 197, 66, .28); }
@@ -1863,6 +1865,7 @@ dialog input:focus { border-color: var(--accent); }
 /* Pattern view: live analysis of ordinary audio (experimental) */
 .pv-live-ch { display: none; margin-left: auto; margin-right: 8px; }
 #view-pattern.pv-live .pv-live-ch { display: inline-flex; }
+#view-pattern.pv-live.pv-det .pv-live-ch { display: none; }
 .pv-export { flex: none; height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
 .pv-export .mono, .pv-export.busy span { font-variant-numeric: tabular-nums; }
 #view-pattern.pv-live .pv-export { display: none; }

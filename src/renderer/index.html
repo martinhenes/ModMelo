@@ -232,7 +232,7 @@
       <section class="view is-empty" id="view-pattern">
         <div class="pv-tabs" id="pvTabs" role="tablist">
           <button data-pvtab="patterns" role="tab" aria-selected="true" class="active"><svg><use href="#i-grid"/></svg><span data-i18n="pv.tab.patterns">Patterns</span></button>
-          <button data-pvtab="inst" role="tab" aria-selected="false"><svg><use href="#i-music"/></svg><span data-i18n="pv.tab.inst">Detect instruments</span></button>
+          <button data-pvtab="inst" role="tab" aria-selected="false"><svg><use href="#i-music"/></svg><span data-i18n="pv.tab.inst">Timeline</span></button>
         </div>
         <div class="now-empty pv-empty">
           <div class="now-empty-art"><svg><use href="#i-grid"/></svg></div>
@@ -292,6 +292,11 @@
                 <div class="iv-title"><span data-i18n="iv.title">Instrument detection</span></div>
                 <div class="iv-sub ellip" id="ivSub"></div>
               </div>
+              <div class="segmented iv-zoom hidden" id="ivZoom" role="group">
+                <button data-zoom="out" title="Zoom out" data-i18n-title="iv.zoomOut">−</button>
+                <button data-zoom="fit" title="Whole song" data-i18n-title="iv.zoomFit"><span data-i18n="iv.fit">All</span></button>
+                <button data-zoom="in" title="Zoom in" data-i18n-title="iv.zoomIn">+</button>
+              </div>
               <span class="iv-badge hidden" id="ivBadge"></span>
             </div>
             <div class="iv-wrap" id="ivWrap">
@@ -302,7 +307,7 @@
               </div>
             </div>
           </div>
-          <p class="iv-note"><span data-i18n="iv.note">Sources are told apart by the shape of their spectrum, which moves up and down with the note, so one instrument stays one number whatever it plays. A bright stroke is a hit or a new note, the faint trace is the sound held; tonal sources show their notes at their height. Learned from the song itself while it plays; the results are saved with each song, so what has been analysed once is never analysed again.</span></p>
+          <p class="iv-note"><span data-i18n="iv.note">The whole song, a lane per source: tonal sources show their notes at their height, drums and noise a bar as tall as each hit, the loudness of the song below. Sources are told apart by the shape of their spectrum (which moves up and down with the note) and by where they sit in the stereo field, so one instrument keeps one number whatever it plays. Ctrl/⌘ + scroll or a pinch zooms, scrolling sideways moves along the song, a click jumps there. Learned from the song itself while it plays; the results are saved with each song, so what has been analysed once is never analysed again.</span></p>
         </div>
       </section>
 
@@ -484,6 +489,10 @@
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.autoSub">Play all subsongs</span></div><div class="set-hint"><span data-i18n="set.autoSubHint">When a subsong ends (SID, NSF, SNDH…), continue with the next one before moving on to the next track</span></div></div>
               <label class="switch"><input type="checkbox" id="setAutoSub" /><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.instDetect">Instrument detection (experimental)</span></div><div class="set-hint"><span data-i18n="set.instDetectHint">The instruments of an MP3 or WAV as numbered sources in the pattern view: channels on the Patterns tab, lanes of the whole song on the Timeline tab. Learned on this device while the song plays; uses more CPU while the pattern view is open.</span></div></div>
+              <label class="switch"><input type="checkbox" id="setInstDetect" /><span></span></label>
             </div>
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="tip.mini">Mini player</span></div><div class="set-hint"><span data-i18n="set.miniHint">Shrinks the window to just the control bar (380 × 148)</span></div></div>
