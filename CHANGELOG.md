@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.5.0 – 12 December 2026
+
+### New
+
+- **Stems by instrument.** Export ▾ → Output: Mix, By channel or By instrument. By instrument saves every
+  instrument of a MOD, XM, IT or S3M module on its own – in each channel it plays in and in all of them
+  together – plus the whole song, rendered by the player you chose for the format (libopenmpt, libxmp, MikMod or
+  pt2-clone), so the files sound as the song does and add up to it. On the desktop they go into a new folder, on
+  the web into one ZIP; the original module and one module per instrument can come along. The Export button
+  cancels an export of many files.
+- **Songs from the archives without filling the playlist.** A left click plays a song, a right click adds it to
+  the playlist (a hint explains both the first time). When the song ends, the next one of the same list follows,
+  downloaded ahead so it starts at once; Settings turn that off.
+- **Statistics.** A new page with the songs you play most, filtered by source (archive, local files, streams)
+  and type, a graph of the plays over the last 12 hours, 24 hours, 7 days, 30 days or 3 months (which can be
+  hidden), and the whole play history by day and time, which can be cleared. A click plays a song without adding
+  it to the playlist. A song counts once it has played 30 seconds.
+- **Instrument detection (experimental),** in Settings: the instruments of an MP3 or WAV as numbered sources in
+  the pattern view, learned on this device while the song plays.
+
+### Changed
+
+- **Shuffle plays every song once** before any comes again; with Repeat off it stops when the whole list has
+  played.
+
+### Fixed
+
+- **The playlist keeps its place** when a song starts and when you come back from another page.
+- **The Amiga Remix archive lists everything again** after a search (the site kept the search for the listing).
+- **MikMod starts a song cleanly** instead of with the state the song had at its end, and a song it would loop
+  for ever no longer makes an export run out of memory.
+- **Exporting an S3M by channel with libopenmpt** keeps the song's timing.
+
 ## 1.4.4 – 11 December 2026
 
 ### New

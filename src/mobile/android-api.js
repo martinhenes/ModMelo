@@ -14,7 +14,7 @@ import createArchives from '../archives/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
 
 const Sampl = registerPlugin('Sampl');
-const UA = 'ModMelo/1.4.4 (Android)';
+const UA = 'ModMelo/1.5.0 (Android)';
 const HEAD_BYTES = 1024 * 1024; // tags and covers are read from the start of the file
 const STATE_KEY = 'sampl.state';
 const safeDecode = (s) => {
