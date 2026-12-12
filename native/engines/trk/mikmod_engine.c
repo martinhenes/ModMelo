@@ -73,14 +73,32 @@ static void stopVoices(void)
 	for (int v = 0; v < md_numchn; v++) Voice_Stop((SBYTE)v);
 }
 
+/* The module file, kept to load it again: Player_SetPosition(0) alone keeps what the song
+   left in the channels (volumes, effect memory, voices), so a restart after the dry run that
+   measures the length began with the state of the song's end */
+static uint8_t *modData = NULL;
+static int modSize = 0;
+
+static int loadModule(void)
+{
+	if (mod) { Player_Stop(); Player_Free(mod); mod = NULL; }
+	mod = Player_LoadMem((const char *)modData, modSize, 128, 0);
+	if (!mod) return -2;
+	mod->wrap = 0;
+	mod->loop = 0;
+	mod->fadeout = 0;
+	Player_Start(mod);
+	for (int c = 0; c < mod->numchn && c < TRK_MAX_CH; c++)
+		if (muted[c]) Player_Mute(c);
+	return 0;
+}
+
 /* Back to the first row, as if the module was just loaded */
 static void restart(void)
 {
-	Player_SetPosition(0);
-	mod->sngtime = 0;
-	mod->sngremainder = 0;
-	mod->patpos = 0;
 	stopVoices();
+	loadModule();
+	lastL = lastR = 0;
 	playedSec = 0;
 	ended = 0;
 	memset(vu, 0, sizeof vu);
@@ -106,13 +124,13 @@ KEEP int trk_open(const uint8_t *data, int size, int sampleRate)
 	if (inited && (md_mixfreq != mixRate || md_mode != modeFlags())) { MikMod_Exit(); inited = 0; }
 	if (ensureInit() != 0) return -1;
 	applyGlobals();
-	mod = Player_LoadMem((const char *)data, size, 128, 0);
-	if (!mod) return -2;
-	mod->wrap = 0;
-	mod->loop = 0;
-	mod->fadeout = 0;
-	Player_Start(mod);
+	free(modData);
+	modData = (uint8_t *)malloc(size > 0 ? size : 1);
+	if (!modData) return -2;
+	memcpy(modData, data, size);
+	modSize = size;
 	memset(muted, 0, sizeof muted);
+	if (loadModule() != 0) return -2;
 	durationSec = dryRun(60.0 * 60.0);
 	restart();
 	return 0;
@@ -309,4 +327,7 @@ KEEP void trk_set(int param, int value)
 KEEP void trk_close(void)
 {
 	if (mod) { Player_Stop(); Player_Free(mod); mod = NULL; }
+	free(modData);
+	modData = NULL;
+	modSize = 0;
 }

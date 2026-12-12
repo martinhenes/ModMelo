@@ -14,6 +14,7 @@
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h12M3 12h12M3 18h8M19 18V8l3-1"/><circle cx="17" cy="18" r="2"/></symbol>
     <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 10-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h3M6.5 15.5h3"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h2l2-6 3 13 3-16 3 13 2-6 2 2h3"/></symbol>
+    <symbol id="i-stats" viewBox="0 0 24 24"><path d="M3 21h18M6 17v-5M11 17V7M16 17v-8M21 17V4"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path class="f" d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></symbol>
@@ -97,6 +98,9 @@
       </button>
       <button class="nav-item" data-view="analyzer" title="Analyzer" data-i18n-title="nav.analyzer">
         <svg><use href="#i-wave"/></svg><span class="nav-label"><span data-i18n="nav.analyzer">Analyzer</span></span>
+      </button>
+      <button class="nav-item" data-view="stats" title="Statistics" data-i18n-title="nav.stats">
+        <svg><use href="#i-stats"/></svg><span class="nav-label"><span data-i18n="nav.stats">Statistics</span></span>
       </button>
 
       <div class="nav-section"><span data-i18n="nav.add">Add</span></div>
@@ -345,6 +349,7 @@
               </form>
               <button class="btn" id="arAddAll"><svg><use href="#i-plus"/></svg><span data-i18n="ar.addAll">Add all</span></button>
             </div>
+            <div class="ar-hint hidden" id="arHint" role="note"></div>
             <ol class="ar-entries" id="arEntries"></ol>
             <div class="ar-status muted" id="arStatus"></div>
             <div class="ar-pager" id="arPager">
@@ -403,6 +408,33 @@
             <div class="rd-status muted tiny" id="rdStatus"></div>
           </div>
         </div>
+      </section>
+
+      <!-- ---------- Statistics: the songs played most ---------- -->
+      <section class="view" id="view-stats">
+        <header class="view-head">
+          <div class="vh-text">
+            <h1><span data-i18n="nav.stats">Statistics</span></h1>
+            <p class="muted" id="stSummary"></p>
+          </div>
+          <div class="vh-tools">
+            <button class="icon-btn" id="stChartToggle" title="Hide graph" aria-pressed="true"><svg><use href="#i-stats"/></svg></button>
+            <button class="icon-btn danger" id="stClear" title="Clear statistics" data-i18n-title="st.clear"><svg><use href="#i-trash"/></svg></button>
+          </div>
+        </header>
+        <div class="pl-bar st-bar">
+          <div class="segmented st-tabs" id="stTabs" role="tablist">
+            <button type="button" role="tab" data-tab="top"><span data-i18n="st.tabTop">Most played</span></button>
+            <button type="button" role="tab" data-tab="history"><span data-i18n="st.tabHistory">History</span></button>
+          </div>
+          <select class="select" id="stSource" title="Source" data-i18n-title="st.source"></select>
+          <select class="select" id="stType" title="Type" data-i18n-title="st.type"></select>
+          <button type="button" class="btn ghost st-clear-hist hidden" id="stClearHistory"><svg><use href="#i-trash"/></svg><span data-i18n="st.clearHistory">Clear history</span></button>
+        </div>
+        <div class="card st-chart" id="stChart"></div>
+        <ol class="st-list" id="stList"></ol>
+        <p class="st-more muted hidden" id="stHistoryNote"></p>
+        <p class="st-empty muted hidden" id="stEmpty"></p>
       </section>
 
       <!-- ---------- Analyzer ---------- -->
@@ -489,6 +521,10 @@
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.autoSub">Play all subsongs</span></div><div class="set-hint"><span data-i18n="set.autoSubHint">When a subsong ends (SID, NSF, SNDH…), continue with the next one before moving on to the next track</span></div></div>
               <label class="switch"><input type="checkbox" id="setAutoSub" /><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.arAutoNext">Autoplay the next song from the archive</span></div><div class="set-hint"><span data-i18n="set.arAutoNextHint">A song played from an archive (left click) is followed by the next one in the same list; it is downloaded ahead, before the song ends</span></div></div>
+              <label class="switch"><input type="checkbox" id="setArAutoNext" /><span></span></label>
             </div>
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.instDetect">Instrument detection (experimental)</span></div><div class="set-hint"><span data-i18n="set.instDetectHint">The instruments of an MP3 or WAV as numbered sources in the pattern view: channels on the Patterns tab, lanes of the whole song on the Timeline tab. Learned on this device while the song plays; uses more CPU while the pattern view is open.</span></div></div>
