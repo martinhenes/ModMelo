@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Mac App Store build (see docs/mac-app-store.md). The sandbox is required there. -->
+  <key>com.apple.security.app-sandbox</key>
+  <true/>
+  <!-- Radio streams, online archives, Google sync -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <!-- The loopback server on 127.0.0.1 (local files and radio for the analyzer, the Google
+       sign-in callback) -->
+  <key>com.apple.security.network.server</key>
+  <true/>
+  <!-- Files and folders the user picks or drops, and exports to places picked in a dialog -->
+  <key>com.apple.security.files.user-selected.read-write</key>
+  <true/>
+  <!-- Kept access to those files and folders across restarts (security-scoped bookmarks) -->
+  <key>com.apple.security.files.bookmarks.app-scope</key>
+  <true/>
+</dict>
+</plist>

@@ -51,8 +51,22 @@
     { id: 'magma', name: 'magma', dir: 'v', stops: ['#3b0f70', '#8c2981', '#de4968', '#fe9f6d', '#fcfdbf'] },
     { id: 'amber', name: 'amber', dir: 'v', stops: ['#7a4200', '#b86e00', '#ffb000', '#ffd68a'] },
     { id: 'phosphor', name: 'phosphor', dir: 'v', stops: ['#0f6b26', '#14a33a', '#3dff6e', '#c8ffd4'] },
-    { id: 'silver', name: 'silver', dir: 'v', stops: ['#4b5160', '#8a91a0', '#c9ced8', '#ffffff'] }
+    { id: 'silver', name: 'silver', dir: 'v', stops: ['#4b5160', '#8a91a0', '#c9ced8', '#ffffff'] },
+    // the user's own: its direction and points come with makePal (custom)
+    { id: 'custom', name: 'custom', dir: 'v', custom: true }
   ];
+
+  // A custom gradient as given (settings): { dir: 'v' | 'h', stops: [{ p: 0..1, c: '#rrggbb' }],
+  // peak: '#rrggbb' (the colour of the peak markers; none: each type's own) }, made safe: at least
+  // two points, sorted, positions within 0..1
+  const CUSTOM_DEFAULT = { dir: 'v', stops: [{ p: 0, c: '#1e3a8a' }, { p: 0.5, c: '#22d3ee' }, { p: 1, c: '#f0abfc' }] };
+  function cleanCustom(def) {
+    const ok = def && Array.isArray(def.stops) ? def.stops.filter((x) => x && /^#[0-9a-f]{6}$/i.test(x.c) && Number.isFinite(x.p)) : [];
+    const stops = ok.map((x) => ({ p: clamp(x.p, 0, 1), c: x.c.toLowerCase() })).sort((a, b) => a.p - b.p);
+    const peak = def && /^#[0-9a-f]{6}$/i.test(def.peak) ? def.peak.toLowerCase() : null;
+    if (stops.length < 2) return { dir: def && def.dir === 'h' ? 'h' : 'v', stops: CUSTOM_DEFAULT.stops.map((x) => ({ ...x })), peak };
+    return { dir: def.dir === 'h' ? 'h' : 'v', stops, peak };
+  }
 
   const hexRgb = (hex) => {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
@@ -62,18 +76,29 @@
   const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
   const palCache = new Map();
-  // The profile at index idx (accent: the app's accent colour), or null for 'original'
-  function makePal(idx, accent) {
+  let customPal = null; // the last custom one made ({ key, pal }); it changes as it is edited
+  // The profile at index idx (accent: the app's accent colour; custom: the user's gradient),
+  // or null for 'original'
+  function makePal(idx, accent, custom) {
     const p = PALETTES[idx];
     if (!p || !p.dir) return null;
-    const key = `${idx}|${p.id === 'accent' ? accent : ''}`;
-    if (palCache.has(key)) return palCache.get(key);
+    const def = p.custom ? cleanCustom(custom) : null;
+    const key = p.custom ? JSON.stringify(def) : `${idx}|${p.id === 'accent' ? accent : ''}`;
+    if (p.custom ? customPal && customPal.key === key : palCache.has(key)) return p.custom ? customPal.pal : palCache.get(key);
+    const dir = p.custom ? def.dir : p.dir;
     const a = hexRgb(accent);
-    const stops = p.id === 'accent' ? [mixRgb(a, [0, 0, 0], 0.55), a, mixRgb(a, [255, 255, 255], 0.75)] : p.stops.map(hexRgb);
+    const stops = p.custom
+      ? def.stops.map((x) => hexRgb(x.c))
+      : p.id === 'accent' ? [mixRgb(a, [0, 0, 0], 0.55), a, mixRgb(a, [255, 255, 255], 0.75)] : p.stops.map(hexRgb);
+    // where each colour sits (0..1): evenly spread, or as the user placed them
+    const pos = p.custom ? def.stops.map((x) => x.p) : stops.map((_, k) => k / (stops.length - 1));
     const rgb = (t) => {
-      const x = clamp(t, 0, 1) * (stops.length - 1);
-      const k = Math.min(stops.length - 2, Math.floor(x));
-      return mixRgb(stops[k], stops[k + 1], x - k);
+      const x = clamp(t, 0, 1);
+      if (x <= pos[0]) return stops[0];
+      for (let k = 0; k < pos.length - 1; k++) {
+        if (x <= pos[k + 1]) return mixRgb(stops[k], stops[k + 1], pos[k + 1] > pos[k] ? (x - pos[k]) / (pos[k + 1] - pos[k]) : 1);
+      }
+      return stops[stops.length - 1];
     };
     const css = (t, al = 1) => {
       const [r, g, b] = rgb(t);
@@ -82,21 +107,24 @@
     let lut = null;
     const pal = {
       id: p.id,
-      dir: p.dir,
+      dir,
+      peak: def ? def.peak : null, // the peak markers' colour (custom), or null: the type's own
       rgb,
       css,
       // Colour of a point at fT along the frequencies and lT along the level
-      pick: (fT, lT, al = 1) => css(p.dir === 'h' ? fT : lT, al),
+      pick: (fT, lT, al = 1) => css(dir === 'h' ? fT : lT, al),
       // Canvas gradient along the frequency line f or the level line l ([x0, y0, x1, y1], quiet
       // end first). Along the level the opacity goes from aLow to aHigh; along the frequencies
       // it is their mean. Without a level line a 'v' profile paints its loud colour.
       grad(g, f, l, aLow = 1, aHigh = aLow) {
-        const line = p.dir === 'h' ? f : l;
+        const line = dir === 'h' ? f : l;
         if (!line) return css(0.8, aHigh);
         const gr = g.createLinearGradient(line[0], line[1], line[2], line[3]);
-        for (let k = 0; k <= 8; k++) {
-          const t = k / 8;
-          gr.addColorStop(t, css(t, p.dir === 'h' ? (aLow + aHigh) / 2 : aLow + (aHigh - aLow) * t));
+        // finer steps for the user's gradient, whose points may sit close together
+        const steps = p.custom ? 32 : 8;
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          gr.addColorStop(t, css(t, dir === 'h' ? (aLow + aHigh) / 2 : aLow + (aHigh - aLow) * t));
         }
         return gr;
       },
@@ -113,9 +141,10 @@
         return lut;
       },
       // CSS gradient for the swatch in the switch
-      swatch: `linear-gradient(90deg, ${stops.map((c) => `rgb(${c.join(',')})`).join(', ')})`
+      swatch: `linear-gradient(90deg, ${stops.map((c, k) => `rgb(${c.join(',')}) ${(pos[k] * 100).toFixed(1)}%`).join(', ')})`
     };
-    palCache.set(key, pal);
+    if (p.custom) customPal = { key, pal };
+    else palCache.set(key, pal);
     return pal;
   }
 
@@ -164,14 +193,16 @@
   function led(c, env) {
     const { w, h, dpr, g } = fit(c);
     g.clearRect(0, 0, w, h);
-    const n = clamp(Math.floor(w / (24 * dpr)), 12, 32);
+    // compact (the mini player's): twice as many bars, each half as wide
+    const n = env.compact ? clamp(Math.floor(w / (12 * dpr)), 24, 64) : clamp(Math.floor(w / (24 * dpr)), 12, 32);
     const fMin = 25;
     const fMax = 20000;
     const m = env.mem(`led${n}`, () => ({ lvl: new Float32Array(n), pk: new Float32Array(n), pkT: new Float32Array(n) }));
     const b = bands(env, n, fMin, fMax);
-    const padX = 12 * dpr;
-    const top = 6 * dpr;
-    const base = Math.round(h * 0.68);
+    // compact (the mini player's): no axis below the bars
+    const padX = env.compact ? 2 * dpr : 12 * dpr;
+    const top = env.compact ? 3 * dpr : 6 * dpr;
+    const base = env.compact ? h - 2 * dpr : Math.round(h * 0.68);
     const segH = Math.max(2 * dpr, Math.round((base - top) / 34));
     const gap = Math.max(1, Math.round(segH * 0.5));
     const step = segH + gap;
@@ -224,7 +255,7 @@
           const k = s / segs;
           g.fillStyle = P ? P.pick(fT, lT) : `hsl(${hh},${95 - k * 25}%,${48 + k * 36}%)`;
         } else if (s === pk - 1 && pk > lit) {
-          g.fillStyle = P ? P.pick(fT, lT) : `hsl(${hh},100%,88%)`;
+          g.fillStyle = P ? P.peak || P.pick(fT, lT) : `hsl(${hh},100%,88%)`;
         } else {
           g.fillStyle = P ? P.pick(fT, lT, 0.13) : `hsla(${hh},70%,40%,0.13)`;
         }
@@ -242,6 +273,7 @@
     }
 
     // axis with a rainbow line and frequency labels
+    if (env.compact) return;
     const axis = g.createLinearGradient(padX, 0, w - padX, 0);
     for (let k = 0; k <= 6; k++) axis.addColorStop(k / 6, P ? P.pick(k / 6, 0.8) : `hsl(${(235 - k * 50.8 + 360) % 360},90%,60%)`);
     g.fillStyle = axis;
@@ -268,14 +300,15 @@
   function octaves(c, env) {
     const { w, h, dpr, g } = fit(c);
     g.clearRect(0, 0, w, h);
-    const n = 31;
-    const m = env.mem('oct', () => ({ lvl: new Float32Array(n), pk: new Float32Array(n), vel: new Float32Array(n) }));
+    // compact (the mini player's): twice as many bars (sixth-octave bands), each half as wide
+    const n = env.compact ? 62 : 31;
+    const m = env.mem(`oct${n}`, () => ({ lvl: new Float32Array(n), pk: new Float32Array(n), vel: new Float32Array(n) }));
     const b = bands(env, n, 20, 20000);
     const padL = 6 * dpr;
-    const padB = 14 * dpr;
+    const padB = env.compact ? 0 : 14 * dpr;
     const ph = h - padB - 4 * dpr;
     const colW = (w - 2 * padL) / n;
-    const barW = Math.max(2, colW - Math.max(2, 3 * dpr));
+    const barW = Math.max(1, colW - (env.compact ? Math.max(1, 1.5 * dpr) : Math.max(2, 3 * dpr)));
     g.strokeStyle = 'rgba(255,255,255,0.05)';
     g.lineWidth = 1;
     for (let k = 1; k < 4; k++) {
@@ -313,7 +346,7 @@
       g.beginPath();
       g.roundRect(x, 4 * dpr + ph - bh, barW, Math.max(1, bh), [Math.min(barW / 2, 3 * dpr), Math.min(barW / 2, 3 * dpr), 0, 0]);
       g.fill();
-      g.fillStyle = '#fff';
+      g.fillStyle = (env.pal && env.pal.peak) || '#fff';
       g.fillRect(x, 4 * dpr + ph - m.pk[i] * ph - 2 * dpr, barW, 2 * dpr);
       if (i % 3 === 1) {
         g.fillStyle = 'rgba(160,166,180,0.7)';
@@ -342,7 +375,7 @@
 
   function spectrogram(c, env) {
     const { w, h, dpr, g, resized } = fit(c);
-    const padL = 30 * dpr;
+    const padL = env.compact ? 0 : 30 * dpr;
     const pw = Math.max(1, w - padL);
     const m = env.mem('sg', () => ({ buf: document.createElement('canvas'), t: 0 }));
     if (resized || m.buf.width !== pw || m.buf.height !== h) {
@@ -377,6 +410,7 @@
     }
     g.clearRect(0, 0, w, h);
     g.drawImage(m.buf, padL, 0);
+    if (env.compact) return;
     g.font = `${10 * dpr}px ui-monospace, Menlo, monospace`;
     g.textAlign = 'right';
     g.textBaseline = 'middle';
@@ -842,9 +876,11 @@
   window.Visualizers = {
     palettes: PALETTES,
     makePal,
+    cleanCustom,
     spectrum: [
-      { id: 'led', draw: led },
-      { id: 'octaves', draw: octaves },
+      // peaks: the type draws peak markers (their colour can be set in the custom profile)
+      { id: 'led', draw: led, peaks: true },
+      { id: 'octaves', draw: octaves, peaks: true },
       { id: 'spectrogram', draw: spectrogram },
       { id: 'radial', draw: radial },
       { id: 'stereo', draw: stereoMirror },

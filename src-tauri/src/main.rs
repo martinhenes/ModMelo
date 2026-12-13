@@ -7,6 +7,8 @@
 // see src/tauri/tauri-api.js.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod sandbox;
+
 use percent_encoding::percent_decode_str;
 use std::cmp::Ordering;
 use std::fs;
@@ -637,16 +639,22 @@ fn test_log(msg: String) {
 }
 
 fn main() {
+    // Mac App Store build: open the kept access to the user's files and folders first
+    sandbox::restore();
     // The system for the page (the webview's user agent is no reliable guide: WebKitGTK may
     // present itself as a Mac) and the loopback server's address
     let mut init = format!("window.__MODMELO_OS__=\"{}\";", std::env::consts::OS);
     if let Some(l) = local() {
         init.push_str(&format!("window.__MODMELO_LOCAL__={{port:{},token:\"{}\"}};", l.port, l.token));
     }
+    if sandbox::sandboxed() {
+        init.push_str("window.__MODMELO_SANDBOX__=true;");
+    }
     let mut builder = tauri::Builder::default();
     // One running copy; a second start focuses it. A test run with its own data folder
-    // (MODMELO_USER_DIR) may run next to the installed app.
-    if std::env::var_os("MODMELO_USER_DIR").is_none() {
+    // (MODMELO_USER_DIR) may run next to the installed app. In the sandbox (Mac App Store)
+    // the plugin's socket in /tmp is out of reach, and macOS keeps a single copy by itself.
+    if std::env::var_os("MODMELO_USER_DIR").is_none() && !sandbox::sandboxed() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -733,7 +741,9 @@ fn main() {
             download_file,
             cancel_download,
             test_log,
-            user_dir_override
+            user_dir_override,
+            sandbox::keep_access,
+            sandbox::access_state
         ])
         .run(tauri::generate_context!())
         .expect("error while running ModMelo");

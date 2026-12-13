@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.5.2 – 13 December 2026
+
+### New
+
+- **Thin bar.** A third window mode next to the full window and the mini player: one row with the song, play,
+  previous / next, the position and the level (Ctrl/Cmd+Shift+M).
+- **The mini player shows the music.** A spectrum or oscilloscope next to the song, in the type and colours chosen
+  in the Analyzer, with a button in its corner to switch between them (Settings → Appearance turns it off); a VU
+  meter; previous / next subsong buttons, also in the thin bar. A song title longer than its room slides slowly
+  to its end and back.
+- **Window sizes are kept.** The full window, the mini player and the thin bar each keep the size you gave them,
+  when switching between them and after a restart.
+- **Colours of the spectrum from a list.** A click on the colour profile in the Analyzer opens all profiles with
+  their gradients. The last one, Custom, has an editor: the direction, the points of the gradient (a click on its
+  axis adds one, a point is dragged along it) and their colours, and the colour of the peak markers.
+- **Radio stations play from the list.** Each station has its own play / pause button.
+- **Resizable columns.** The station and archive lists and the samples in the pattern view are as wide as you
+  drag them (a double click returns to the automatic width).
+- **Solo a channel** in the pattern view with a right click on its header; another right click brings all back.
+
+### Fixed
+
+- **Confirmations ask again in the desktop app.** Clearing the playlist, deleting or overwriting a saved playlist,
+  discarding changes, clearing the statistics or signing out of Google happened at once, without the question.
+- **Nectarine plays again:** its default stream moved to a relay with a valid certificate.
+
 ## 1.5.1 – 12 December 2026
 
 ### Fixed

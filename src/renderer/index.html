@@ -14,6 +14,7 @@
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h12M3 12h12M3 18h8M19 18V8l3-1"/><circle cx="17" cy="18" r="2"/></symbol>
     <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 10-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h3M6.5 15.5h3"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h2l2-6 3 13 3-16 3 13 2-6 2 2h3"/></symbol>
+    <symbol id="i-strip" viewBox="0 0 24 24"><rect x="2.5" y="9" width="19" height="6" rx="2"/><path d="M6 12h5"/></symbol>
     <symbol id="i-stats" viewBox="0 0 24 24"><path d="M3 21h18M6 17v-5M11 17V7M16 17v-8M21 17V4"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -449,7 +450,7 @@
 
           <div class="an-grid">
             <div class="card an-panel spec-panel">
-              <div class="panel-h"><span class="ph-left"><span class="label-sm"><span data-i18n="an.spectrum">Spectrum</span></span><span class="vis-switch" data-kind="spec"><span class="vs-label"><span data-i18n="an.type">Type</span></span><button class="vs-btn" data-step="-1" title="Previous type" data-i18n-title="tip.prevType"><svg><use href="#i-chev"/></svg></button><b class="mono" id="specTypeNo">1</b><button class="vs-btn next" data-step="1" title="Next type" data-i18n-title="tip.nextType"><svg><use href="#i-chev"/></svg></button><span class="vs-name" id="specTypeName"></span></span><span class="vis-switch" data-kind="pal"><span class="vs-label"><span data-i18n="an.colors">Colours</span></span><button class="vs-btn" data-step="-1" title="Previous colours" data-i18n-title="tip.prevColors"><svg><use href="#i-chev"/></svg></button><b class="mono" id="specPalNo">1</b><button class="vs-btn next" data-step="1" title="Next colours" data-i18n-title="tip.nextColors"><svg><use href="#i-chev"/></svg></button><span class="pal-sw" id="specPalSw"></span><span class="vs-name" id="specPalName"></span></span></span><span class="mono muted tiny ph-note" id="specNote">20 Hz — 20 kHz · log</span></div>
+              <div class="panel-h"><span class="ph-left"><span class="label-sm"><span data-i18n="an.spectrum">Spectrum</span></span><span class="vis-switch" data-kind="spec"><span class="vs-label"><span data-i18n="an.type">Type</span></span><button class="vs-btn" data-step="-1" title="Previous type" data-i18n-title="tip.prevType"><svg><use href="#i-chev"/></svg></button><b class="mono" id="specTypeNo">1</b><button class="vs-btn next" data-step="1" title="Next type" data-i18n-title="tip.nextType"><svg><use href="#i-chev"/></svg></button><span class="vs-name" id="specTypeName"></span></span><span class="vis-switch" data-kind="pal"><span class="vs-label"><span data-i18n="an.colors">Colours</span></span><button class="vs-btn" data-step="-1" title="Previous colours" data-i18n-title="tip.prevColors"><svg><use href="#i-chev"/></svg></button><b class="mono" id="specPalNo">1</b><button class="vs-btn next" data-step="1" title="Next colours" data-i18n-title="tip.nextColors"><svg><use href="#i-chev"/></svg></button><button class="vs-pick" id="specPalPick" type="button" aria-haspopup="dialog" aria-expanded="false" title="Choose colours" data-i18n-title="tip.palPick"><span class="pal-sw" id="specPalSw"></span><span class="vs-name" id="specPalName"></span><svg class="vs-caret"><use href="#i-chev"/></svg></button></span></span><span class="mono muted tiny ph-note" id="specNote">20 Hz — 20 kHz · log</span></div>
               <canvas id="specCanvas"></canvas>
             </div>
             <div class="card an-panel vu-panel">
@@ -483,6 +484,11 @@
             <div class="set-row">
               <div><div class="set-label" data-i18n="set.language">Language</div><div class="set-hint" data-i18n="set.languageHint">Language of the user interface</div></div>
               <select class="select" id="setLang"></select>
+            </div>
+            <!-- Mac App Store build only: the data of the version from the website -->
+            <div class="set-row hidden" id="importRow">
+              <div><div class="set-label"><span data-i18n="set.importData">Data from the website version</span></div><div class="set-hint"><span data-i18n="set.importDataHint">Playlists, settings, statistics and favourites of ModMelo installed from sampl.cz. You pick its data folder; the data here is replaced.</span></div></div>
+              <button class="btn" type="button" id="btnImportData"><span data-i18n="set.importBtn">Import…</span></button>
             </div>
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.fade">Smooth pause</span></div><div class="set-hint"><span data-i18n="set.fadeHint">Short fade-out and fade-in when pausing and playing</span></div></div>
@@ -564,6 +570,10 @@
               <label class="switch"><input type="checkbox" id="setBarVu" /><span></span></label>
             </div>
             <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.miniViz">Visualization in the mini player</span></div><div class="set-hint"><span data-i18n="set.miniVizHint">Spectrum or oscilloscope next to the song; the button in its corner switches between them</span></div></div>
+              <label class="switch"><input type="checkbox" id="setMiniViz" /><span></span></label>
+            </div>
+            <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.smooth">Smooth animations</span></div><div class="set-hint"><span data-i18n="set.smoothHint">Analyzer and patterns at the full display frame rate. Uses more CPU.</span></div></div>
               <label class="switch"><input type="checkbox" id="setSmooth" /><span></span></label>
             </div>
@@ -595,6 +605,7 @@
               <tr><td><kbd>M</kbd> <kbd>S</kbd> <kbd>R</kbd></td><td><span data-i18n="keys.toggles">Mute · shuffle · repeat</span></td></tr>
               <tr><td><kbd>L</kbd></td><td><span data-i18n="keys.fav">Add to / remove from favorites</span></td></tr>
               <tr><td><kbd>Ctrl/Cmd</kbd> + <kbd>M</kbd></td><td><span data-i18n="tip.mini">Mini player</span></td></tr>
+              <tr class="desktop-only"><td><kbd>Ctrl/Cmd</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd></td><td><span data-i18n="keys.strip">Thin bar</span></td></tr>
             </table>
           </div>
 
@@ -646,6 +657,11 @@
           <div class="pl-artist" id="nowArtist"><span data-i18n="player.pick">Pick a track or a radio station</span></div>
           <div class="pl-tech" id="nowTech"></div>
         </div>
+        <!-- Mini player: spectrum or oscilloscope in the room the song's text leaves -->
+        <div class="pl-viz" id="miniViz">
+          <canvas id="miniVizCanvas"></canvas>
+          <button class="pl-viz-btn" id="miniVizToggle" type="button"><svg><use href="#i-wave"/></svg></button>
+        </div>
       </div>
 
       <div class="pl-center">
@@ -666,7 +682,7 @@
         </div>
         <div class="pl-seek">
           <span class="time mono" id="timeCur">0:00</span>
-          <input type="range" id="seekBar" min="0" max="1000" value="0" step="1" aria-label="Pozice" />
+          <input type="range" id="seekBar" min="0" max="1000" value="0" step="1" aria-label="Position" />
           <span class="time mono" id="timeDur">0:00</span>
         </div>
       </div>
@@ -679,14 +695,19 @@
           <svg id="iconVol"><use href="#i-vol"/></svg>
           <svg id="iconMuted" class="hidden"><use href="#i-mute"/></svg>
         </button>
-        <input type="range" id="volumeBar" min="0" max="100" value="80" aria-label="Hlasitost" />
+        <input type="range" id="volumeBar" min="0" max="100" value="80" aria-label="Volume" />
+        <button class="icon-btn mini-only hidden" id="btnStrip" title="Thin bar" data-i18n-title="tip.strip"><svg><use href="#i-strip"/></svg></button>
+        <button class="icon-btn strip-only" id="btnStripMini" title="Mini player" data-i18n-title="tip.mini"><svg><use href="#i-mini"/></svg></button>
         <button class="icon-btn mini-exit" id="btnMiniExit" title="Back to the full window" data-i18n-title="tip.miniExit"><svg><use href="#i-expand"/></svg></button>
+        <button class="icon-btn strip-only strip-close" id="btnStripClose" title="Close" data-i18n-title="tip.close"><svg><use href="#i-x"/></svg></button>
       </div>
     </footer>
   </div>
 
   <!-- Player for the current format and its settings (opened by the button next to the heart) -->
   <div class="engine-pop hidden" id="enginePop" role="dialog" aria-label="Player"></div>
+  <!-- Analyzer: the spectrum's colour profiles, and the editor of the custom one -->
+  <div class="pal-pop hidden" id="palPop" role="dialog" aria-label="Colours"></div>
   <div class="engine-pop export-pop hidden" id="exportPop" role="dialog" aria-label="Export"></div>
 
   <!-- URL dialog -->
@@ -720,6 +741,16 @@
         <button type="submit" class="btn primary"><span data-i18n="pls.saveBtn">Save</span></button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Mac App Store build: folders the sandbox keeps out until the user allows them -->
+  <dialog id="accessDialog">
+    <h2><span data-i18n="acc.title">Allow access to your music</span></h2>
+    <p><span data-i18n="acc.text">The App Store version may only read folders you allow. Allow these once and their songs will play, now and after a restart.</span></p>
+    <div class="acc-list" id="accessList"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn primary" id="accessDone"><span data-i18n="acc.done">Done</span></button>
+    </div>
   </dialog>
 
   <div class="toasts" id="toasts"></div>

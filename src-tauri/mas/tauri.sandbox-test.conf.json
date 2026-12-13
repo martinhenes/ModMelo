@@ -1,0 +1,10 @@
+{
+  "identifier": "cz.sampl.modmelo.sandboxtest",
+  "bundle": {
+    "macOS": {
+      "signingIdentity": "-",
+      "entitlements": "mas/entitlements.plist",
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}

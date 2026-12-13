@@ -7,7 +7,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize, LogicalPosition, availableMonitors } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { configDir, audioDir } from '@tauri-apps/api/path';
+import { configDir, audioDir, homeDir } from '@tauri-apps/api/path';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { fetch as tfetch } from '@tauri-apps/plugin-http';
 import { readTextFile, writeTextFile, writeFile, mkdir, rename, remove, exists } from '@tauri-apps/plugin-fs';
@@ -66,6 +66,54 @@ async function writeJson(file, data) {
 }
 
 const readBytes = async (path, max) => new Uint8Array(await invoke('read_file_bytes', { path, max: max || null }));
+
+// Mac App Store build (sandboxed): files and folders the user picked or dropped stay readable
+// after a restart (security-scoped bookmarks, src-tauri/src/sandbox.rs); elsewhere nothing to do
+const SANDBOXED = !!window.__MODMELO_SANDBOX__;
+const keepAccess = (paths) => (SANDBOXED ? invoke('keep_access', { paths }).catch(() => {}) : null);
+
+// The user's own home folder (in the sandbox HOME is the app's container inside it)
+const realHome = async () => (await homeDir()).replace(/\/Library\/Containers\/[^/]+\/Data\/?$/, '');
+
+// The folder to ask access for, for a song at `path`: the top folder of the home folder it is
+// in (~/Music, ~/Downloads), the disk of an external drive (/Volumes/Name), else its own folder
+function accessRoot(path, home) {
+  if (path.startsWith(`${home}/`)) {
+    const parts = path.slice(home.length + 1).split('/');
+    return parts.length > 1 ? join(home, parts[0]) : home;
+  }
+  const parts = path.split('/').filter(Boolean);
+  if (parts[0] === 'Volumes' && parts.length > 2) return `/Volumes/${parts[1]}`;
+  return dirOf(path);
+}
+
+// Data of the website version (its folder picked by the user): songs from its archive cache
+// (out of reach in the sandbox) become songs to download again from their archive; the
+// folders of the local songs are gathered, to ask for access to them
+function fromOldData(state, home) {
+  const roots = new Set();
+  const fix = (o) => {
+    if (Array.isArray(o)) {
+      o.forEach(fix);
+      return;
+    }
+    if (!o || typeof o !== 'object') return;
+    if (typeof o.path === 'string' && o.path.includes('/archive-cache/')) {
+      if (o.remote && o.remote.url) {
+        const { id, title, artist, info, remote } = o;
+        for (const k of Object.keys(o)) delete o[k];
+        Object.assign(o, { id, type: 'remote', archiveId: remote.archiveId, url: remote.url, fileName: remote.fileName || '', title, artist: artist || '', info: info || '', curated: true });
+      }
+      return;
+    }
+    if (typeof o.path === 'string' && o.path.startsWith('/')) roots.add(accessRoot(o.path, home));
+    for (const v of Object.values(o)) fix(v);
+  };
+  fix(state);
+  // a folder inside another one asked for is covered by it
+  const all = [...roots].sort();
+  return all.filter((r) => !all.some((o) => o !== r && r.startsWith(`${o}/`)));
+}
 
 function decodeText(bytes) {
   const utf = new TextDecoder('utf-8').decode(bytes);
@@ -511,6 +559,8 @@ async function resolveStream(url, { tap } = {}) {
 // Dialogs (texts arrive from the renderer in the UI language)
 // ---------------------------------------------------------------------------
 const STR = {
+  'dlg.importData': 'The data folder of ModMelo from the website',
+  'dlg.allowFolder': 'Allow ModMelo to read this folder',
   'dlg.addFiles': 'Add tracks',
   'dlg.addFolder': 'Add a music folder',
   'dlg.exportFolder': 'Choose where to save the tracks',
@@ -545,6 +595,7 @@ async function pick(directory) {
   });
   const paths = (Array.isArray(res) ? res : res ? [res] : []).filter(Boolean);
   if (!paths.length) return [];
+  keepAccess(paths);
   writeJson('dialogs.json', { lastDir: dirOf(paths[0]) }).catch(() => {});
   return scanPaths(paths);
 }
@@ -554,11 +605,17 @@ async function pick(directory) {
 // ---------------------------------------------------------------------------
 const win = getCurrentWindow();
 const DEFAULT_SIZE = { width: 880, height: 560 };
-const MINI_SIZE = { width: 380, height: 148 };
-const winState = { mini: false, alwaysOnTop: false, normalBounds: null };
+const MINI_SIZE = { width: 440, height: 148 }; // room for the visualization next to the song
+// The thin bar: one row of the player, the window's own frame away (Windows, Linux)
+const STRIP_SIZE = { width: 640, height: 40 };
+const STRIP_MAX_HEIGHT = 80; // made taller by hand than this, the window leaves the bar
+// Each mode keeps its own size: normalBounds (the full window, with its place), miniBounds and
+// stripBounds (the size the user last gave the mini player and the thin bar)
+const winState = { mini: false, strip: false, alwaysOnTop: false, normalBounds: null, miniBounds: null, stripBounds: null };
 const stateListeners = new Set();
+const windowState = () => ({ mini: winState.mini, strip: winState.strip, alwaysOnTop: winState.alwaysOnTop });
 const emitState = () => {
-  for (const cb of stateListeners) cb({ mini: winState.mini, alwaysOnTop: winState.alwaysOnTop });
+  for (const cb of stateListeners) cb(windowState());
 };
 
 async function currentBounds() {
@@ -576,6 +633,21 @@ const usableBounds = (b) =>
   b.width >= MIN_SIZE.width && b.height >= MIN_SIZE.height && b.width <= 20000 && b.height <= 20000 &&
   (typeof b.x !== 'number' || (b.x > -10000 && b.y > -10000));
 
+// Sizes that belong to the mini player and to the thin bar
+const miniOk = (b) => usableBounds(b) && b.height <= MINI_MAX_HEIGHT;
+const stripOk = (b) => !!b && b.width >= MIN_SIZE.width && b.height >= 30 && b.height <= STRIP_MAX_HEIGHT;
+
+// The size of the mode the window is in now, kept for the next time it is in that mode
+// (called before it leaves the mode; the full window's is kept by setMini and setStrip)
+async function rememberModeBounds() {
+  const b = await currentBounds().catch(() => null);
+  if (!b) return;
+  if (winState.strip) {
+    if (stripOk(b)) winState.stripBounds = b;
+  } else if (winState.mini && miniOk(b)) winState.miniBounds = b;
+}
+const sizeOf = (b, def) => new LogicalSize(b ? b.width : def.width, b ? b.height : def.height);
+
 let lastBounds = null;
 async function saveWindowState() {
   try {
@@ -583,7 +655,11 @@ async function saveWindowState() {
       const b = await currentBounds();
       if (usableBounds(b)) lastBounds = b;
     }
-    await writeJson('window.json', { bounds: lastBounds, alwaysOnTop: winState.alwaysOnTop, mini: winState.mini, normalBounds: winState.normalBounds });
+    await rememberModeBounds();
+    await writeJson('window.json', {
+      bounds: lastBounds, alwaysOnTop: winState.alwaysOnTop, mini: winState.mini, strip: winState.strip,
+      normalBounds: winState.normalBounds, miniBounds: winState.miniBounds, stripBounds: winState.stripBounds
+    });
   } catch {
     /* not critical */
   }
@@ -620,9 +696,55 @@ const setButtons = (visible) => (PLATFORM === 'darwin' ? invoke('set_window_butt
 // for windows up to 240 px high)
 const MINI_MAX_HEIGHT = 300;
 
+// The thin bar's window: no frame on Windows and Linux (its own buttons close it), and a
+// minimum height low enough for one row
+async function stripWindow(on) {
+  await win.setMinSize(new LogicalSize(MIN_SIZE.width, on ? STRIP_SIZE.height : MIN_SIZE.height)).catch(() => {});
+  if (PLATFORM !== 'darwin') await win.setDecorations(!on).catch(() => {});
+}
+
+async function setStrip(on) {
+  on = !!on;
+  if (on === winState.strip) return;
+  await rememberModeBounds();
+  if (on) {
+    if (!winState.mini) {
+      const nb = await currentBounds();
+      if (usableBounds(nb)) winState.normalBounds = nb;
+    }
+    if (await win.isFullscreen()) await win.setFullscreen(false);
+    if (await win.isMaximized()) await win.unmaximize();
+    winState.strip = true;
+    winState.mini = false;
+    await stripWindow(true);
+    await win.setSize(sizeOf(winState.stripBounds, STRIP_SIZE));
+  } else {
+    // back to the mini player, at the size it had last
+    winState.strip = false;
+    winState.mini = true;
+    await stripWindow(false);
+    await win.setSize(sizeOf(winState.miniBounds, MINI_SIZE));
+  }
+  setButtons(false);
+  emitState();
+  saveWindowState();
+}
+
 // The mini player was made big by dragging its edge (not with the mini button): leave the
 // mini state, so the macOS window buttons come back and the next mini toggle shrinks again
 async function leaveMiniIfBig() {
+  if (winState.strip) {
+    // the thin bar dragged taller: the mini player, or a normal window
+    const sb = await currentBounds().catch(() => null);
+    if (!sb || sb.height <= STRIP_MAX_HEIGHT) return;
+    winState.strip = false;
+    await stripWindow(false);
+    winState.mini = sb.height <= MINI_MAX_HEIGHT;
+    setButtons(!winState.mini);
+    emitState();
+    saveWindowState();
+    return;
+  }
   if (!winState.mini) return;
   const b = await currentBounds().catch(() => null);
   if (!b || b.height <= MINI_MAX_HEIGHT) return;
@@ -634,6 +756,14 @@ async function leaveMiniIfBig() {
 
 async function setMini(on) {
   on = !!on;
+  await rememberModeBounds();
+  if (winState.strip) {
+    if (on) return setStrip(false); // the thin bar to the mini player
+    // the thin bar to the full window: the way back from the mini player
+    winState.strip = false;
+    winState.mini = true;
+    await stripWindow(false);
+  }
   if (!on && !winState.mini) {
     // Window was shrunk by hand into the mini layout: grow it back
     const b = await currentBounds();
@@ -647,7 +777,7 @@ async function setMini(on) {
     winState.mini = true;
     if (await win.isFullscreen()) await win.setFullscreen(false);
     if (await win.isMaximized()) await win.unmaximize();
-    await win.setSize(new LogicalSize(MINI_SIZE.width, MINI_SIZE.height));
+    await win.setSize(sizeOf(winState.miniBounds, MINI_SIZE));
   } else {
     winState.mini = false;
     if (usableBounds(winState.normalBounds)) await setBounds(winState.normalBounds);
@@ -680,6 +810,17 @@ async function initWindow() {
       // A window saved big while flagged mini (enlarged by hand) is a normal window
       winState.mini = !!saved.mini && !(saved.bounds && saved.bounds.height > MINI_MAX_HEIGHT);
       winState.normalBounds = saved.normalBounds || null;
+      winState.miniBounds = miniOk(saved.miniBounds) ? saved.miniBounds : null;
+      winState.stripBounds = stripOk(saved.stripBounds) ? saved.stripBounds : null;
+      if (saved.strip) {
+        winState.strip = true;
+        winState.mini = false;
+        await stripWindow(true);
+        const sb = winState.stripBounds;
+        await win.setSize(sizeOf(sb, STRIP_SIZE));
+        if (sb && typeof sb.x === 'number' && (await onScreen({ ...sb, height: 40 }))) await win.setPosition(new LogicalPosition(sb.x, sb.y));
+        setButtons(false);
+      }
       if (saved.alwaysOnTop) {
         winState.alwaysOnTop = true;
         await win.setAlwaysOnTop(true);
@@ -713,7 +854,8 @@ function initDragging() {
     if (e.button !== 0 || e.detail > 1) return;
     const t = e.target;
     if (!(t instanceof Element) || t.closest(NO_DRAG)) return;
-    const bar = t.closest('.topbar') || (document.body.classList.contains('mini') && t.closest('.player'));
+    const compact = document.body.classList.contains('mini') || document.body.classList.contains('strip');
+    const bar = t.closest('.topbar') || (compact && t.closest('.player'));
     if (bar) win.startDragging().catch(() => {});
   });
 }
@@ -749,6 +891,7 @@ const dropListeners = new Set();
 getCurrentWebview()
   .onDragDropEvent((e) => {
     const p = e.payload;
+    if (p.type === 'drop' && p.paths && p.paths.length) keepAccess(p.paths);
     for (const cb of dropListeners) cb(p.type, p.paths || []);
   })
   .catch(() => {});
@@ -1014,18 +1157,71 @@ window.api = {
   },
   appInfo: async () => ({ version: VERSION, electron: '', chrome: '', platform: PLATFORM, arch: '', userData: await userDir() }),
   companions,
+  // Mac App Store build (sandboxed): access to the user's folders, and the import of the data
+  // of the version from the website (whose folder the sandbox does not see by itself)
+  sandboxed: SANDBOXED,
+  accessState: (path) => (SANDBOXED ? invoke('access_state', { path }).catch(() => 'ok') : Promise.resolve('ok')),
+  accessRoot: async (path) => accessRoot(path, await realHome()),
+  // Asks for a folder (starting at `suggested`) and keeps access to it; its path or null
+  allowFolder: async (suggested) => {
+    const dir = await openDialog({ title: STR['dlg.allowFolder'], directory: true, multiple: false, defaultPath: suggested || undefined });
+    if (!dir || typeof dir !== 'string') return null;
+    await keepAccess([dir]);
+    return dir;
+  },
+  // Step 1: the folder picked and read: { ok, dir, state, roots } (null: cancelled)
+  importOldData: async () => {
+    const home = await realHome();
+    const dir = await openDialog({ title: STR['dlg.importData'], directory: true, multiple: false, defaultPath: join(home, 'Library/Application Support/ModMelo') });
+    if (!dir || typeof dir !== 'string') return null;
+    let state = null;
+    try {
+      state = JSON.parse(decodeText(await readBytes(join(dir, 'state.json'))));
+    } catch {
+      /* not the data folder */
+    }
+    if (!state || typeof state !== 'object' || !Array.isArray(state.playlist)) return { ok: false, error: 'no-data' };
+    const roots = fromOldData(state, home);
+    return { ok: true, dir, state, roots };
+  },
+  // Step 2 (after the user agreed): its state replaces this one's; the instrument analyses,
+  // archive search indexes and the Google account come along. The page reloads after it.
+  importOldDataCommit: async (dir, state) => {
+    const target = await userDir();
+    await writeJson('state.json', state);
+    try {
+      await writeFile(join(target, G_ACCOUNT), await readBytes(join(dir, G_ACCOUNT)));
+    } catch {
+      /* not signed in there */
+    }
+    for (const sub of ['analysis', 'archive-index']) {
+      const names = await invoke('list_dir', { path: join(dir, sub) }).catch(() => []);
+      if (!names.length) continue;
+      await mkdir(join(target, sub), { recursive: true }).catch(() => {});
+      for (const n of names) {
+        try {
+          await writeFile(join(target, sub, n), await readBytes(join(dir, sub, n)));
+        } catch {
+          /* skip */
+        }
+      }
+    }
+    return true;
+  },
   setStrings: async (s) => {
     if (!s || typeof s !== 'object') return;
     for (const k of Object.keys(STR)) if (typeof s[k] === 'string' && s[k]) STR[k] = s[k];
   },
   setMini,
+  setStrip,
+  closeWindow: () => win.close(),
   setAlwaysOnTop,
   toggleMaximize: async () => {
-    if (!winState.mini) await win.toggleMaximize();
+    if (!winState.mini && !winState.strip) await win.toggleMaximize();
   },
   onWindowState: (cb) => {
     stateListeners.add(cb);
-    cb({ mini: winState.mini, alwaysOnTop: winState.alwaysOnTop });
+    cb(windowState());
     return () => stateListeners.delete(cb);
   }
 };

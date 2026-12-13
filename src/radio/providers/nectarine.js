@@ -5,7 +5,11 @@
 //   GET https://scenestream.net/demovibes/xml/queue/      now playing, queue (= requests), history
 //   GET https://scenestream.net/demovibes/xml/song/<id>/  platform/type/rating of the current song (cached per id)
 //   GET https://scenestream.net/demovibes/xml/online/     logged-in site users (not stream listeners)
-// Stream list taken from https://scenestream.net/demovibes/xml/streams/ (verified 2026-12-01).
+// Stream list taken from https://scenestream.net/demovibes/xml/streams/ (verified 2026-12-13).
+// The default is the US relay's HTTPS port (8443, not in that list; valid certificate, CORS *).
+// Left out: https://nectarine.inversi0n.org/necta192.mp3 (FI) – its certificate does not
+// cover that host name (seen 2026-12-13), so it cannot be played; http://necta.burn.net:8000
+// and http://nectarine.shakeme.info:8000 (more plain-HTTP 192 kbps relays, not needed).
 // Politeness: the site has had crawler/DDoS trouble; poll no more often than every ~10-15 s.
 
 const { createInfo } = require('./demovibes-common');
@@ -25,7 +29,7 @@ module.exports = {
       id: 'main',
       name: 'Nectarine',
       streams: [
-        { id: 'mp3-192', label: 'MP3 192 kbps (inversi0n, FI)', codec: 'MP3', bitrate: 192, url: 'https://nectarine.inversi0n.org/necta192.mp3' },
+        { id: 'mp3-192', label: 'MP3 192 kbps (relay US)', codec: 'MP3', bitrate: 192, url: 'https://nectarine.ers35.net:8443/necta192.mp3' },
         { id: 'ogg-128', label: 'Ogg Vorbis 128 kbps', codec: 'OGG', bitrate: 128, url: 'https://scenestream.io/necta128.ogg' },
         { id: 'opus-64', label: 'Opus 64 kbps', codec: 'OPUS', bitrate: 64, url: 'https://scenestream.io/opus' },
         { id: 'mp3-64', label: 'MP3 64 kbps', codec: 'MP3', bitrate: 64, url: 'https://scenestream.io/necta64.mp3' },

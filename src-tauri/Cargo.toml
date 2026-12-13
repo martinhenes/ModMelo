@@ -1,6 +1,6 @@
 [package]
 name = "modmelo"
-version = "1.5.1"
+version = "1.5.2"
 description = "ModMelo – retro music player"
 authors = ["SampL"]
 edition = "2021"
@@ -32,3 +32,6 @@ strip = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSButton", "NSControl", "NSView", "NSResponder"] }
+# Security-scoped bookmarks for the Mac App Store build (src/sandbox.rs)
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSArray"] }

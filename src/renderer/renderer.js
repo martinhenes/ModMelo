@@ -48,7 +48,10 @@ const state = {
     arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
     stRange: '7d', // Statistics chart: 12h | 24h | 7d | 30d | 3m
     stChart: true, // Statistics: the chart is shown (the button next to the bin hides it)
+    miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
+    miniVizOn: true, // the mini player shows that visualization
     stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first)
+    colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     modStereo: 100,
     modEngine: 'openmpt', // .mod files (kept for older versions; trackerEngines.mod wins)
@@ -64,6 +67,7 @@ const state = {
     scopeType: 0,
     specSpeed: 1, // Analyzer spectrum: 0 slow, 1 normal, 2 fast, 3 instant (SPEC_SPEEDS)
     specPalettes: {}, // spectrum type id -> colour profile (index in Visualizers.palettes; 0 its own)
+    customPal: null, // the custom profile: { dir: 'v' | 'h', stops: [{ p: 0..1, c: '#rrggbb' }] } (null: the default one)
     autoSubsong: true,
     sidebar: 'auto', // auto | rail | full
     lang: 'en'
@@ -820,6 +824,17 @@ function initials(str) {
   return ((words[0] || '?')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
 }
 
+// Asks yes / no. window.confirm answers at once in a browser, but in the desktop app (Tauri's
+// dialog plugin) it shows a native dialog and returns a promise: always awaited here, so an
+// action never runs before the answer
+async function ask(msg) {
+  try {
+    return !!(await confirm(msg));
+  } catch {
+    return false; // no dialog could be shown: nothing is done without an answer
+  }
+}
+
 function toast(msg, kind = '') {
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
@@ -901,9 +916,11 @@ function streamFormat(url, fallback) {
 // Persistence
 // ---------------------------------------------------------------------------
 let saveTimer = null;
+let saveBlocked = false; // set while an import replaces the saved state (the page reloads)
 function scheduleSave() {
   syncView.noteSettings();
   clearTimeout(saveTimer);
+  if (saveBlocked) return;
   saveTimer = setTimeout(() => {
     api.saveState({
       version: 2,
@@ -1000,9 +1017,9 @@ function removeTracks(ids) {
   scheduleSave();
 }
 
-function clearPlaylist() {
+async function clearPlaylist() {
   if (!state.playlist.length) return;
-  if (!confirm(T('confirm.clear'))) return;
+  if (!(await ask(T('confirm.clear')))) return;
   const loose = isLoose(); // a song played from an archive is not in the list: it plays on
   if (!currentStation && !loose) stopPlayback();
   state.playlist = [];
@@ -1157,7 +1174,7 @@ function openSavePlaylistDialog() {
   $('#plName').select();
 }
 
-function savePlaylistAs(name) {
+async function savePlaylistAs(name) {
   name = name.trim();
   if (!name) return false;
   if (state.activePlaylist === PL_FAV && name.toLowerCase() === T('fav.name').toLowerCase()) {
@@ -1173,7 +1190,7 @@ function savePlaylistAs(name) {
     return true;
   }
   let target = state.playlists.find((p) => !p.online && p.name.toLowerCase() === name.toLowerCase());
-  if (target && target.id !== state.activePlaylist && !confirm(T('pls.confirmOverwrite', { name: target.name }))) return false;
+  if (target && target.id !== state.activePlaylist && !(await ask(T('pls.confirmOverwrite', { name: target.name })))) return false;
   if (!target) {
     target = { id: uid(), name, tracks: [] };
     state.playlists.push(target);
@@ -1194,7 +1211,7 @@ async function loadSavedPlaylist(id) {
   if (isOnlineId(id)) {
     // Ask before the download, so the answer is not followed by a wait
     asked = playlistDirty();
-    if (asked && !confirm(T('pls.confirmDiscard'))) {
+    if (asked && !(await ask(T('pls.confirmDiscard')))) {
       renderPlaylistPicker();
       return;
     }
@@ -1214,7 +1231,7 @@ async function loadSavedPlaylist(id) {
   if (id !== PL_NEW && !target) return;
   // An online list is always loaded fresh (it may just have been updated)
   if (!isOnlineId(id) && target && target.id === state.activePlaylist && !playlistDirty()) return;
-  if (!asked && playlistDirty() && !confirm(T('pls.confirmDiscard'))) {
+  if (!asked && playlistDirty() && !(await ask(T('pls.confirmDiscard')))) {
     renderPlaylistPicker();
     return;
   }
@@ -1243,8 +1260,8 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio'];
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -1371,7 +1388,7 @@ const syncView = {
   },
 
   async signOut() {
-    if (!confirm(T('sync.confirmSignOut'))) return;
+    if (!(await ask(T('sync.confirmSignOut')))) return;
     await this.g.signOut();
     this.account = null;
     this.fileId = null;
@@ -1380,7 +1397,7 @@ const syncView = {
   },
 
   async removeRemote() {
-    if (!confirm(T('sync.confirmRemove'))) return;
+    if (!(await ask(T('sync.confirmRemove')))) return;
     try {
       await this.g.removeRemote();
       this.fileId = null;
@@ -1493,10 +1510,10 @@ function toggleFavorite() {
   syncView.changed();
 }
 
-function deleteSavedPlaylist() {
+async function deleteSavedPlaylist() {
   const active = activeSaved();
   if (!active || active.id === PL_FAV) return;
-  if (!confirm(T('pls.confirmDelete', { name: active.name }))) return;
+  if (!(await ask(T('pls.confirmDelete', { name: active.name })))) return;
   state.playlists = state.playlists.filter((p) => p.id !== active.id);
   state.sync.plRemoved[active.id] = Date.now();
   syncView.changed();
@@ -3196,6 +3213,22 @@ function handlePlaybackError(detail) {
   setLoading(false);
   updatePlayButton();
   const track = currentTrack();
+  // Mac App Store build: a local song in a folder the sandbox keeps out asks for that folder
+  if (api.sandboxed && track && !track.accessAsked && typeof track.path === 'string' && track.path.startsWith('/')) {
+    const id = track.id;
+    api.accessState(track.path).then(async (st) => {
+      if (st === 'denied') {
+        track.accessAsked = true; // once per run: a "no" is not asked again for every song
+        accessDlg.show([await api.accessRoot(track.path)], id);
+      } else playbackErrorToast(detail);
+    });
+    return;
+  }
+  playbackErrorToast(detail);
+}
+
+function playbackErrorToast(detail) {
+  const track = currentTrack();
   const name = track ? track.title : currentStation ? currentStation.name : 'zdroj';
   if (track) {
     track.error = true;
@@ -3209,6 +3242,87 @@ function handlePlaybackError(detail) {
   else if (code === 2) msg += ` ${T('err.network')}`;
   else if (detail && !/no supported source/i.test(detail)) msg += ` ${detail}`;
   toast(msg, 'error');
+}
+
+// Mac App Store build: the folders to allow (after an import, or for a song that could not be
+// read), each with a button that asks for it; once all are allowed the waiting song plays
+const accessDlg = {
+  folders: [],
+  allowed: new Set(),
+  playId: null,
+
+  init() {
+    this.dlg = $('#accessDialog');
+    $('#accessList').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-allow]');
+      if (!b) return;
+      const want = this.folders[Number(b.dataset.allow)];
+      const got = await api.allowFolder(want);
+      if (!got) return;
+      // the folder picked may be another one (or the same one by another path): which of the
+      // folders can be read now
+      await this.check();
+      if (this.folders.every((f) => this.allowed.has(f))) this.close();
+    });
+    $('#accessDone').addEventListener('click', () => this.close());
+    this.dlg.addEventListener('cancel', () => this.done());
+  },
+
+  async show(folders, playId = null) {
+    this.folders = [...new Set(folders)];
+    this.allowed = new Set();
+    this.playId = playId;
+    await this.check(); // folders allowed before need nothing
+    if (this.folders.every((f) => this.allowed.has(f))) return this.done();
+    if (!this.dlg.open) this.dlg.showModal();
+  },
+
+  async check() {
+    for (const f of this.folders) if ((await api.accessState(f)) === 'ok') this.allowed.add(f);
+    this.render();
+  },
+
+  render() {
+    const home = (p) => p.replace(/^\/Users\/[^/]+/, '~');
+    $('#accessList').innerHTML = this.folders
+      .map((f, i) => `<div class="acc-row"><span class="acc-path mono" title="${esc(f)}">${esc(home(f))}</span>${
+        this.allowed.has(f)
+          ? `<span class="acc-ok">✓ ${esc(T('acc.allowed'))}</span>`
+          : `<button class="btn" type="button" data-allow="${i}">${esc(T('acc.allow'))}</button>`
+      }</div>`)
+      .join('');
+  },
+
+  close() {
+    this.dlg.close();
+    this.done();
+  },
+
+  done() {
+    if (state.settings.accessAsk && state.settings.accessAsk.length) setSetting('accessAsk', []);
+    const id = this.playId;
+    this.playId = null;
+    if (id && this.allowed.size && state.playlist.some((t) => t.id === id)) playTrack(id);
+  }
+};
+
+// Mac App Store build: Settings → import of the data of the version from the website
+async function importOldData() {
+  const res = await api.importOldData();
+  if (!res) return;
+  if (!res.ok) {
+    toast(T('imp.noData'), 'error');
+    return;
+  }
+  const n = Array.isArray(res.state.playlist) ? res.state.playlist.length : 0;
+  const lists = Array.isArray(res.state.playlists) ? res.state.playlists.length : 0;
+  if (!(await ask(T('imp.confirm', { tracks: n, lists })))) return;
+  res.state.settings = { ...(res.state.settings || {}), accessAsk: res.roots };
+  // the page's own state must not overwrite the imported one before the reload
+  saveBlocked = true;
+  clearTimeout(saveTimer);
+  await api.importOldDataCommit(res.dir, res.state);
+  location.reload();
 }
 
 // Smooth volume ramp used for the "smooth pause" setting
@@ -3909,7 +4023,7 @@ function renderSignalPath() {
   });
   steps.push({ name: T('sp.decoder'), desc: hls ? 'HLS (hls.js) → Chromium' : 'Chromium / FFmpeg', sub: T('sp.float') });
   steps.push({
-    name: 'Hlasitost',
+    name: T('sp.volume'),
     desc: volumeDesc(),
     sub: state.settings.fade ? T('sp.fade') : ''
   });
@@ -4317,10 +4431,12 @@ function renderRadioList() {
         ? `<span class="rl-logo" style="background-image:url('${esc(r.logo)}')"></span>`
         : `<span class="rl-logo txt" style="--h:${hashHue(r.id)}">${esc(initials(r.short))}</span>`;
       const playing = pr && pr.radioId === r.id && !media.paused;
-      return `<button class="rl-item${sel && sel.radio.id === r.id ? ' active' : ''}" data-radio="${esc(r.id)}" title="${esc(r.name)}">
+      const playTip = playing ? T('radio.stop') : `${T('radio.listen')}: ${r.name}`;
+      return `<div class="rl-item${sel && sel.radio.id === r.id ? ' active' : ''}" data-radio="${esc(r.id)}" title="${esc(r.name)}" role="button" tabindex="0">
         ${logo}
         <span class="rl-text"><span class="rl-name">${esc(r.short)}${playing ? '<span class="live-dot"></span>' : ''}</span><span class="rl-line">${esc(line || '')}</span></span>
-      </button>`;
+        <button type="button" class="rl-play${playing ? ' on' : ''}" data-play-radio="${esc(r.id)}" title="${esc(playTip)}" aria-label="${esc(playTip)}"><svg class="f"><use href="#${playing ? 'i-pause' : 'i-play'}"/></svg></button>
+      </div>`;
     })
     .join('');
 }
@@ -4481,6 +4597,22 @@ function selectRadio(id, ch) {
   refreshRadios();
 }
 
+// The play button of a station in the list: plays it at once (its channel and stream as last
+// chosen, else the first), without opening it; pauses it when it plays
+function toggleRadioFromList(id) {
+  const radio = radioById(id);
+  if (!radio) return;
+  const pr = playingRadio();
+  if (pr && pr.radioId === id && !media.paused) {
+    pausePlayback();
+    return;
+  }
+  const saved = state.settings.radio && state.settings.radio.id === id ? state.settings.radio : null;
+  const ch = channelOf(radio, saved ? saved.ch : pr && pr.radioId === id ? pr.channelId : undefined);
+  const st = stationFor(radio, ch, saved ? saved.stream : '');
+  if (st) playStation(st);
+}
+
 function toggleSelectedRadio() {
   const sel = selectedRadio();
   if (!sel) return;
@@ -4496,8 +4628,21 @@ function toggleSelectedRadio() {
 
 function bindRadio() {
   $('#radioList').addEventListener('click', (e) => {
+    const play = e.target.closest('[data-play-radio]');
+    if (play) {
+      toggleRadioFromList(play.dataset.playRadio);
+      return;
+    }
     const b = e.target.closest('[data-radio]');
     if (b) selectRadio(b.dataset.radio);
+  });
+  // a station item is a role="button" element: Enter and Space open it
+  $('#radioList').addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.target.closest('[data-play-radio]')) return;
+    const b = e.target.closest('[data-radio]');
+    if (!b) return;
+    e.preventDefault();
+    selectRadio(b.dataset.radio);
   });
   $('#rdChannels').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ch]');
@@ -4522,6 +4667,101 @@ function bindRadio() {
   });
   setInterval(tickRadio, 1000);
 }
+
+// ---------------------------------------------------------------------------
+// Side columns of a width of your own: the station list (Radio), the archive list (Archives)
+// and the samples (Patterns) follow the window (a CSS clamp) until the handle at their edge is
+// dragged; the width is kept per column, a double click on the handle goes back to automatic.
+// Arrow keys move a focused handle (Shift: faster).
+// ---------------------------------------------------------------------------
+const COL_SPLITS = {
+  radio: { layout: '#view-radio .radio-layout', prop: '--list-w', side: 'left', min: 160, max: 560 },
+  archives: { layout: '#view-archives .radio-layout', prop: '--list-w', side: 'left', min: 160, max: 560 },
+  pvSamples: { layout: '#view-pattern .pv-body', prop: '--side-w', side: 'right', min: 120, max: 520 }
+};
+
+const colSplits = {
+  init() {
+    for (const [key, c] of Object.entries(COL_SPLITS)) {
+      const layout = $(c.layout);
+      if (!layout) continue;
+      const h = document.createElement('div');
+      h.className = `col-split ${c.side}`;
+      h.dataset.split = key;
+      h.tabIndex = 0;
+      h.setAttribute('role', 'separator');
+      h.setAttribute('aria-orientation', 'vertical');
+      layout.appendChild(h);
+      this.bind(h, layout, key, c);
+    }
+    this.apply();
+  },
+
+  // the saved widths (also after settings arrive from sync)
+  apply() {
+    const w = state.settings.colWidths || {};
+    for (const [key, c] of Object.entries(COL_SPLITS)) {
+      const layout = $(c.layout);
+      if (!layout) continue;
+      if (w[key] > 0) layout.style.setProperty(c.prop, `${w[key]}px`);
+      else layout.style.removeProperty(c.prop);
+      const h = layout.querySelector('.col-split');
+      if (h) h.title = T('ui.colSplit');
+    }
+  },
+
+  // the column's width now, as laid out
+  width(layout, c) {
+    const col = c.side === 'left' ? layout.firstElementChild : layout.querySelector('.pv-samples-box');
+    return col ? col.getBoundingClientRect().width : 0;
+  },
+
+  set(layout, key, c, w, save) {
+    const max = Math.min(c.max, layout.getBoundingClientRect().width - 320);
+    const px = Math.round(Math.max(c.min, Math.min(max, w)));
+    layout.style.setProperty(c.prop, `${px}px`);
+    if (save) setSetting('colWidths', { ...(state.settings.colWidths || {}), [key]: px });
+  },
+
+  bind(h, layout, key, c) {
+    h.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      h.setPointerCapture(e.pointerId);
+      h.classList.add('drag');
+      document.body.classList.add('col-resizing');
+      const r = layout.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(layout).paddingLeft) || 0;
+      const move = (ev) => {
+        const w = c.side === 'left' ? ev.clientX - r.left - pad - 7 : r.right - ev.clientX - 4;
+        this.set(layout, key, c, w, false);
+      };
+      const up = () => {
+        h.removeEventListener('pointermove', move);
+        h.removeEventListener('pointerup', up);
+        h.removeEventListener('pointercancel', up);
+        h.classList.remove('drag');
+        document.body.classList.remove('col-resizing');
+        this.set(layout, key, c, this.width(layout, c), true);
+      };
+      h.addEventListener('pointermove', move);
+      h.addEventListener('pointerup', up);
+      h.addEventListener('pointercancel', up);
+    });
+    h.addEventListener('dblclick', () => {
+      const all = { ...(state.settings.colWidths || {}) };
+      delete all[key];
+      setSetting('colWidths', all);
+      this.apply();
+    });
+    h.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const step = (e.shiftKey ? 48 : 16) * (e.key === 'ArrowRight' ? 1 : -1) * (c.side === 'left' ? 1 : -1);
+      this.set(layout, key, c, this.width(layout, c) + step, true);
+    });
+  }
+};
 
 // ---------------------------------------------------------------------------
 // Visualizer (spectrum, oscilloscope, VU) — analyses a captured copy of the
@@ -4942,8 +5182,10 @@ function vizFrame(now) {
   if (ready) {
     viz.anL.getFloatTimeDomainData(viz.tdL);
     viz.anR.getFloatTimeDomainData(viz.tdR);
-    // The 8192-point spectrum is only shown (and used for the tone) on the Analyzer screen
-    if (onAnalyzer) viz.an.getFloatFrequencyData(viz.freq);
+    // The 8192-point spectrum is only shown (and used for the tone) on the Analyzer screen,
+    // and in the mini player when that shows a spectrum
+    const miniSpec = state.settings.miniViz !== 'scope' && isShown($('#miniVizCanvas'));
+    if (onAnalyzer || miniSpec) viz.an.getFloatFrequencyData(viz.freq);
     if (!playing) {
       viz.tdL.fill(0);
       viz.tdR.fill(0);
@@ -4962,10 +5204,18 @@ function vizFrame(now) {
   const vu = $('#vuCanvas');
   const small = $('#scopeSmall');
   const barVu = $('#barVu');
-  if (isShown(spec) || isShown(scope)) {
+  const mini = $('#miniVizCanvas');
+  if (isShown(spec) || isShown(scope) || isShown(mini)) {
     const env = vizEnv(ready, tdR, now);
     if (isShown(spec)) SPEC_TYPES[state.settings.specType]?.draw(spec, env);
     if (isShown(scope)) SCOPE_TYPES[state.settings.scopeType]?.draw(scope, env);
+    // the mini player's: the Analyzer's type and colours of the one it shows
+    if (isShown(mini)) {
+      // compact: without scales and labels; its own memory (peaks, history) apart from the Analyzer's
+      const me = { ...env, compact: true, mem: (key, init) => env.mem(`mini:${key}`, init) };
+      if (state.settings.miniViz === 'scope') SCOPE_TYPES[state.settings.scopeType]?.draw(mini, me);
+      else SPEC_TYPES[state.settings.specType]?.draw(mini, me);
+    }
   }
   if (isShown(vu)) drawVu(vu, false);
   if (isShown(small)) drawScope(small, ready ? viz.tdL : null, ready ? tdR : null, false);
@@ -4996,7 +5246,7 @@ function atReducedRate(fn) {
 
 // Analyzer display types: 1 = built-in views below, the rest come from visualizers.js
 const SPEC_TYPES = [
-  { id: 'area', draw: (c, e) => drawSpectrum(c, e.ready, e.pal) },
+  { id: 'area', draw: (c, e) => drawSpectrum(c, e.ready, e.pal, e.compact), peaks: true },
   ...((window.Visualizers && window.Visualizers.spectrum) || [])
 ];
 const SCOPE_TYPES = [
@@ -5012,7 +5262,15 @@ const specPaletteIdx = () => {
   const i = Number((state.settings.specPalettes || {})[specTypeId()]) || 0;
   return i >= 0 && i < PALETTES.length ? i : 0;
 };
-const specPal = () => (window.Visualizers && window.Visualizers.makePal ? window.Visualizers.makePal(specPaletteIdx(), viz.accent) : null);
+// The colour profile at index i (the custom one with the user's gradient)
+const palAt = (i) => (window.Visualizers && window.Visualizers.makePal ? window.Visualizers.makePal(i, viz.accent, state.settings.customPal) : null);
+const specPal = () => palAt(specPaletteIdx());
+// A profile's name, with its direction: ↕ along the level, ↔ along the frequencies
+function palLabel(i) {
+  const p = PALETTES[i] || PALETTES[0];
+  const pal = palAt(i);
+  return pal ? `${T(`pal.${p.name}`)} ${pal.dir === 'h' ? '↔' : '↕'}` : T('pal.original');
+}
 
 function vizEnv(ready, tdR, now) {
   return {
@@ -5049,6 +5307,52 @@ function vizEnv(ready, tdR, now) {
   };
 }
 
+// Mini player and thin bar: a song title longer than its room slides slowly to its end
+// and back, so all of it can be read. Re-measured when the title or the room changes.
+const titleMarquee = {
+  small: window.matchMedia('(max-height: 240px)'),
+  init() {
+    const el = $('#nowTitle');
+    new MutationObserver(() => this.update()).observe(el, { childList: true, characterData: true, subtree: true });
+    new ResizeObserver(() => this.update()).observe(el);
+    this.small.addEventListener('change', () => this.update());
+    this.update();
+  },
+  update() {
+    const el = $('#nowTitle');
+    // the title's text in one span that can slide (put back after every new title)
+    let span = el.firstElementChild;
+    if (!(el.childNodes.length === 1 && span && span.classList.contains('marq'))) {
+      span = document.createElement('span');
+      span.className = 'marq';
+      span.append(...el.childNodes);
+      el.append(span);
+      return; // the observer comes back for the measuring
+    }
+    const over = span.offsetWidth - el.clientWidth; // the text's own width (sliding does not change it)
+    const on = this.small.matches && over > 2;
+    if (on) {
+      const dist = Math.ceil(over) + 2;
+      if (el.style.getPropertyValue('--marq-dist') !== `-${dist}px`) {
+        el.style.setProperty('--marq-dist', `-${dist}px`);
+        // slowly: about 16 px a second while moving, which takes 64 % of each pass
+        el.style.setProperty('--marq-dur', `${Math.max(5, dist / 16 / 0.64).toFixed(1)}s`);
+      }
+    }
+    el.classList.toggle('marquee', on);
+  }
+};
+
+// The mini player's visualization: its button shows (and switches to) the other kind
+function renderMiniViz() {
+  const scope = state.settings.miniViz === 'scope';
+  const b = $('#miniVizToggle');
+  b.querySelector('use').setAttribute('href', scope ? '#i-stats' : '#i-wave');
+  const tip = T(scope ? 'tip.miniVizSpec' : 'tip.miniVizScope');
+  b.title = tip;
+  b.setAttribute('aria-label', tip);
+}
+
 function renderVisTypes() {
   const show = (kind, list, idx) => {
     const v = list[idx] || list[0];
@@ -5063,7 +5367,7 @@ function renderVisTypes() {
   const p = PALETTES[pi];
   const pal = specPal();
   $('#specPalNo').textContent = `${pi + 1}`;
-  $('#specPalName').textContent = p.dir ? `${T(`pal.${p.name}`)} ${p.dir === 'h' ? '↔' : '↕'}` : T('pal.original');
+  $('#specPalName').textContent = palLabel(pi);
   $('#specPalSw').style.background = pal ? pal.swatch : '';
   $('#specPalSw').classList.toggle('own', !pal);
   $('.scope-panel-big .legend').classList.toggle('hidden', state.settings.scopeType !== 0);
@@ -5072,14 +5376,331 @@ function renderVisTypes() {
 // The next / previous colour profile for the spectrum type shown
 function stepPalette(delta) {
   const n = PALETTES.length;
+  setPalette((((specPaletteIdx() + delta) % n) + n) % n);
+}
+
+// The colour profile i for the spectrum type shown
+function setPalette(i) {
   const map = { ...(state.settings.specPalettes || {}) };
-  map[specTypeId()] = (((specPaletteIdx() + delta) % n) + n) % n;
+  map[specTypeId()] = i;
   state.settings.specPalettes = map;
   viz.specPeak = null;
   renderVisTypes();
   vizStart();
   scheduleSave();
+  palPop.refresh();
 }
+
+// The colour profiles in a list with their gradients (a click on the profile's name opens it);
+// the gear next to the last one, Custom, opens its editor: the direction, the points of the
+// gradient on its axis (a click on the axis adds one, a point is dragged along it) and the colour
+// of the point chosen.
+const palPop = {
+  open: false,
+  editing: false,
+  sel: 0, // the point chosen in the editor
+
+  init() {
+    this.el = $('#palPop');
+    this.btn = $('#specPalPick');
+    this.btn.addEventListener('click', () => (this.open ? this.close() : this.show(false)));
+    this.el.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('input', (e) => {
+      if (e.target.id === 'peColor') this.setStop({ c: e.target.value });
+      if (e.target.id === 'pePeak') {
+        this.saveCustom({ ...this.custom(), peak: e.target.value });
+        this.el.querySelector('.pe-peak-own')?.classList.add('hidden');
+        this.el.querySelector('.pe-peak-reset')?.classList.remove('hidden');
+      }
+    });
+    this.el.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    this.el.addEventListener('keydown', (e) => this.onKey(e));
+    // by the event's path: a click in the editor redraws it, and its target is gone by then
+    document.addEventListener('pointerdown', (e) => {
+      const path = e.composedPath();
+      if (this.open && !path.includes(this.el) && !path.includes(this.btn)) this.close();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (this.open && e.key === 'Escape') {
+        e.stopPropagation();
+        if (this.editing) {
+          this.editing = false;
+          this.render();
+        } else {
+          this.close();
+          this.btn.focus();
+        }
+      }
+    }, true);
+    window.addEventListener('resize', () => this.open && this.place());
+  },
+
+  show(edit) {
+    this.open = true;
+    this.editing = !!edit;
+    this.el.classList.remove('hidden');
+    this.btn.setAttribute('aria-expanded', 'true');
+    this.render();
+    const on = this.el.querySelector(this.editing ? '.pe-stop.on' : '.pal-item.on');
+    if (on) {
+      on.scrollIntoView({ block: 'nearest' });
+      on.focus({ preventScroll: true });
+    }
+  },
+
+  close() {
+    this.open = false;
+    this.editing = false;
+    this.el.classList.add('hidden');
+    this.btn.setAttribute('aria-expanded', 'false');
+  },
+
+  refresh() {
+    if (this.open) this.render();
+  },
+
+  // Under the profile's name, or above it when it fits only there; in a small window on the
+  // side with more room, scrolling, so the name stays in view. Kept inside the window.
+  place() {
+    const r = this.btn.getBoundingClientRect();
+    const el = this.el;
+    el.style.maxHeight = 'none';
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    el.style.left = `${Math.max(8, Math.min(r.left - 8, window.innerWidth - w - 8))}px`;
+    const below = window.innerHeight - r.bottom - 14;
+    const above = r.top - 14;
+    const down = h <= below || (h > above && below >= above);
+    const room = Math.max(120, down ? below : above);
+    el.style.maxHeight = `${room}px`;
+    const top = down ? r.bottom + 6 : r.top - 6 - Math.min(h, room);
+    el.style.top = `${Math.max(8, top)}px`;
+  },
+
+  custom() {
+    return window.Visualizers.cleanCustom(state.settings.customPal);
+  },
+
+  // A changed custom gradient: saved, shown in the Analyzer and the mini player at once
+  saveCustom(def) {
+    state.settings.customPal = def;
+    renderVisTypes();
+    vizStart();
+    scheduleSave();
+  },
+
+  render() {
+    if (this.editing) this.renderEditor();
+    else this.renderList();
+    this.place();
+  },
+
+  renderList() {
+    const cur = specPaletteIdx();
+    const rows = PALETTES.map((p, i) => {
+      const pal = palAt(i);
+      const sw = pal ? `<span class="pal-sw" style="background:${pal.swatch}"></span>` : '<span class="pal-sw own"></span>';
+      const gear = p.custom
+        ? `<button class="pal-gear" type="button" data-edit title="${esc(T('pal.editTip'))}" aria-label="${esc(T('pal.editTip'))}"><svg><use href="#i-gear"/></svg></button>`
+        : '';
+      return `<div class="pal-row"><button class="pal-item${i === cur ? ' on' : ''}" type="button" role="option" aria-selected="${i === cur}" data-pal="${i}"><span class="pal-no mono">${i + 1}</span>${sw}<span class="pal-name">${esc(palLabel(i))}</span></button>${gear}</div>`;
+    });
+    this.el.setAttribute('aria-label', T('an.colors'));
+    this.el.innerHTML = `<div class="pal-list" role="listbox" aria-label="${esc(T('an.colors'))}">${rows.join('')}</div>`;
+  },
+
+  renderEditor() {
+    const def = this.custom();
+    this.sel = Math.max(0, Math.min(def.stops.length - 1, this.sel));
+    const st = def.stops[this.sel];
+    const ends = def.dir === 'h' ? ['20 Hz', '20 kHz'] : ['−96 dB', '0 dB'];
+    const dirBtn = (d, key) => `<button type="button" data-dir="${d}" class="${def.dir === d ? 'active' : ''}" aria-pressed="${def.dir === d}">${esc(T(key))}</button>`;
+    const stops = def.stops.map((x, k) => `<button class="pe-stop${k === this.sel ? ' on' : ''}" type="button" data-stop="${k}" style="left:${(x.p * 100).toFixed(2)}%;--c:${x.c}" aria-label="${esc(T('pal.color'))} ${k + 1}: ${x.c}, ${Math.round(x.p * 100)} %"></button>`);
+    this.el.setAttribute('aria-label', T('pal.editor'));
+    this.el.innerHTML = `
+      <div class="pe-head"><button class="vs-btn pe-back" type="button" data-back title="${esc(T('pal.back'))}" aria-label="${esc(T('pal.back'))}"><svg><use href="#i-chev"/></svg></button><b>${esc(T('pal.editor'))}</b></div>
+      <div class="pe-row pe-dir-row"><span class="pe-lab">${esc(T('pal.dir'))}</span><div class="segmented pe-dir">${dirBtn('v', 'pal.vertical')}${dirBtn('h', 'pal.horizontal')}</div></div>
+      <div class="pe-axis" data-axis><div class="pe-bar" style="background:${palAt(PALETTES.length - 1).swatch}"></div>${stops.join('')}</div>
+      <div class="pe-ends mono"><span>${ends[0]}</span><span>${ends[1]}</span></div>
+      <div class="pe-hint">${esc(T('pal.axisHint'))}</div>
+      <div class="pe-row pe-point">
+        <span class="pe-lab">${esc(T('pal.color'))}</span>
+        <input type="color" id="peColor" value="${st.c}" aria-label="${esc(T('pal.color'))}">
+        <span class="mono pe-pos">${Math.round(st.p * 100)} %</span>
+        <button class="btn pe-remove" type="button" data-remove ${def.stops.length <= 2 ? 'disabled' : ''}><svg><use href="#i-trash"/></svg><span>${esc(T('pal.removePoint'))}</span></button>
+      </div>${this.peakRow(def)}`;
+  },
+
+  // The peak markers' colour: only for a spectrum type that draws them
+  peakRow(def) {
+    const type = SPEC_TYPES[state.settings.specType] || SPEC_TYPES[0];
+    if (!type.peaks) return '';
+    // set: a button back to the type's own colour; not set: a note that it is the type's own
+    const reset = `<button class="btn pe-peak-reset${def.peak ? '' : ' hidden'}" type="button" data-peak-reset>${esc(T('pal.peakDefault'))}</button>`
+      + `<span class="pe-peak-own${def.peak ? ' hidden' : ''}">${esc(T('pal.peakOwn'))}</span>`;
+    return `
+      <div class="pe-row pe-peak">
+        <span class="pe-lab">${esc(T('pal.peaks'))}</span>
+        <input type="color" id="pePeak" value="${def.peak || '#ffffff'}" aria-label="${esc(T('pal.peaks'))}">
+        ${reset}
+      </div>`;
+  },
+
+  // While a point is dragged or its colour picked: the bar, the point and its position only
+  // (redrawing all of it would drop the drag and close the colour picker)
+  updateEditor(def) {
+    const bar = this.el.querySelector('.pe-bar');
+    if (!bar) return;
+    bar.style.background = palAt(PALETTES.length - 1).swatch;
+    const st = def.stops[this.sel];
+    const h = this.el.querySelector(`.pe-stop[data-stop="${this.sel}"]`);
+    if (h && st) {
+      h.style.left = `${(st.p * 100).toFixed(2)}%`;
+      h.style.setProperty('--c', st.c);
+    }
+    const pos = this.el.querySelector('.pe-pos');
+    if (pos && st) pos.textContent = `${Math.round(st.p * 100)} %`;
+  },
+
+  // Changes the chosen point; the points stay in order (the chosen one follows its place)
+  setStop(change) {
+    const def = this.custom();
+    const st = { ...def.stops[this.sel], ...change };
+    def.stops[this.sel] = st;
+    const sorted = def.stops.slice().sort((a, b) => a.p - b.p);
+    const moved = sorted.indexOf(st) !== this.sel;
+    this.sel = sorted.indexOf(st);
+    def.stops = sorted;
+    this.saveCustom(def);
+    if (moved) {
+      // the handles are numbered by place: renumber them without redrawing (a drag goes on)
+      this.el.querySelectorAll('.pe-stop').forEach((b, k) => {
+        b.dataset.stop = k;
+        b.classList.toggle('on', k === this.sel);
+        b.style.left = `${(sorted[k].p * 100).toFixed(2)}%`;
+        b.style.setProperty('--c', sorted[k].c);
+      });
+    }
+    this.updateEditor(def);
+  },
+
+  onClick(e) {
+    const item = e.target.closest('[data-pal]');
+    if (item) {
+      setPalette(Number(item.dataset.pal));
+      return;
+    }
+    if (e.target.closest('[data-edit]')) {
+      if (specPaletteIdx() !== PALETTES.length - 1) setPalette(PALETTES.length - 1);
+      this.editing = true;
+      this.render();
+      return;
+    }
+    if (e.target.closest('[data-back]')) {
+      this.editing = false;
+      this.render();
+      return;
+    }
+    const dir = e.target.closest('[data-dir]');
+    if (dir) {
+      this.saveCustom({ ...this.custom(), dir: dir.dataset.dir });
+      this.render();
+      return;
+    }
+    if (e.target.closest('[data-peak-reset]')) {
+      this.saveCustom({ ...this.custom(), peak: null });
+      this.render();
+      return;
+    }
+    if (e.target.closest('[data-remove]')) {
+      const def = this.custom();
+      if (def.stops.length > 2) {
+        def.stops.splice(this.sel, 1);
+        this.sel = Math.min(this.sel, def.stops.length - 1);
+        this.saveCustom(def);
+        this.render();
+      }
+    }
+  },
+
+  // On the axis: a point is chosen and dragged; elsewhere on it a new point is added (with the
+  // colour the gradient has there) and dragged on from there
+  onPointerDown(e) {
+    const axis = e.target.closest('[data-axis]');
+    if (!axis || e.button !== 0) return;
+    e.preventDefault();
+    const r = axis.getBoundingClientRect();
+    const at = (x) => Math.max(0, Math.min(1, (x - r.left) / r.width));
+    const stop = e.target.closest('[data-stop]');
+    if (stop) {
+      this.sel = Number(stop.dataset.stop);
+    } else {
+      const def = this.custom();
+      const p = at(e.clientX);
+      const [cr, cg, cb] = palAt(PALETTES.length - 1).rgb(p);
+      const c = `#${[cr, cg, cb].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+      def.stops.push({ p, c });
+      def.stops.sort((a, b) => a.p - b.p);
+      this.sel = def.stops.findIndex((x) => x.p === p && x.c === c);
+      this.saveCustom(def);
+    }
+    this.render();
+    const handle = this.el.querySelector(`.pe-stop[data-stop="${this.sel}"]`);
+    if (!handle) return;
+    handle.focus({ preventScroll: true });
+    const target = this.el.querySelector('[data-axis]');
+    target.setPointerCapture(e.pointerId);
+    const move = (ev) => this.setStop({ p: at(ev.clientX) });
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      this.render(); // the chosen point's colour and its remove button
+      const h = this.el.querySelector(`.pe-stop[data-stop="${this.sel}"]`);
+      if (h) h.focus({ preventScroll: true });
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  },
+
+  // In the list the arrows go from profile to profile; a chosen point moves with the arrows
+  // (Shift: 10 %), Delete removes it. These keys stay here (not seeking or the volume).
+  onKey(e) {
+    if (e.key.startsWith('Arrow')) e.stopPropagation();
+    const item = e.target.closest('.pal-item, .pal-gear');
+    if (item && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const all = [...this.el.querySelectorAll('.pal-item')];
+      const i = all.indexOf(e.target.closest('.pal-row').querySelector('.pal-item'));
+      const to = all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (to) to.focus();
+      return;
+    }
+    const h = e.target.closest('.pe-stop');
+    if (!h) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') e.stopPropagation();
+    this.sel = Number(h.dataset.stop);
+    const def = this.custom();
+    const step = e.shiftKey ? 0.1 : 0.01;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const p = def.stops[this.sel].p + (e.key === 'ArrowLeft' ? -step : step);
+      this.setStop({ p: Math.max(0, Math.min(1, Math.round(p * 1000) / 1000)) });
+      const now = this.el.querySelector(`.pe-stop[data-stop="${this.sel}"]`);
+      if (now) now.focus({ preventScroll: true });
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && def.stops.length > 2) {
+      e.preventDefault();
+      def.stops.splice(this.sel, 1);
+      this.sel = Math.min(this.sel, def.stops.length - 1);
+      this.saveCustom(def);
+      this.render();
+      const now = this.el.querySelector(`.pe-stop[data-stop="${this.sel}"]`);
+      if (now) now.focus({ preventScroll: true });
+    }
+  }
+};
 
 function stepVisType(kind, delta) {
   const key = kind === 'spec' ? 'specType' : 'scopeType';
@@ -5088,6 +5709,7 @@ function stepVisType(kind, delta) {
   renderVisTypes();
   vizStart();
   scheduleSave();
+  if (kind === 'spec') palPop.refresh(); // each spectrum type has its own profile
 }
 
 function rmsPeak(buf) {
@@ -5167,12 +5789,13 @@ function updateStats(now) {
   $('#stWidth').textContent = !media.paused && s.level > -80 ? `${s.width} %` : '–';
 }
 
-function drawSpectrum(c, ready, pal) {
+function drawSpectrum(c, ready, pal, compact) {
   const { w, h, dpr } = fitCanvas(c);
   const g = c.getContext('2d');
   g.clearRect(0, 0, w, h);
-  const padL = 30 * dpr;
-  const padB = 16 * dpr;
+  // compact (the mini player's): the curve alone, without the dB and Hz scales
+  const padL = compact ? 0 : 30 * dpr;
+  const padB = compact ? 0 : 16 * dpr;
   const pw = w - padL - 4 * dpr;
   const ph = h - padB - 4 * dpr;
   const fMin = 20;
@@ -5187,7 +5810,7 @@ function drawSpectrum(c, ready, pal) {
   g.fillStyle = 'rgba(160,166,180,0.7)';
   g.textAlign = 'right';
   g.textBaseline = 'middle';
-  for (let db = 0; db >= dbMin; db -= 24) {
+  for (let db = 0; db >= dbMin && !compact; db -= 24) {
     const y = Math.round(yOf(db)) + 0.5;
     g.beginPath();
     g.moveTo(padL, y);
@@ -5197,7 +5820,7 @@ function drawSpectrum(c, ready, pal) {
   }
   g.textAlign = 'center';
   g.textBaseline = 'top';
-  for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
+  for (const f of compact ? [] : [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
     const x = Math.round(xOf(f)) + 0.5;
     g.beginPath();
     g.moveTo(x, 4 * dpr);
@@ -5245,7 +5868,7 @@ function drawSpectrum(c, ready, pal) {
   g.stroke();
   g.beginPath();
   for (let i = 0; i < cols; i++) g[i ? 'lineTo' : 'moveTo'](padL + i * step, yOf(viz.specPeak[i]));
-  g.strokeStyle = 'rgba(255,255,255,0.55)';
+  g.strokeStyle = pal && pal.peak ? hexA(pal.peak, 0.85) : 'rgba(255,255,255,0.55)';
   g.lineWidth = 1 * dpr;
   g.stroke();
 }
@@ -6151,11 +6774,18 @@ const patternView = {
       const c = this.headChannel(e.offsetX, e.offsetY);
       if (c >= 0) this.toggleMute(c);
     });
+    // right click on a channel's header: that channel alone (again: all channels)
+    $('#pvCanvas').addEventListener('contextmenu', (e) => {
+      const c = this.headChannel(e.offsetX, e.offsetY);
+      if (c < 0) return;
+      e.preventDefault();
+      this.solo(c);
+    });
     $('#pvCanvas').addEventListener('mousemove', (e) => {
       const c = this.headChannel(e.offsetX, e.offsetY);
       const cv = $('#pvCanvas');
       cv.style.cursor = c >= 0 ? 'pointer' : '';
-      cv.title = c >= 0 ? T(this.muted.has(c) ? 'pv.unmute' : 'pv.mute') : '';
+      cv.title = c >= 0 ? this.headTip(c) : '';
     });
     $('#pvCanvas').addEventListener('dblclick', (e) => {
       const hit = this.hitRow(e.offsetY);
@@ -6272,9 +6902,37 @@ const patternView = {
     if (on) this.muted.add(c);
     else this.muted.delete(c);
     this.src.setChannelMute(c, on);
-    $('#pvCanvas').title = T(on ? 'pv.unmute' : 'pv.mute');
+    $('#pvCanvas').title = this.headTip(c);
     this.kick();
     if (!this.raf && this.visible()) this.draw();
+  },
+
+  // Is channel c the only one heard?
+  soloed(c) {
+    const n = this.src.meta ? this.src.meta.channels.length : 0;
+    return n > 1 && !this.muted.has(c) && this.muted.size === n - 1;
+  },
+
+  // Channel c alone; when it is alone already, every channel again
+  solo(c) {
+    const n = this.src.meta.channels.length;
+    const all = !this.soloed(c);
+    for (let i = 0; i < n; i++) {
+      const mute = all && i !== c;
+      if (mute === this.muted.has(i)) continue;
+      if (mute) this.muted.add(i);
+      else this.muted.delete(i);
+      this.src.setChannelMute(i, mute);
+    }
+    $('#pvCanvas').title = this.headTip(c);
+    this.kick();
+    if (!this.raf && this.visible()) this.draw();
+    if (exportPop.open) exportPop.render(); // the muted channels it leaves out
+  },
+
+  // The header's tooltip: what a click and a right click do
+  headTip(c) {
+    return `${T(this.muted.has(c) ? 'pv.unmute' : 'pv.mute')} · ${T(this.soloed(c) ? 'pv.unsoloTip' : 'pv.soloTip')}`;
   },
 
   jump(order, row) {
@@ -7368,8 +8026,8 @@ const statsView = {
     empty.classList.toggle('hidden', plays.length > 0);
   },
 
-  clearHistory() {
-    if (!state.playLog.length || !confirm(T('st.confirmClearHistory'))) return;
+  async clearHistory() {
+    if (!state.playLog.length || !(await ask(T('st.confirmClearHistory')))) return;
     state.playLog = [];
     scheduleSave();
     this.render();
@@ -7503,8 +8161,8 @@ const statsView = {
     playLoose(track);
   },
 
-  clear() {
-    if (!Object.keys(state.stats).length || !confirm(T('st.confirmClear'))) return;
+  async clear() {
+    if (!Object.keys(state.stats).length || !(await ask(T('st.confirmClear')))) return;
     state.stats = {};
     state.playLog = [];
     scheduleSave();
@@ -8182,12 +8840,14 @@ function toggleSidebar() {
 }
 
 function applySettings() {
+  if ($('.col-split')) colSplits.apply(); // widths that came with synced settings
   const s = state.settings;
   const body = document.body;
   for (const c of [...body.classList]) if (c.startsWith('accent-') || c.startsWith('density-')) body.classList.remove(c);
   if (s.accent !== 'blue') body.classList.add(`accent-${s.accent}`);
   body.classList.add(`density-${s.density}`);
   body.classList.toggle('no-bar-vu', !s.barVu);
+  body.classList.toggle('no-mini-viz', s.miniVizOn === false);
   $$('.swatch').forEach((b) => b.classList.toggle('active', b.dataset.accent === s.accent));
   $$('#densitySeg button').forEach((b) => b.classList.toggle('active', b.dataset.density === s.density));
   $('#pvCompact').checked = !!s.pvCompact;
@@ -8205,6 +8865,7 @@ function applySettings() {
   $('#setArAutoNext').checked = s.arAutoNext !== false;
   $('#setInstDetect').checked = !!s.instDetect;
   $('#setBarVu').checked = s.barVu;
+  $('#setMiniViz').checked = s.miniVizOn !== false;
   $('#setSmooth').checked = s.smoothAnim;
   $('#setSpecSpeed').value = String(s.specSpeed);
   vizApplySpeed();
@@ -8248,13 +8909,15 @@ function fillLanguageSelect() {
   sel.value = I18N.lang;
 }
 
-const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
+const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
 
 // Re-render everything that was built from translated strings
 function applyLanguage() {
   I18N.setLang(state.settings.lang);
   $('#setLang').value = I18N.lang;
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
+  $('#seekBar').setAttribute('aria-label', T('player.position'));
+  $('#volumeBar').setAttribute('aria-label', T('sp.volume'));
   renderVisTypes();
   renderPlaylist();
   updateNowPlaying();
@@ -8270,15 +8933,20 @@ function applyLanguage() {
     patternView.show();
   }
   if (exportPop.open) exportPop.render();
+  renderMiniViz();
+  palPop.refresh();
   if (state.view === 'stats') statsView.render();
+  if ($('.col-split')) colSplits.apply(); // the handles' tooltip
   renderAbout();
   api.setStrings(Object.fromEntries(MAIN_STRING_KEYS.map((k) => [k, T(k)])));
 }
 
 function applyWindowState(s) {
   state.mini = !!s.mini;
+  state.strip = !!s.strip;
   state.alwaysOnTop = !!s.alwaysOnTop;
   document.body.classList.toggle('mini', state.mini);
+  document.body.classList.toggle('strip', state.strip);
   $('#btnPin').classList.toggle('on', state.alwaysOnTop);
   $('#setOnTop').checked = state.alwaysOnTop;
   $('#btnMini').title = T(state.mini ? 'tip.bigWindow' : 'tip.mini');
@@ -8326,6 +8994,21 @@ function bindEvents() {
   window.addEventListener('resize', applyLayout);
   $('#btnMini').addEventListener('click', () => api.setMini(!state.mini));
   $('#btnMiniExit').addEventListener('click', () => api.setMini(false));
+  // The thin bar (desktop): from the mini player, back to it, and its own close button
+  $('#btnStrip').classList.toggle('hidden', !api.setStrip);
+  document.querySelectorAll('.desktop-only').forEach((el) => el.classList.toggle('hidden', !api.setStrip));
+  $('#btnStrip').addEventListener('click', () => api.setStrip && api.setStrip(true));
+  $('#btnStripMini').addEventListener('click', () => api.setStrip && api.setStrip(false));
+  // no text in it (the views' own labels: L / R, M, ±1 and the like)
+  $('#miniVizCanvas').getContext('2d').fillText = () => {};
+  titleMarquee.init();
+  $('#miniVizToggle').addEventListener('click', () => {
+    setSetting('miniViz', state.settings.miniViz === 'scope' ? 'spec' : 'scope');
+    renderMiniViz();
+    vizStart(); // a frame even while paused
+  });
+  renderMiniViz();
+  $('#btnStripClose').addEventListener('click', () => api.closeWindow && api.closeWindow());
   $('#btnPin').addEventListener('click', () => api.setAlwaysOnTop(!state.alwaysOnTop));
   $('#cover').addEventListener('click', () => showView('now'));
   // A click on Fluke73's picture (wherever it shows) drops a lemming
@@ -8365,6 +9048,12 @@ function bindEvents() {
   $('#btnMute').addEventListener('click', toggleMute);
   $('#btnFav').addEventListener('click', toggleFavorite);
   enginePop.init();
+  palPop.init();
+  accessDlg.init();
+  if (api.sandboxed) {
+    $('#importRow').classList.remove('hidden');
+    $('#btnImportData').addEventListener('click', importOldData);
+  }
 
   const vol = $('#volumeBar');
   vol.addEventListener('input', () => setVolume(vol.value / 100));
@@ -8725,6 +9414,7 @@ function bindEvents() {
 
   // Radio
   bindRadio();
+  colSplits.init();
 
   // Settings
   $$('#settingsTabs .tab').forEach((tab) => tab.addEventListener('click', () => {
@@ -8756,6 +9446,7 @@ function bindEvents() {
   }));
   $('#setFade').addEventListener('change', (e) => setSetting('fade', e.target.checked));
   $('#setBarVu').addEventListener('change', (e) => setSetting('barVu', e.target.checked));
+  $('#setMiniViz').addEventListener('change', (e) => setSetting('miniVizOn', e.target.checked));
   $('#setSmooth').addEventListener('change', (e) => {
     setSetting('smoothAnim', e.target.checked);
     vizStart();
@@ -8777,7 +9468,7 @@ function bindEvents() {
   $('#plCancel').addEventListener('click', () => plDlg.close());
   $('#plForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (savePlaylistAs($('#plName').value)) plDlg.close();
+    savePlaylistAs($('#plName').value).then((ok) => ok && plDlg.close());
   });
 
   // URL dialog
@@ -8804,6 +9495,11 @@ function bindEvents() {
       e.preventDefault();
       $('#searchInput').focus();
       $('#searchInput').select();
+      return;
+    }
+    if (mod && key === 'm' && e.shiftKey && api.setStrip) {
+      e.preventDefault();
+      api.setStrip(!state.strip); // the thin bar
       return;
     }
     if (mod && key === 'm') {
@@ -8943,6 +9639,9 @@ async function init() {
     renderAbout();
   });
   syncView.init();
+  // Mac App Store build, after an import: ask for the folders of its local songs
+  const ask = state.settings.accessAsk;
+  if (api.sandboxed && Array.isArray(ask) && ask.length) accessDlg.show(ask);
 }
 
 init();

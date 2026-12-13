@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "macOS": {
+      "entitlements": "mas/entitlements.plist",
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}
