@@ -2177,3 +2177,48 @@ dialog input:focus { border-color: var(--accent); }
 .radio-layout > .col-split { left: calc(var(--gap) + 4px + var(--list-w) + 7px - 5px); }
 .pv-body > .col-split { right: calc(var(--side-w) + 4px - 5px); }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+/* Settings → Plugins (effects.js) */
+.fx-page { max-width: 760px; }
+.fx-note { margin: 10px 0 0; }
+.fx-list { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
+.fx-list.master-off .fx-card { opacity: .55; }
+.fx-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.fx-card.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.fx-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 4px; }
+.fx-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; text-align: left; }
+.fx-toggle:hover { background: var(--hover); }
+.fx-chev { width: 16px; height: 16px; flex: none; color: var(--text-3); transform: rotate(-90deg); transition: transform .15s; }
+.fx-card.open .fx-chev { transform: none; }
+.fx-title { display: flex; flex-direction: column; min-width: 0; }
+.fx-name { font-weight: 650; font-size: 13px; }
+.fx-card.on .fx-name { color: var(--accent-2); }
+.fx-desc { font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-moves { display: flex; flex: none; }
+.fx-mv { width: 26px; height: 26px; }
+.fx-mv svg { width: 15px; height: 15px; }
+.fx-mv.up svg { transform: rotate(180deg); }
+.fx-mv:disabled { opacity: .3; pointer-events: none; }
+.fx-head .switch { margin-left: 4px; }
+.fx-body { display: flex; flex-direction: column; gap: 2px; padding: 4px 14px 10px 36px; border-top: 1px solid var(--line); }
+.fx-row { min-height: 32px; }
+.fx-range { width: 260px; }
+.fx-range .ep-val { min-width: 62px; }
+.fx-body .select { width: 200px; }
+.fx-eq { padding: 8px 0 4px; }
+.fx-eq-canvas { display: block; width: 100%; height: 150px; border-radius: 8px; background: var(--bg); touch-action: none; cursor: grab; }
+.fx-eq-canvas:active { cursor: grabbing; }
+.fx-bands { display: flex; gap: 6px; padding: 4px 0; }
+.fx-band { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; border-radius: 7px; border: 1px solid var(--line); font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.fx-band span { font-size: 10.5px; font-weight: 500; color: var(--text-3); }
+.fx-band.active { background: var(--active); color: var(--text); border-color: var(--line-2); }
+.fx-gr { width: 260px; }
+.fx-gr-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line-2); overflow: hidden; display: flex; justify-content: flex-end; }
+.fx-gr-bar i { display: block; height: 100%; width: 0; background: var(--warn, #f59e2b); transition: width .08s linear; }
+.fx-gr .ep-val { min-width: 62px; }
+.fx-foot { display: flex; justify-content: flex-end; padding: 12px 2px; }
+@media (max-width: 640px) {
+  .fx-body { padding-left: 14px; }
+  .fx-range, .fx-gr { width: 170px; }
+  .fx-desc { white-space: normal; }
+}

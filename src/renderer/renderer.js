@@ -54,6 +54,8 @@ const state = {
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     modStereo: 100,
+    fxOn: true, // built-in plugins: master switch (each plugin is also switched in fx)
+    fx: null, // built-in plugins: { order, on, p } (effects.js fills it in)
     modEngine: 'openmpt', // .mod files (kept for older versions; trackerEngines.mod wins)
     trackerEngines: {}, // module format -> engine: 'openmpt' | 'pt2' | 'xmp' | 'mikmod' (MOD_ENGINES)
     engineOpts: {}, // engine -> its options changed from the defaults
@@ -141,7 +143,7 @@ class TrackerEngine extends EventTarget {
       });
       this.gain = ctx.createGain();
       this.node.connect(this.gain);
-      this.gain.connect(ctx.destination);
+      this.gain.connect(FX.input()); // built-in plugins (effects.js), then the speakers
       this.node.port.onmessage = (e) => this.onMessage(e.data);
       this.post('stereo', { val: state.settings.modStereo });
       this.post('posRate', { val: trackerPosRate() });
@@ -403,7 +405,7 @@ class ChipEngine extends EventTarget {
       this.node = new AudioWorkletNode(ctx, 'sampl-pcm', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       this.gain = ctx.createGain();
       this.node.connect(this.gain);
-      this.gain.connect(ctx.destination);
+      this.gain.connect(FX.input()); // built-in plugins (effects.js), then the speakers
       this.startWorker();
       this.node.port.onmessage = (e) => this.onWorklet(e.data);
       this.applyVolume();
@@ -1261,7 +1263,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -1316,6 +1318,7 @@ const syncView = {
     if (state.activePlaylist && state.activePlaylist !== PL_FAV && !state.playlists.some((p) => p.id === state.activePlaylist)) state.activePlaylist = null;
     this.settingsHash = JSON.stringify(this.pickSettings());
     applySettings();
+    FX.refresh();
     tracker.setStereo(state.settings.modStereo);
     if (tracker.meta) tracker.setOpts(tracker.meta.engine, engineOpts(tracker.meta.engine));
     applySidOpts();
@@ -3989,8 +3992,9 @@ function renderSignalPath() {
       { name: T('sp.source'), desc: [codecName(t), ci.system].filter(Boolean).join(' · '), sub: ci.chip || '' },
       { name: T('sp.emulator'), desc: `${t.engine === 'sidplayfp' && ci.emulation ? `libsidplayfp 3.1.2 · ${ci.emulation}` : ENGINE_LIBS[t.engine] || t.engine} · WebAssembly`, sub: T('sp.worker') },
       { name: T('sp.volume'), desc: volumeDesc(), sub: cm && !cm.known ? T('sp.noLength', { time: fmtTime(cm.duration) }) : '' },
+      fxStep(),
       { name: T('sp.output'), desc: outputDesc(outRate), sub: T('sp.direct') }
-    ];
+    ].filter(Boolean);
     $('#signalPath').innerHTML = steps
       .map((x) => `<li><div class="sp-name">${esc(x.name)}</div><div class="sp-desc">${esc(x.desc)}</div>${x.sub ? `<div class="sp-sub">${esc(x.sub)}</div>` : ''}</li>`)
       .join('');
@@ -4003,8 +4007,9 @@ function renderSignalPath() {
       { name: T('sp.source'), desc: `${codecName(t)} · ${T('fmt.channels', { n: t.channels || 0 })}`, sub: t.samples ? T('sp.namedSamples', { n: t.samples }) : '' },
       { name: T('sp.player'), desc: `${engineLabel(mm)} · WebAssembly`, sub: !mm || mm.engine === 'openmpt' ? T('sp.amiga', { pct: state.settings.modStereo }) : `${T('ep.stereo')} ${state.settings.modStereo} %` },
       { name: T('sp.volume'), desc: volumeDesc(), sub: state.settings.fade ? T('sp.fade') : '' },
+      fxStep(),
       { name: T('sp.output'), desc: outputDesc(outRate), sub: T('sp.direct') }
-    ];
+    ].filter(Boolean);
     $('#signalPath').innerHTML = steps
       .map((x) => `<li><div class="sp-name">${esc(x.name)}</div><div class="sp-desc">${esc(x.desc)}</div>${x.sub ? `<div class="sp-sub">${esc(x.sub)}</div>` : ''}</li>`)
       .join('');
@@ -4027,6 +4032,7 @@ function renderSignalPath() {
     desc: volumeDesc(),
     sub: state.settings.fade ? T('sp.fade') : ''
   });
+  if (fxStep()) steps.push(fxStep());
   steps.push({
     name: T('sp.output'),
     desc: outputDesc(outRate),
@@ -4036,6 +4042,12 @@ function renderSignalPath() {
     .map((s) => `<li><div class="sp-name">${esc(s.name)}</div><div class="sp-desc">${esc(s.desc)}</div>${s.sub ? `<div class="sp-sub">${esc(s.sub)}</div>` : ''}</li>`)
     .join('');
   $('#signalPill').textContent = T(stream ? 'pill.stream' : t && t.lossless ? 'pill.lossless' : 'pill.lossy');
+}
+
+// Built-in plugins in the signal path: their chain, or why it does not apply to this source
+function fxStep() {
+  if (!FX.hasActive()) return null;
+  return { name: T('sp.fx'), desc: FX.describe(), sub: FX.appliesNow() ? '' : T('sp.fxNA') };
 }
 
 function volumeDesc() {
@@ -4844,6 +4856,7 @@ function vizDetach() {
       viz.src.disconnect(viz.an);
       viz.src.disconnect(viz.splitter);
     } else {
+      FX.uncapture(viz.src);
       viz.src.disconnect();
     }
   } catch {
@@ -5102,7 +5115,7 @@ function vizAttach() {
       if (!es) {
         es = viz.ctx.createMediaElementSource(el);
         es.mmElementSource = true;
-        es.connect(viz.ctx.destination);
+        es.connect(FX.input());
         viz.elSources.set(el, es);
       }
       if (viz.src !== es) {
@@ -5130,6 +5143,7 @@ function vizAttach() {
     viz.src.connect(viz.an);
     viz.src.connect(viz.splitter);
     viz.trackId = track.id;
+    FX.capture(el, viz.src); // with plugins on, this copy is what is heard
   } catch {
     /* analyser unavailable for this source */
   } finally {
@@ -8938,6 +8952,7 @@ function applyLanguage() {
   if (state.view === 'stats') statsView.render();
   if ($('.col-split')) colSplits.apply(); // the handles' tooltip
   renderAbout();
+  FX.refresh();
   api.setStrings(Object.fromEntries(MAIN_STRING_KEYS.map((k) => [k, T(k)])));
 }
 
@@ -9608,6 +9623,7 @@ async function init() {
   document.body.classList.add(`platform-${api.platform}`);
   await loadState();
   fillLanguageSelect();
+  FX.init(); // before the engines get their volume: it takes over the <audio> volume in Chromium
   bindEvents();
   applySettings();
   applyLanguage();

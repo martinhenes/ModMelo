@@ -475,6 +475,7 @@
         <div class="tabs" id="settingsTabs">
           <button class="tab active" data-tab="general"><span data-i18n="set.tabGeneral">General</span></button>
           <button class="tab" data-tab="look"><span data-i18n="set.tabLook">Appearance</span></button>
+          <button class="tab" data-tab="plugins"><span data-i18n="set.tabPlugins">Plugins</span></button>
           <button class="tab" data-tab="keys"><span data-i18n="set.tabKeys">Shortcuts</span></button>
           <button class="tab" data-tab="account"><span data-i18n="set.tabAccount">Account</span></button>
           <button class="tab" data-tab="about"><span data-i18n="set.tabAbout">About</span></button>
@@ -586,6 +587,16 @@
                 <option value="3" data-i18n="set.specSpeed.instant">Instant</option>
               </select>
             </div>
+          </div>
+
+          <div class="tab-page fx-page" data-page="plugins">
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="fx.title">Built-in plugins</span></div><div class="set-hint"><span data-i18n="fx.hint">Effects for everything ModMelo plays. They work in the order of the list; the arrows move a plugin up or down.</span></div></div>
+              <label class="switch"><input type="checkbox" id="fxOn" aria-label="Built-in plugins" data-i18n-title="fx.title" /><span></span></label>
+            </div>
+            <div class="ep-note fx-note hidden" id="fxNote"><span data-i18n="fx.naStream">Live radio streams play without plugins on this system.</span></div>
+            <div class="fx-list" id="fxList"></div>
+            <div class="fx-foot"><button type="button" class="link-btn" id="fxAllOff" data-i18n="fx.allOff">Turn all plugins off</button></div>
           </div>
 
           <div class="tab-page" data-page="keys">
@@ -772,6 +783,7 @@
   <script src="locales/da.js"></script>
   <script src="visualizers.js"></script>
   <script src="instruments.js"></script>
+  <script src="effects.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
