@@ -53,6 +53,7 @@ const state = {
     stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first)
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
+    ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
     modStereo: 100,
     fxOn: true, // built-in plugins: master switch (each plugin is also switched in fx)
     fx: null, // built-in plugins: { order, on, p } (effects.js fills it in)
@@ -3867,6 +3868,7 @@ function updateNowPlaying() {
   updateSubsongControls();
   updateFavButton();
   tagView.update();
+  rateView.update();
   syncMediaSession();
   const t = currentTrack();
   const info = nowInfo();
@@ -3894,6 +3896,81 @@ function updateNowPlaying() {
   }
   renderNow();
 }
+
+// ---------------------------------------------------------------------------
+// Rating and reviews (Now Playing): what listeners think of a song from an archive that has
+// votes (Remix64 for Remix.Kwed.Org and Amiga Remix, The Mod Archive, ZX-Art; see
+// src/archives/ratings.js), with links to vote and write a review on the site itself
+// ---------------------------------------------------------------------------
+const rateView = {
+  key: null, // archive id + URL of the song the box shows
+  data: null, // the rating, null while loading or when there is none
+
+  // { archiveId, url } of the song that plays, if it came from an archive
+  source() {
+    const t = currentStation ? null : currentTrack();
+    if (!t || !api.archiveRating) return null;
+    if (t.type === 'remote') return { archiveId: t.archiveId, url: t.url };
+    if (t.remote && t.remote.archiveId && t.remote.url) return { archiveId: t.remote.archiveId, url: t.remote.url };
+    return null;
+  },
+
+  toggle() {
+    const open = $('#rateBox').classList.contains('collapsed');
+    $('#rateBox').classList.toggle('collapsed', !open);
+    setSetting('ratingCollapsed', !open);
+  },
+
+  update() {
+    const src = this.source();
+    const key = src ? `${src.archiveId} ${src.url}` : null;
+    if (key === this.key) return;
+    this.key = key;
+    this.data = null;
+    $('#rateBox').classList.add('hidden');
+    if (!src) return;
+    api.archiveRating(src.archiveId, src.url).then((r) => {
+      if (this.key !== key) return; // another song by now
+      this.data = r && (r.score != null || (r.reviews && r.reviews.length)) ? r : null;
+      this.render();
+    }).catch(() => {});
+  },
+
+  render() {
+    const r = this.data;
+    $('#rateBox').classList.toggle('hidden', !r);
+    if (!r) return;
+    const pill = $('#ratePill');
+    pill.textContent = r.source;
+    pill.classList.remove('hidden');
+    const fill = r.score != null && r.scoreMax ? Math.max(0, Math.min(100, (r.score / r.scoreMax) * 100)) : null;
+    const meta = [
+      r.votes ? T('rate.votes', { n: r.votes }) : '',
+      r.rank ? T('rate.rank', { n: r.rank }) : '',
+      r.reviewerScore != null ? T('rate.reviewer', { score: `${r.reviewerScore} / 10` }) : '',
+      r.plays ? T('rate.plays', { n: r.plays }) : ''
+    ].filter(Boolean);
+    const reviews = (r.reviews || [])
+      .map((v) => `<li>
+        <div class="rv-head"><b>${esc(v.by)}</b><span>${esc(v.date)}</span>${v.score != null ? `<span class="rv-score">${esc(`${v.score} / ${v.scoreMax || 6}`)}</span>` : ''}</div>
+        <div class="rv-text">${esc(v.text)}</div>
+      </li>`)
+      .join('');
+    const links = [
+      r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(T('rate.vote'))} ↗</a>` : '',
+      r.reviewsUrl && r.reviewsUrl !== r.url ? `<a href="${esc(r.reviewsUrl)}" target="_blank" rel="noopener">${esc(T('rate.allReviews'))} ↗</a>` : ''
+    ].filter(Boolean);
+    $('#rateBody').innerHTML = `
+      ${r.score != null ? `<div class="rate-score">
+        <span class="rate-num">${esc(r.scoreText)}</span>
+        ${r.verdict ? `<span class="rate-verdict">${esc(r.verdict)}</span>` : ''}
+        ${meta.length ? `<span class="rate-meta">${esc(meta.join(' · '))}</span>` : ''}
+      </div>
+      ${fill != null ? `<div class="rate-bar"><span style="width:${fill.toFixed(1)}%"></span></div>` : ''}` : `<div class="rate-note">${esc(T('rate.none'))}</div>`}
+      ${reviews ? `<ol class="rate-reviews">${reviews}</ol>` : r.reviewCount === 0 && r.score != null ? `<div class="rate-note">${esc(T('rate.noReviews'))}</div>` : ''}
+      ${links.length ? `<div class="rate-links">${links.join('')}</div>` : ''}`;
+  }
+};
 
 // ---------------------------------------------------------------------------
 // All tags (Now Playing): every tag of the file (ID3v2/ID3v1/APE/Vorbis/MP4…),
@@ -9486,6 +9563,8 @@ function bindEvents() {
   $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));
   $('#tagToggle').addEventListener('click', () => tagView.toggle());
+  $('#rateToggle').addEventListener('click', () => rateView.toggle());
+  $('#rateBox').classList.toggle('collapsed', !!state.settings.ratingCollapsed);
   $('#tagBox').classList.toggle('collapsed', !!state.settings.tagsCollapsed);
   $('#npPatternLink').addEventListener('click', () => showView('pattern'));
   patternView.bind();

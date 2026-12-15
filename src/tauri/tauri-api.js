@@ -1103,6 +1103,7 @@ window.api = {
   radioList: async () => radios.list(),
   radioInfo: (radioId, channelId) => radios.info(radioId, channelId || ''),
   archiveList: async () => archives.list(),
+  archiveRating: (id, url) => archives.rating(id, url),
   archiveBrowse: (id, path, page) => archives.browse(id, path || '', Number(page) || 1),
   archiveSearch: (id, query, page, opts) => archives.search(id, query || '', Number(page) || 1, opts || {}),
   archiveGet,

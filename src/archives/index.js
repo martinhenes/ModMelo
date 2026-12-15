@@ -24,6 +24,7 @@ const PROVIDERS = [
 const formats = require('../shared/formats');
 const { playableName } = require('./unpack');
 const { matcher } = require('./textindex');
+const { ratingFor } = require('./ratings');
 
 const CACHE_MS = 5 * 60 * 1000;
 const PACKAGES = new Set(['lha', 'lzh', 'zip']);
@@ -95,6 +96,18 @@ function createArchives(ctx) {
         canSearch: typeof p.search === 'function' && !!p.canSearch,
         canComposer: typeof p.search === 'function' && !!p.canComposer
       }));
+    },
+
+    // Listeners' rating and reviews of a song of this archive (ratings.js); null when the
+    // archive has none for it
+    async rating(id, url) {
+      const fn = ratingFor(id, url);
+      if (!fn) return null;
+      try {
+        return await cached(`rating:${id}:${url}`, () => fn(ctx));
+      } catch {
+        return null;
+      }
     },
 
     async browse(id, path = '', page = 1) {

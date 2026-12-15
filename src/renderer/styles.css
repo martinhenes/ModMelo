@@ -579,6 +579,25 @@ symbol .f { fill: currentColor; stroke: none; }
 .tag-list .tag-id { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); opacity: .8; margin-left: 4px; }
 .tag-list dd { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow-y: auto; }
 .tag-note { font-size: 11.5px; color: var(--text-3); }
+/* Now Playing: listeners' rating and reviews of an archive song (rateView) */
+.signal.collapsed .rate-body { display: none; }
+.rate-body { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; }
+.rate-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.rate-score .rate-num { font-size: 22px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.rate-score .rate-verdict { font-weight: 650; color: var(--accent-2); }
+.rate-score .rate-meta { color: var(--text-3); }
+.rate-bar { height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
+.rate-bar > span { display: block; height: 100%; background: var(--accent); }
+.rate-reviews { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; user-select: text; -webkit-user-select: text; }
+.rate-reviews li { padding: 8px 10px; border-radius: 6px; background: var(--hover); }
+.rate-reviews .rv-head { display: flex; gap: 8px; font-size: 11.5px; color: var(--text-3); margin-bottom: 3px; }
+.rate-reviews .rv-head b { color: var(--text-2); font-weight: 650; }
+.rate-reviews .rv-score { margin-left: auto; font-family: var(--mono); }
+.rate-reviews .rv-text { color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
+.rate-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.rate-links a { color: var(--accent-2); font-weight: 600; font-size: 12px; text-decoration: none; }
+.rate-links a:hover { text-decoration: underline; }
+.rate-note { font-size: 11.5px; color: var(--text-3); }
 .pill {
   margin-left: auto;
   font-size: 11px;
