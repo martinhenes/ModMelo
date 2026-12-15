@@ -15,7 +15,8 @@ const PROVIDERS = [
   () => require('./providers/rpgamers.js'),
   () => require('./providers/paralax-de.js'),
   () => require('./providers/ericade-radio.js'),
-  () => require('./providers/hyperadio-ru.js')
+  () => require('./providers/hyperadio-ru.js'),
+  () => require('./providers/slayradio.js')
 ];
 const CACHE_MS = 10000;
 // Stations that ask API clients to poll less often
