@@ -775,8 +775,14 @@ let looseTrack = null; // a song played straight from an archive (left click), n
 // The archive list it was played from: when it ends the next song of that list follows.
 // { files: the list's playable files as they were when clicked, at: index, pre: prefetch }
 let looseQueue = null;
-const STREAM_RETRIES = 5; // reconnects of a dropped live stream within a minute (reconnectStream)
-const streamRetry = { n: 0, at: 0, timer: 0 };
+// A dropped live stream is connected again (reconnectStream): after 1, 2, 4, 8 s, then every
+// STREAM_RETRY_MAX_MS, for up to STREAM_RETRY_FOR_MS; at once when the network comes back
+const STREAM_RETRY_MAX_MS = 15000;
+const STREAM_RETRY_FOR_MS = 30 * 60 * 1000;
+const STREAM_STALL_MS = 12000; // a playing stream whose time stands still this long has dropped
+// live: the stream played, so a failure now is a lost connection; since: when it was lost;
+// again: the next playStation / playTrack is the reconnect itself (not the user's choice)
+const streamRetry = { n: 0, since: 0, timer: 0, live: false, again: false, run: null };
 const LOOSE_PREFETCH_S = 20; // the next song is downloaded this long before the end
 const isLoose = (id = state.currentId) => !!looseTrack && looseTrack.id === id;
 let seeking = false;
@@ -1737,6 +1743,7 @@ async function loadSource(src, isStream, { cors = true } = {}) {
   } catch (err) {
     if (token !== loadToken) return false;
     if (err && err.name === 'AbortError') return false;
+    if (isStream && streamLost()) return false; // a stream that played: its connection dropped
     // A stream rejected because of CORS is retried by the 'error' handler.
     if (cors && isStream && !hls && el.error) return false;
     handlePlaybackError(err && err.message);
@@ -3030,7 +3037,7 @@ async function loadChip(track, sub, engine = track.engine) {
 }
 
 async function playTrack(id, { fromHistory = false } = {}) {
-  clearTimeout(streamRetry.timer); // a stream waiting to reconnect: something else plays now
+  streamRetryTake(); // a stream waiting to reconnect: something else plays now
   const track = state.playlist.find((t) => t.id === id) || (isLoose(id) ? looseTrack : null);
   if (!track) return;
   if (track !== looseTrack) {
@@ -3198,7 +3205,7 @@ async function looseAdvance(step) {
 }
 
 async function playStation(station) {
-  clearTimeout(streamRetry.timer);
+  streamRetryTake();
   currentStation = station;
   looseTrack = null;
   playCount = null;
@@ -3363,7 +3370,7 @@ function fadeTo(target, ms) {
 }
 
 async function pausePlayback() {
-  clearTimeout(streamRetry.timer);
+  streamRetryReset(); // the listener stopped it: no reconnecting
   if (media.paused) return;
   if (state.settings.fade) {
     await fadeTo(0, 180);
@@ -3456,9 +3463,10 @@ function next(auto = false) {
 }
 
 // A live stream (a radio station, an internet stream in the playlist) has no end: when it
-// stops, its connection dropped (often on a phone moving between networks, where streams go
-// through the app's own proxy). It is connected again instead of the playlist moving on;
-// after STREAM_RETRIES tries within a minute it stops with a message (streamRetry: top).
+// stops, errors or stands still, its connection dropped (a train, a phone moving between
+// networks). Once it has played, it is connected again instead of the playlist moving on, and
+// again until the network is back; the listener ends it with pause or another song
+// (streamRetry: top). A stream that never played reports its error as before.
 
 function liveStreamPlays() {
   if (currentStation) return true;
@@ -3472,13 +3480,36 @@ function onEnded() {
   else next(true);
 }
 
-function reconnectStream() {
-  const now = Date.now();
-  if (now - streamRetry.at > 60000) streamRetry.n = 0;
-  streamRetry.at = now;
+function streamRetryReset() {
   clearTimeout(streamRetry.timer);
-  if (++streamRetry.n > STREAM_RETRIES) {
-    streamRetry.n = 0;
+  Object.assign(streamRetry, { n: 0, since: 0, timer: 0, live: false, again: false, run: null });
+}
+
+// At the start of playStation / playTrack: keeps the retry state only for a reconnect
+function streamRetryTake() {
+  const again = streamRetry.again;
+  streamRetry.again = false;
+  if (!again) streamRetryReset();
+}
+
+// A failure of the stream that plays: true when it is handled by connecting again
+function streamLost() {
+  if (!streamRetry.live || !isStreamSource()) return false;
+  reconnectStream();
+  return true;
+}
+
+function reconnectStream() {
+  if (streamRetry.timer) return; // already waiting to reconnect
+  const now = Date.now();
+  if (!streamRetry.since) {
+    streamRetry.since = now;
+    toast(T('radio.reconnecting'));
+  }
+  if (now - streamRetry.since > STREAM_RETRY_FOR_MS) {
+    streamRetryReset();
+    media.pause();
+    setLoading(false);
     updatePlayButton();
     toast(T('err.streamLost'), 'error');
     return;
@@ -3486,12 +3517,47 @@ function reconnectStream() {
   const station = currentStation;
   const id = state.currentId;
   setLoading(true);
-  streamRetry.timer = setTimeout(() => {
+  streamRetry.run = () => {
+    streamRetry.timer = 0;
+    streamRetry.run = null;
     if (currentStation !== station || state.currentId !== id) return; // something else plays now
+    streamRetry.again = true;
     if (station) playStation(station);
     else if (id) playTrack(id, { fromHistory: true });
-  }, Math.min(8000, 1000 * 2 ** (streamRetry.n - 1)));
+  };
+  streamRetry.timer = setTimeout(streamRetry.run, Math.min(STREAM_RETRY_MAX_MS, 1000 * 2 ** streamRetry.n++));
 }
+
+// The network is back: the waiting reconnect goes now
+window.addEventListener('online', () => {
+  if (!streamRetry.timer || !streamRetry.run) return;
+  clearTimeout(streamRetry.timer);
+  streamRetry.run();
+});
+
+// Back on air: a live stream that plays counts as connected (from now on a failure reconnects)
+function streamPlaying() {
+  if (!isStreamSource() || !liveStreamPlays()) return;
+  if (streamRetry.since) toast(T('radio.reconnected'));
+  Object.assign(streamRetry, { n: 0, since: 0, live: true });
+  streamStall.at = Date.now();
+  streamStall.t = media.currentTime;
+}
+
+// A stalled connection (no data, but not closed either) is noticed by the play time standing
+// still while the stream should play
+const streamStall = { at: 0, t: 0 };
+setInterval(() => {
+  if (!streamRetry.live || streamRetry.timer || !isStreamSource() || media.paused) return;
+  const now = Date.now();
+  if (media.currentTime !== streamStall.t) {
+    streamStall.t = media.currentTime;
+    streamStall.at = now;
+  } else if (now - streamStall.at > STREAM_STALL_MS) {
+    streamStall.at = now;
+    reconnectStream();
+  }
+}, 2000);
 
 function prev() {
   if (media.currentTime > 3 && !isLive()) {
@@ -9119,6 +9185,7 @@ function bindEvents() {
   on('pause', onPlayState);
   on('playing', () => {
     setLoading(false);
+    streamPlaying();
     vizAttach();
     if (state.view === 'pattern') patternView.show(); // live analysis of ordinary audio
   });
@@ -9128,6 +9195,7 @@ function bindEvents() {
   on('position', () => patternView.onPosition());
   for (const el of new Set([audio, streamAudio])) el.addEventListener('error', () => {
     if (media !== el || !el.getAttribute('src') || hls) return;
+    if (streamLost()) return; // a stream that played: its connection dropped
     // A stream that fails with CORS gets one retry without it
     const t = currentTrack();
     if (!corsFallback && isStreamSource()) {

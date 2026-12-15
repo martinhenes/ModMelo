@@ -404,6 +404,8 @@ I18N.add('fr', {
   'err.format': 'Format non pris en charge ou source indisponible.',
   'err.network': 'Erreur réseau.',
   'err.streamLost': 'Le flux s’est interrompu et n’a pas pu être reconnecté',
+  'radio.reconnecting': 'Connexion perdue – reconnexion…',
+  'radio.reconnected': 'Reconnecté',
   'err.load': 'Impossible de charger le fichier ({status}).',
   'err.notLoaded': 'Le fichier n’est pas chargé.',
   'err.cue': 'Impossible de lire cette piste CUE.',

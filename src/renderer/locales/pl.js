@@ -422,6 +422,8 @@ I18N.add('pl', {
   'err.format': 'Format nie jest obsługiwany lub źródło jest niedostępne.',
   'err.network': 'Błąd sieci.',
   'err.streamLost': 'Strumień się przerwał i nie udało się go ponownie połączyć',
+  'radio.reconnecting': 'Utracono połączenie – ponowne łączenie…',
+  'radio.reconnected': 'Połączono ponownie',
   'err.load': 'Nie można wczytać pliku ({status}).',
   'err.notLoaded': 'Plik nie jest wczytany.',
   'err.cue': 'Nie można odtworzyć tej ścieżki CUE.',

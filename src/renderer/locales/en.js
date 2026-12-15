@@ -426,6 +426,8 @@ I18N.add('en', {
   'err.format': 'The format is not supported or the source is unavailable.',
   'err.network': 'Network error.',
   'err.streamLost': 'The stream stopped and could not be connected again',
+  'radio.reconnecting': 'Connection lost – reconnecting…',
+  'radio.reconnected': 'Reconnected',
   'err.load': 'Cannot load the file ({status}).',
   'err.notLoaded': 'The file is not loaded.',
   'err.cue': 'This CUE track cannot be played.',

@@ -422,6 +422,8 @@ I18N.add('es', {
   'err.format': 'El formato no es compatible o el origen no está disponible.',
   'err.network': 'Error de red.',
   'err.streamLost': 'El stream se cortó y no se pudo volver a conectar',
+  'radio.reconnecting': 'Conexión perdida – reconectando…',
+  'radio.reconnected': 'Reconectado',
   'err.load': 'No se puede cargar el archivo ({status}).',
   'err.notLoaded': 'El archivo no está cargado.',
   'err.cue': 'No se puede reproducir esta pista CUE.',

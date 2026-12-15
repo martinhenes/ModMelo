@@ -422,6 +422,8 @@ I18N.add('hu', {
   'err.format': 'A formátum nem támogatott, vagy a forrás nem érhető el.',
   'err.network': 'Hálózati hiba.',
   'err.streamLost': 'A stream megszakadt, és nem sikerült újra csatlakozni',
+  'radio.reconnecting': 'A kapcsolat megszakadt – újracsatlakozás…',
+  'radio.reconnected': 'Újra csatlakozva',
   'err.load': 'A fájl nem tölthető be ({status}).',
   'err.notLoaded': 'A fájl nincs betöltve.',
   'err.cue': 'Ez a CUE szám nem játszható le.',

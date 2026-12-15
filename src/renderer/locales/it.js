@@ -422,6 +422,8 @@ I18N.add('it', {
   'err.format': 'Formato non supportato o sorgente non disponibile.',
   'err.network': 'Errore di rete.',
   'err.streamLost': 'Lo stream si è interrotto e non è stato possibile ricollegarlo',
+  'radio.reconnecting': 'Connessione persa – riconnessione…',
+  'radio.reconnected': 'Riconnesso',
   'err.load': 'Impossibile caricare il file ({status}).',
   'err.notLoaded': 'Il file non è caricato.',
   'err.cue': 'Impossibile riprodurre questa traccia CUE.',

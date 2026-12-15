@@ -425,6 +425,8 @@ I18N.add('sv', {
   'err.format': 'Formatet stöds inte eller så är källan inte tillgänglig.',
   'err.network': 'Nätverksfel.',
   'err.streamLost': 'Strömmen avbröts och kunde inte anslutas igen',
+  'radio.reconnecting': 'Anslutningen bröts – ansluter igen…',
+  'radio.reconnected': 'Ansluten igen',
   'err.load': 'Kan inte ladda filen ({status}).',
   'err.notLoaded': 'Filen är inte laddad.',
   'err.cue': 'Det här CUE-spåret kan inte spelas.',
