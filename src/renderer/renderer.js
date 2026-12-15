@@ -3131,11 +3131,13 @@ function resolveRemote(track) {
   return job;
 }
 
-// Fetch the next remote song in the background while this one plays
+// Fetch the next remote song in the background while this one plays (with shuffle the one
+// already drawn to come next, see shuffleNext)
 function prefetchRemote() {
+  if (isLoose()) return; // an archive song: its own list follows (prefetchLoose)
   const nextId = upcomingIds()[0];
   const t = nextId && state.playlist.find((x) => x.id === nextId);
-  if (t && t.type === 'remote' && !state.shuffle) resolveRemote(t).then(() => updateRow(t)).catch(() => {});
+  if (t && t.type === 'remote') resolveRemote(t).then(() => updateRow(t)).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------
@@ -3416,8 +3418,36 @@ function togglePlay() {
 
 function upcomingIds() {
   const ids = state.playlist.map((t) => t.id);
+  if (state.shuffle && !isLoose()) {
+    // The next song is already drawn (shuffleNext), then the rest of this round in list order
+    const pick = shuffleNext();
+    const rest = ids.filter((id) => id !== pick && id !== state.currentId && !state.shuffleDone.has(id));
+    return pick ? [pick, ...rest] : rest;
+  }
   const idx = ids.indexOf(state.currentId);
   return idx < 0 ? ids : ids.slice(idx + 1).concat(state.repeat === 'all' ? ids.slice(0, idx) : []);
+}
+
+// Shuffle: the songs of this round still to play; when the round is over, a new round of all
+// but the song that plays (only with Repeat all, or when the listener skips on: wrap)
+function shuffleLeft(wrap) {
+  const ids = state.playlist.map((t) => t.id);
+  const left = ids.filter((id) => id !== state.currentId && !state.shuffleDone.has(id));
+  if (left.length) return { left, newRound: false };
+  if (!wrap) return { left: [], newRound: false };
+  return { left: ids.filter((id) => id !== state.currentId), newRound: true };
+}
+
+// Shuffle: the next song is drawn once, while the current one plays, so it can be fetched
+// ahead (prefetchRemote) and Up next shows it; next() then plays that one
+let shufflePick = null; // { after: id of the song it follows, id }
+function shuffleNext() {
+  if (!state.shuffle || state.playlist.length < 2) return null;
+  const { left } = shuffleLeft(state.repeat === 'all');
+  const p = shufflePick;
+  if (p && p.after === state.currentId && left.includes(p.id)) return p.id;
+  shufflePick = left.length ? { after: state.currentId, id: left[Math.floor(Math.random() * left.length)] } : null;
+  return shufflePick && shufflePick.id;
 }
 
 function next(auto = false) {
@@ -3440,17 +3470,19 @@ function next(auto = false) {
   let nextId;
   if (state.shuffle && ids.length > 1) {
     // Each song once per round: only those not played yet in this one
-    let left = ids.filter((id) => id !== state.currentId && !state.shuffleDone.has(id));
+    const { left, newRound } = shuffleLeft(!auto || state.repeat === 'all');
     if (!left.length) {
-      if (auto && state.repeat !== 'all') {
-        updatePlayButton(); // the whole list has played
-        return;
-      }
+      updatePlayButton(); // the whole list has played
+      return;
+    }
+    if (newRound) {
       state.shuffleDone.clear(); // a new round
       if (state.currentId) state.shuffleDone.add(state.currentId);
-      left = ids.filter((id) => id !== state.currentId);
     }
-    nextId = left[Math.floor(Math.random() * left.length)];
+    // the song drawn ahead (and maybe already downloaded), if it is still to play
+    const p = shufflePick;
+    nextId = p && p.after === state.currentId && left.includes(p.id) ? p.id : left[Math.floor(Math.random() * left.length)];
+    shufflePick = null;
   } else {
     const idx = ids.indexOf(state.currentId);
     if (idx + 1 < ids.length) nextId = ids[idx + 1];
@@ -3607,8 +3639,10 @@ function toggleShuffle() {
   // a new round starts with the song that plays
   state.shuffleDone.clear();
   if (state.shuffle && state.currentId && !isLoose()) state.shuffleDone.add(state.currentId);
+  shufflePick = null;
   updateModeButtons();
   renderUpNext();
+  prefetchRemote();
   scheduleSave();
   toast(T(state.shuffle ? 'toast.shuffleOn' : 'toast.shuffleOff'));
 }
