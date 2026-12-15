@@ -84,9 +84,10 @@ const VIEW_TITLES = {
   archives: 'nav.archives',
   analyzer: 'nav.analyzer',
   stats: 'nav.stats',
+  plugins: 'nav.plugins',
   settings: 'nav.settings'
 };
-const VIEW_ORDER = ['now', 'radio', 'archives', 'playlist', 'pattern', 'analyzer', 'settings', 'stats'];
+const VIEW_ORDER = ['now', 'radio', 'archives', 'playlist', 'pattern', 'analyzer', 'settings', 'stats', 'plugins'];
 
 const audio = new Audio();
 audio.preload = 'auto';
@@ -8739,6 +8740,10 @@ const archivesView = {
       else if (ids.length) this.go({ query: q, label: q, composer, archiveId: ids[0] });
     });
     $('#arScopeBtn').addEventListener('click', () => this.toggleScopeMenu());
+    // Tick every searchable archive, or clear the list (back to the open archive alone)
+    const setScope = (ids) => { setSetting('arScope', ids); this.renderScope(); this.renderList(); };
+    $('#arScopeAll').addEventListener('click', () => setScope((this.list || []).filter((a) => a.canSearch).map((a) => a.id)));
+    $('#arScopeNone').addEventListener('click', () => setScope([]));
     $('#arScope').addEventListener('change', (ev) => {
       const t = ev.target;
       if (t.id === 'arComposer') setSetting('arComposer', t.checked);
@@ -8893,6 +8898,7 @@ function showView(view) {
   if (view === 'pattern') patternView.show();
   if (view === 'playlist') restorePlaylistScroll();
   if (view === 'stats') statsView.show();
+  if (view === 'plugins') FX.show();
   vizStart();
   scheduleSave();
 }
@@ -8989,7 +8995,7 @@ function fillLanguageSelect() {
   sel.value = I18N.lang;
 }
 
-const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
+const MAIN_STRING_KEYS = ['dlg.vst3', 'dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
 
 // Re-render everything that was built from translated strings
 function applyLanguage() {

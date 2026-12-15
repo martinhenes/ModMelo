@@ -538,3 +538,123 @@ class FxProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('mm-fx', FxProcessor);
+
+/*
+  'mm-vst': a VST3 plug-in in the chain. The plug-in runs in the host process (vst.worker.js
+  carries the audio there and back), so its output arrives some time later. The output is the
+  input delayed by a fixed `latency` (frames): the processed sound when it has arrived for that
+  moment, else the unprocessed sound of the same moment (the host is late, busy or gone; the
+  music never stops). Blocks go out in chunks of CHUNK frames.
+
+  Messages in (node port): { link: MessagePort }   the worker's end for this plug-in
+  Messages in (link):      { pos, l, r }           processed audio from frame `pos`
+  Messages out (node port): { late }               blocks that came too late, now and then
+*/
+const CHUNK = 512;
+const RING = 1 << 15;
+const MASK = RING - 1;
+
+class VstProcessor extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const o = options.processorOptions || {};
+    this.latency = Math.min(RING - 4 * CHUNK, Math.max(CHUNK * 2, o.latency || 3072));
+    this.t = 0; // frames through so far
+    this.dryL = new Float32Array(RING);
+    this.dryR = new Float32Array(RING);
+    this.wetL = new Float32Array(RING);
+    this.wetR = new Float32Array(RING);
+    this.at = new Float64Array(RING).fill(-1); // the frame each wet sample belongs to
+    this.cl = new Float32Array(CHUNK);
+    this.cr = new Float32Array(CHUNK);
+    this.fill = 0;
+    this.silent = 0; // silent chunks in a row (none are sent after a while)
+    this.late = 0;
+    this.link = null;
+    this.zero = new Float32Array(128);
+    this.port.onmessage = (e) => {
+      if (e.data && e.data.link) {
+        this.link = e.data.link;
+        this.link.onmessage = (m) => this.receive(m.data);
+      }
+    };
+  }
+
+  receive(d) {
+    const { pos, l, r } = d;
+    // too late to be heard: the moment has already been played unprocessed
+    if (pos + l.length <= this.t - this.latency) {
+      this.late++;
+      return;
+    }
+    for (let k = 0; k < l.length; k++) {
+      const p = pos + k;
+      const i = p & MASK;
+      this.wetL[i] = l[k];
+      this.wetR[i] = r[k];
+      this.at[i] = p;
+    }
+  }
+
+  process(inputs, outputs) {
+    const out = outputs[0];
+    const n = out[0].length;
+    const inp = inputs[0] || [];
+    if (this.zero.length !== n) this.zero = new Float32Array(n);
+    const L = inp[0] || this.zero;
+    const R = inp[1] || L;
+    const oL = out[0];
+    const oR = out[1] || out[0];
+    const { dryL, dryR, wetL, wetR, at, latency } = this;
+    for (let i = 0; i < n; i++) {
+      const t = this.t + i;
+      const w = t & MASK;
+      dryL[w] = L[i];
+      dryR[w] = R[i];
+      this.cl[this.fill] = L[i];
+      this.cr[this.fill] = R[i];
+      if (++this.fill === CHUNK) this.flush(t + 1 - CHUNK);
+      const p = t - latency;
+      if (p < 0) {
+        oL[i] = 0;
+        oR[i] = 0;
+        continue;
+      }
+      const j = p & MASK;
+      if (at[j] === p) {
+        oL[i] = wetL[j];
+        oR[i] = wetR[j];
+      } else {
+        oL[i] = dryL[j];
+        oR[i] = dryR[j];
+      }
+    }
+    this.t += n;
+    if (this.late && (this.t & 0x3ffff) < n) {
+      this.port.postMessage({ late: this.late });
+      this.late = 0;
+    }
+    return true;
+  }
+
+  flush(pos) {
+    this.fill = 0;
+    let quiet = true;
+    for (let k = 0; k < CHUNK; k += 4) {
+      if (this.cl[k] !== 0 || this.cr[k] !== 0) {
+        quiet = false;
+        break;
+      }
+    }
+    this.silent = quiet ? this.silent + 1 : 0;
+    // long silence (paused): stop sending after ~4 s, so a reverb tail still rings out
+    if (!this.link || this.silent * CHUNK > sampleRate * 4) return;
+    const l = this.cl;
+    const r = this.cr;
+    this.cl = new Float32Array(CHUNK);
+    this.cr = new Float32Array(CHUNK);
+    this.link.postMessage({ pos, l, r }, [l.buffer, r.buffer]);
+  }
+}
+
+registerProcessor('mm-vst', VstProcessor);

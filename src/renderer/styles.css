@@ -2049,6 +2049,9 @@ dialog input:focus { border-color: var(--accent); }
 .ar-scope-n { position: absolute; top: 1px; right: 0; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; }
 .ar-scope { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 270px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 6px; }
 .ar-scope-list { display: flex; flex-direction: column; gap: 2px; }
+.ar-scope-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ar-scope-all { display: flex; gap: 10px; }
+.ar-scope-all .link-btn { font-size: 11.5px; }
 .ar-scope-opt { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; padding: 3px 2px; border-radius: 6px; cursor: pointer; }
 .ar-scope-opt:hover { background: var(--hover); }
 .ar-scope-opt input { accent-color: var(--accent); margin: 2px 0 0; flex: none; }
@@ -2202,8 +2205,34 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .fx-head .switch { margin-left: 4px; }
 .fx-body { display: flex; flex-direction: column; gap: 2px; padding: 4px 14px 10px 36px; border-top: 1px solid var(--line); }
 .fx-row { min-height: 32px; }
-.fx-range { width: 260px; }
-.fx-range .ep-val { min-width: 62px; }
+.fx-knobs { display: flex; flex-wrap: wrap; gap: 10px 6px; padding: 10px 0 6px; }
+.fx-knob { width: 84px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.fx-knob-lab { font-size: 11px; font-weight: 600; color: var(--text-2); text-align: center; line-height: 1.2; min-height: 2.4em; display: flex; align-items: flex-end; }
+.fx-knob .ep-val { min-width: 0; text-align: center; font-size: 11px; color: var(--text); padding: 1px 6px; border-radius: 4px; background: var(--bg); }
+.fx-knob-dial { position: relative; width: 60px; height: 60px; cursor: ns-resize; touch-action: none; border-radius: 50%; }
+.fx-knob-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.fx-knob-ticks path { stroke: var(--text-3); stroke-width: 1.2; stroke-linecap: round; opacity: .7; }
+.fx-knob-trk { stroke: var(--line-2); stroke-width: 3.5; stroke-linecap: round; }
+.fx-knob-arc { stroke: var(--text-3); stroke-width: 3.5; stroke-linecap: round; transition: stroke .15s; }
+.fx-card.on .fx-knob-arc { stroke: var(--accent); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
+/* the cap: a turned-metal knob with a white pointer line */
+.fx-knob-cap {
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 52%, rgba(255, 255, 255, .05) 53%, transparent 56%),
+    radial-gradient(circle at 35% 28%, #5a606d 0%, #343843 38%, #1c1f26 78%, #121419 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, .6), 0 1px 1px rgba(0, 0, 0, .7), inset 0 1px 1px rgba(255, 255, 255, .18), inset 0 -2px 3px rgba(0, 0, 0, .5);
+  transition: box-shadow .15s;
+}
+.fx-knob-cap i { position: absolute; left: 50%; top: 3px; width: 2.5px; height: 11px; margin-left: -1.25px; border-radius: 2px; background: #f2f4f8; box-shadow: 0 0 2px rgba(0, 0, 0, .6); }
+.fx-card.on .fx-knob-cap i { background: #fff; box-shadow: 0 0 4px color-mix(in srgb, var(--accent) 80%, transparent); }
+.fx-knob-dial:hover .fx-knob-cap, .fx-knob-dial.turning .fx-knob-cap { box-shadow: 0 3px 8px rgba(0, 0, 0, .7), 0 0 0 2px var(--line-2), inset 0 1px 1px rgba(255, 255, 255, .22), inset 0 -2px 3px rgba(0, 0, 0, .5); }
+.fx-knob-dial.turning { cursor: grabbing; }
+.fx-knob-dial:focus-within .fx-knob-cap { box-shadow: 0 3px 6px rgba(0, 0, 0, .6), 0 0 0 2px var(--accent-2), inset 0 1px 1px rgba(255, 255, 255, .18), inset 0 -2px 3px rgba(0, 0, 0, .5); }
+.fx-knob-dial:not(:has(:focus-visible)):focus-within .fx-knob-cap { box-shadow: 0 3px 6px rgba(0, 0, 0, .6), 0 1px 1px rgba(0, 0, 0, .7), inset 0 1px 1px rgba(255, 255, 255, .18), inset 0 -2px 3px rgba(0, 0, 0, .5); }
+.fx-knob-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; margin: 0; }
 .fx-body .select { width: 200px; }
 .fx-eq { padding: 8px 0 4px; }
 .fx-eq-canvas { display: block; width: 100%; height: 150px; border-radius: 8px; background: var(--bg); touch-action: none; cursor: grab; }
@@ -2217,8 +2246,41 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .fx-gr-bar i { display: block; height: 100%; width: 0; background: var(--warn, #f59e2b); transition: width .08s linear; }
 .fx-gr .ep-val { min-width: 62px; }
 .fx-foot { display: flex; justify-content: flex-end; padding: 12px 2px; }
+/* VST3 plug-ins of the user's own (vst.js) */
+.vst-btns { display: flex; gap: 8px; flex: none; }
+.vst-found { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); }
+.vst-found-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.vst-found-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.vst-found-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 4px 2px; border-bottom: 1px solid var(--line); }
+.vst-found-name { font-weight: 600; font-size: 12.5px; }
+.vst-found-path { grid-row: 2; font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vst-found-list .btn { grid-row: 1 / span 2; grid-column: 2; }
+.fx-vst-badge { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; vertical-align: 1px; color: var(--text-2); border: 1px solid var(--line-2); }
+.fx-card.on .fx-vst-badge { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line-2)); }
+.fx-card.bad { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.fx-vst-bar { display: flex; gap: 18px; align-items: center; padding: 8px 0 2px; }
+.fx-vst-bar .danger { color: var(--danger); }
+.fx-vst-hero { display: flex; align-items: center; gap: 14px; padding: 10px 0 4px; }
+.fx-vst-open { height: 38px; padding: 0 18px; font-size: 13.5px; font-weight: 650; flex: none; }
+.fx-vst-open svg { width: 16px; height: 16px; }
+.fx-vst-hero .ep-hint { font-size: 11.5px; line-height: 1.35; }
+.fx-head .fx-chev-only { flex: none; padding: 4px; }
+.fx-head .fx-vst-title { padding-left: 2px; }
+.fx-head .fx-vst-title:hover .fx-name { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
   .fx-body { padding-left: 14px; }
-  .fx-range, .fx-gr { width: 170px; }
+  .fx-gr { width: 170px; }
+  .fx-knob { width: 76px; }
   .fx-desc { white-space: normal; }
+}
+
+/* Short windows (the default 560 px): a denser menu, so that Plugins and Settings both fit */
+@media (max-height: 640px) {
+  .brand { padding-bottom: 6px; }
+  .nav-item { height: 30px; }
+  .nav-item.sub { height: 28px; }
+  .nav-section { margin: 8px 10px 2px; }
+  .app.rail .brand { padding-bottom: 6px; }
+  .app.rail .nav-section + .nav-item { margin-top: 6px; }
+  .spacer { min-height: 4px; }
 }

@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod sandbox;
+mod vsthost;
 
 use percent_encoding::percent_decode_str;
 use std::cmp::Ordering;
@@ -639,6 +640,8 @@ fn test_log(msg: String) {
 }
 
 fn main() {
+    // `modmelo --vst-host <token>`: the VST3 plug-in host (src/vsthost), not the player
+    vsthost::from_args();
     // Mac App Store build: open the kept access to the user's files and folders first
     sandbox::restore();
     // The system for the page (the webview's user agent is no reliable guide: WebKitGTK may
@@ -742,6 +745,8 @@ fn main() {
             cancel_download,
             test_log,
             user_dir_override,
+            vsthost::vst_host,
+            vsthost::vst_pick,
             sandbox::keep_access,
             sandbox::access_state
         ])

@@ -1160,6 +1160,35 @@ window.api = {
   // Mac App Store build (sandboxed): access to the user's folders, and the import of the data
   // of the version from the website (whose folder the sandbox does not see by itself)
   sandboxed: SANDBOXED,
+  // VST3 plug-ins (not in the App Store build: the sandbox does not load other code). The host
+  // runs as a process of its own (src-tauri/src/vsthost); host() starts it once and gives
+  // { port, token } of its WebSocket. pick(): a .vst3 the user chose, or null.
+  vst: SANDBOXED
+    ? null
+    : {
+        host: () => invoke('vst_host'),
+        // Just right of the player's window, for a plug-in window opened for the first time:
+        // points on macOS, device pixels on Windows (the page's own screenX is unreliable in WebKit)
+        anchor: async () => {
+          const f = await win.scaleFactor();
+          const pos = await win.outerPosition();
+          const size = await win.outerSize();
+          const k = PLATFORM === 'darwin' ? 1 / f : 1;
+          return { x: Math.round((pos.x + size.width) * k + 12), y: Math.round(pos.y * k) };
+        },
+        pick: async () => {
+          if (PLATFORM === 'darwin') return invoke('vst_pick', { title: STR['dlg.vst3'] || 'VST3' });
+          const p = await openDialog({
+            title: STR['dlg.vst3'],
+            multiple: false,
+            // Linux keeps plug-ins as folders; Windows also has single-file ones (and the
+            // library inside a bundle is a .vst3 file too)
+            directory: PLATFORM === 'linux',
+            filters: PLATFORM === 'linux' ? undefined : [{ name: 'VST3', extensions: ['vst3'] }]
+          });
+          return typeof p === 'string' ? p : null;
+        }
+      },
   accessState: (path) => (SANDBOXED ? invoke('access_state', { path }).catch(() => 'ok') : Promise.resolve('ok')),
   accessRoot: async (path) => accessRoot(path, await realHome()),
   // Asks for a folder (starting at `suggested`) and keeps access to it; its path or null

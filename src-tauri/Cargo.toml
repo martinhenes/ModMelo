@@ -22,6 +22,10 @@ percent-encoding = "2"
 # Loopback proxy for internet radio streams (adds CORS headers for the analyzer)
 ureq = "2"
 getrandom = "0.2"
+# VST3 plug-in host (src/vsthost): the same binary run as `modmelo --vst-host <token>`
+vst3 = "0.3"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+libloading = "0.9"
 
 [profile.release]
 codegen-units = 1
@@ -31,7 +35,13 @@ panic = "abort"
 strip = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSButton", "NSControl", "NSView", "NSResponder"] }
+objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSButton", "NSControl", "NSView", "NSResponder", "NSApplication", "NSRunningApplication", "NSGraphics", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSScreen"] }
 # Security-scoped bookmarks for the Mac App Store build (src/sandbox.rs)
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSArray"] }
+objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSArray", "NSGeometry"] }
+# VST3 host: the main queue for plug-in windows, CFBundle for bundleEntry
+dispatch2 = "0.3"
+core-foundation-sys = "0.8"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi"] }
