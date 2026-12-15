@@ -785,7 +785,7 @@ const STREAM_STALL_MS = 12000; // a playing stream whose time stands still this 
 // live: the stream played, so a failure now is a lost connection; since: when it was lost;
 // again: the next playStation / playTrack is the reconnect itself (not the user's choice)
 const streamRetry = { n: 0, since: 0, timer: 0, live: false, again: false, run: null };
-const LOOSE_PREFETCH_S = 20; // the next song is downloaded this long before the end
+const PRECACHE_AHEAD = 3; // online-playlist songs downloaded ahead of the one that plays (prefetchRemote)
 const isLoose = (id = state.currentId) => !!looseTrack && looseTrack.id === id;
 let seeking = false;
 let loadToken = 0;
@@ -3132,13 +3132,24 @@ function resolveRemote(track) {
   return job;
 }
 
-// Fetch the next remote song in the background while this one plays (with shuffle the one
-// already drawn to come next, see shuffleNext)
-function prefetchRemote() {
+// Precaching: while a song plays, the next PRECACHE_AHEAD online-playlist songs are downloaded
+// in the background, one after another in the order they will play (with shuffle the songs
+// already drawn, see shuffleAhead), so skipping on does not wait for a download either
+let precacheRun = 0;
+async function prefetchRemote() {
   if (isLoose()) return; // an archive song: its own list follows (prefetchLoose)
-  const nextId = upcomingIds()[0];
-  const t = nextId && state.playlist.find((x) => x.id === nextId);
-  if (t && t.type === 'remote') resolveRemote(t).then(() => updateRow(t)).catch(() => {});
+  const run = ++precacheRun;
+  for (const id of upcomingIds().slice(0, PRECACHE_AHEAD)) {
+    if (run !== precacheRun) return; // another song plays now: its own run takes over
+    const t = state.playlist.find((x) => x.id === id);
+    if (!t || t.type !== 'remote') continue;
+    try {
+      await resolveRemote(t);
+      updateRow(t);
+    } catch {
+      /* this one fails when it plays, with a message; go on with the next */
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3182,13 +3193,11 @@ function playLoose(track, queue = null) {
   queueMetadata();
 }
 
-// Near the end of a song played from an archive: download the next one of its list now,
-// so it starts right away when this one ends
+// While a song played from an archive plays: download the next one of its list now, so it
+// starts right away when this one ends or the listener skips on
 function prefetchLoose() {
   const q = looseQueue;
   if (!q || q.pre || !isLoose() || !hasSource() || !state.settings.arAutoNext) return;
-  const dur = media.duration;
-  if (!(dur > 0) || !isFinite(dur) || dur - (media.currentTime || 0) > LOOSE_PREFETCH_S) return;
   const e = q.files[q.at + 1];
   if (!e) return;
   q.pre = { e, job: archivesView.download(e).catch((err) => ({ ok: false, error: String((err && err.message) || err) })) };
@@ -3420,10 +3429,10 @@ function togglePlay() {
 function upcomingIds() {
   const ids = state.playlist.map((t) => t.id);
   if (state.shuffle && !isLoose()) {
-    // The next song is already drawn (shuffleNext), then the rest of this round in list order
-    const pick = shuffleNext();
-    const rest = ids.filter((id) => id !== pick && id !== state.currentId && !state.shuffleDone.has(id));
-    return pick ? [pick, ...rest] : rest;
+    // The songs already drawn (shuffleAhead), then the rest of this round in list order
+    const drawn = shuffleAhead();
+    const rest = ids.filter((id) => !drawn.includes(id) && id !== state.currentId && !state.shuffleDone.has(id));
+    return [...drawn, ...rest];
   }
   const idx = ids.indexOf(state.currentId);
   return idx < 0 ? ids : ids.slice(idx + 1).concat(state.repeat === 'all' ? ids.slice(0, idx) : []);
@@ -3439,16 +3448,21 @@ function shuffleLeft(wrap) {
   return { left: ids.filter((id) => id !== state.currentId), newRound: true };
 }
 
-// Shuffle: the next song is drawn once, while the current one plays, so it can be fetched
-// ahead (prefetchRemote) and Up next shows it; next() then plays that one
-let shufflePick = null; // { after: id of the song it follows, id }
-function shuffleNext() {
-  if (!state.shuffle || state.playlist.length < 2) return null;
+// Shuffle: the next PRECACHE_AHEAD songs are drawn ahead, while the current one plays, so they
+// can be downloaded (prefetchRemote) and Up next shows them in that order; next() plays the
+// first. When it plays, the queue moves on by one and is topped up with a new draw.
+let shuffleQueue = null; // { after: id of the song the queue follows, ids }
+function shuffleAhead() {
+  if (!state.shuffle || state.playlist.length < 2) return [];
   const { left } = shuffleLeft(state.repeat === 'all');
-  const p = shufflePick;
-  if (p && p.after === state.currentId && left.includes(p.id)) return p.id;
-  shufflePick = left.length ? { after: state.currentId, id: left[Math.floor(Math.random() * left.length)] } : null;
-  return shufflePick && shufflePick.id;
+  let q = shuffleQueue;
+  // the first drawn song plays now: the rest of the queue still holds
+  if (q && q.after !== state.currentId && q.ids[0] === state.currentId) q = { after: state.currentId, ids: q.ids.slice(1) };
+  const ids = q && q.after === state.currentId ? q.ids.filter((id) => left.includes(id)) : [];
+  const pool = left.filter((id) => !ids.includes(id));
+  while (ids.length < PRECACHE_AHEAD && pool.length) ids.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  shuffleQueue = { after: state.currentId, ids };
+  return ids.slice();
 }
 
 function next(auto = false) {
@@ -3481,9 +3495,8 @@ function next(auto = false) {
       if (state.currentId) state.shuffleDone.add(state.currentId);
     }
     // the song drawn ahead (and maybe already downloaded), if it is still to play
-    const p = shufflePick;
-    nextId = p && p.after === state.currentId && left.includes(p.id) ? p.id : left[Math.floor(Math.random() * left.length)];
-    shufflePick = null;
+    const drawn = newRound ? null : shuffleAhead()[0];
+    nextId = drawn && left.includes(drawn) ? drawn : left[Math.floor(Math.random() * left.length)];
   } else {
     const idx = ids.indexOf(state.currentId);
     if (idx + 1 < ids.length) nextId = ids[idx + 1];
@@ -3640,7 +3653,7 @@ function toggleShuffle() {
   // a new round starts with the song that plays
   state.shuffleDone.clear();
   if (state.shuffle && state.currentId && !isLoose()) state.shuffleDone.add(state.currentId);
-  shufflePick = null;
+  shuffleQueue = null;
   updateModeButtons();
   renderUpNext();
   prefetchRemote();
