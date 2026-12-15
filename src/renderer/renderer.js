@@ -45,6 +45,7 @@ const state = {
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
     arHintSeen: false, // the archive's left / right click hint was dismissed
+    npHintSeen: false, // the Now Playing hint for the song menu (right click) was dismissed
     arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
     stRange: '7d', // Statistics chart: 12h | 24h | 7d | 30d | 3m
     stChart: true, // Statistics: the chart is shown (the button next to the bin hides it)
@@ -4009,7 +4010,9 @@ function songAt(target) {
     const t = state.playlist.find((x) => x.id === hit.dataset.id);
     return t ? { song: trackSong(t), track: t } : null;
   }
-  if (el.closest('#player .pl-now, #view-now .now-info .np-title, #view-now .np-artist, #view-now .np-album, #npCover')) {
+  // The player bar and the whole song part of Now Playing (cover, scope, title, details,
+  // rating, tags, signal path)
+  if (el.closest('#player .pl-now, #view-now .now-art-col, #view-now .now-info')) {
     const s = songNow();
     return s && s.title && !s.station ? { song: s } : null;
   }
@@ -4050,6 +4053,10 @@ const songMenu = {
     // The song menu wherever a song shows (the archive list keeps its own right click: add)
     document.addEventListener('contextmenu', (e) => {
       if (e.defaultPrevented) return; // handled where it happened (a drag in the playlist)
+      // links, text fields and selected text keep the system menu (open link, copy the selection)
+      if (e.target instanceof Element && e.target.closest('a[href], input, textarea, select')) return;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim() && e.target instanceof Node && sel.containsNode(e.target, true)) return;
       const at = songAt(e.target);
       if (!at || !at.song || !(at.song.title || at.song.artist)) return;
       e.preventDefault();
@@ -4062,6 +4069,13 @@ const songMenu = {
       { label: T('song.copy'), hint: songText(song), run: () => copyText(songText(song)) },
       song.title && song.artist ? { label: T('song.copyTitle'), run: () => copyText(song.title) } : null,
       song.artist && song.title ? { label: T('song.copyArtist'), run: () => copyText(song.artist) } : null,
+      'sep',
+      // every archive at once (Archives screen), by the title, the artist or the original's composer
+      song.title ? { label: T('song.findInArchives', { text: song.title }), run: () => archivesView.searchAll(song.title) } : null,
+      song.artist ? { label: T('song.findInArchives', { text: song.artist }), run: () => archivesView.searchAll(song.artist) } : null,
+      song.composer && song.composer !== song.artist
+        ? { label: T('song.findRemixesOf', { name: song.composer }), run: () => archivesView.searchAll(song.composer, { composer: true }) }
+        : null,
       'sep',
       ...searchSites().map((site) => ({ label: T('song.searchOn', { site: site.name }), run: () => searchSong(site, song) })),
       { label: T('song.editSearch'), muted: true, run: () => openSearchSettings() }
@@ -4093,6 +4107,32 @@ const songMenu = {
     if (this.el) this.el.classList.add('hidden');
   }
 };
+
+// Onboarding: the first time Now Playing shows a song, what the right click on it offers,
+// until "Got it" (touch screens: tap and hold)
+function renderNowHint() {
+  const el = $('#npHint');
+  if (state.settings.npHintSeen || !songNow() || songNow().station) {
+    el.classList.add('hidden');
+    return;
+  }
+  if (!el.classList.contains('hidden')) return;
+  const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  const mouse = touch ? '' : `<svg class="ar-mouse" viewBox="0 0 24 32" aria-hidden="true">
+    <path class="on" d="M12 12V2A10 10 0 0 1 22 12Z"/>
+    <rect x="2" y="2" width="20" height="28" rx="10" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M12 2v10M2 12h20" stroke="currentColor" stroke-width="1.6"/></svg>`;
+  const item = (b, span) => `<div><b>${esc(T(b))}</b><span>${esc(T(span))}</span></div>`;
+  el.innerHTML = `<div class="ar-hint-title">${esc(T(touch ? 'np.hintTitleTouch' : 'np.hintTitle'))}</div>
+    ${mouse}
+    <div class="np-hint-items">
+      ${item('np.hintCopy', 'np.hintCopyDesc')}
+      ${item('np.hintArchives', 'np.hintArchivesDesc')}
+      ${item('np.hintWeb', 'np.hintWebDesc')}
+    </div>
+    <div class="np-hint-foot"><span>${esc(T('np.hintWhere', { now: T('nav.now'), playlist: T('nav.playlist'), upnext: T('now.upNext'), radio: T('nav.radio') }))}</span><button type="button" class="btn primary" data-hint-ok>${esc(T('ar.hintOk'))}</button></div>`;
+  el.classList.remove('hidden');
+}
 
 function openSearchSettings() {
   showView('settings');
@@ -4336,6 +4376,7 @@ function renderNow() {
   $('#view-now').classList.toggle('is-empty', !has);
   if (!has) return;
   const info = nowInfo();
+  renderNowHint();
   $('#npTitle').textContent = info.title;
   $('#npArtist').textContent = info.artist;
   $('#npAlbum').textContent = [info.album, t && t.year].filter(Boolean).join(' · ');
@@ -8696,6 +8737,21 @@ const archivesView = {
     if (this.data && this.data.ok) this.restoreScroll();
   },
 
+  // A search in every archive that can search (the song menu): the Archives screen opens with
+  // the results grouped by archive. composer: remixes of that composer's tunes instead.
+  async searchAll(query, { composer = false } = {}) {
+    const q = String(query || '').trim();
+    if (!q) return;
+    showView('archives');
+    if (!this.list) await this.show();
+    const ids = (this.list || []).filter((a) => a.canSearch && (!composer || a.canComposer)).map((a) => a.id);
+    if (!ids.length) return;
+    $('#arQuery').value = q;
+    this.toggleScopeMenu(false);
+    if (ids.length > 1) this.go({ query: q, label: q, composer, multi: ids });
+    else this.go({ query: q, label: q, composer, archiveId: ids[0] });
+  },
+
   // Scroll position of the open level (each level keeps its own, see go/back)
   restoreScroll() {
     const box = $('#arEntries');
@@ -9820,6 +9876,11 @@ function bindEvents() {
   $('#rCopy').addEventListener('click', () => {
     const s = radioSongShown();
     if (s) copyText(songText(s));
+  });
+  $('#npHint').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-hint-ok]')) return;
+    setSetting('npHintSeen', true);
+    renderNowHint();
   });
   $('#npCopy').addEventListener('click', () => {
     const s = songNow();
