@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.6.0 – 15 December 2026
+
+### New
+
+- **Plugins.** A new Plugins screen with 12 built-in audio effects between every player and the speakers: noise
+  reduction, a parametric EQ (5 bands, draggable response curve), bass enhancer, exciter, tape saturation,
+  bitcrusher, stereo enhancer, crossfeed, convolution (built-in speaker and room responses or an IR file of your
+  own), reverb, compressor and a limiter. Each can be switched, reordered and reset; one switch turns them all off.
+- **Your own VST3 plug-ins** join the chain in the desktop app (not in the Mac App Store version), each with its
+  own window on macOS and Windows. They run in a separate process, so a plug-in that crashes does not stop the music.
+- **Rating and reviews.** Now playing shows what listeners think of an archive song, with links to vote and write
+  a review on the site: Remix64 for Remix.Kwed.Org and Amiga Remix (score, votes, all-time rank and the newest
+  reviews), The Mod Archive (member and reviewer rating) and ZX-Art.
+- **Right click on a song** – in the player bar, Now playing, the playlist, Up next and the Radio screen – copies
+  its info (artist, title and the original composer), searches every archive at once for the title, the artist or
+  remixes of the composer, or looks it up on YouTube, Google or DuckDuckGo. Add your own search places in
+  Settings → General. A copy button sits next to the song on the Radio screen and in Now playing, and a short
+  hint explains the menu the first time.
+- **Precaching.** The next 3 songs of an online playlist download while a song plays, also with shuffle (the
+  next songs are drawn ahead and Up next shows them), so skipping on does not wait for a download. A song played
+  from an archive list fetches the next one as soon as it starts.
+- **SLAY Radio:** C64 remixes, SID music and live shows, with the song now and the next one.
+
+### Changed
+
+- **A dropped radio stream keeps reconnecting** – after 1, 2, 4, 8 s, then every 15 s for up to 30 minutes, and at
+  once when the network comes back – instead of giving up after a minute. A stalled connection (on a train, in a
+  tunnel) is noticed too. Pause ends it.
+
+### Fixed
+
+- **Web version:** a song downloaded just before a save could be deleted before it played.
+
 ## 1.5.2 – 13 December 2026
 
 ### New
