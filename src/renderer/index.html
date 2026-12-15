@@ -26,6 +26,7 @@
     <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
     <symbol id="i-vol" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></symbol>
@@ -150,7 +151,7 @@
           </div>
 
           <div class="now-info">
-            <h1 class="np-title" id="npTitle">—</h1>
+            <div class="np-title-row"><h1 class="np-title" id="npTitle">—</h1><button type="button" class="icon-btn copy-btn" id="npCopy" title="Copy song info" data-i18n-title="song.copy" aria-label="Copy song info"><svg><use href="#i-copy"/></svg></button></div>
             <div class="np-artist" id="npArtist"></div>
             <div class="np-album" id="npAlbum"></div>
             <div class="np-format">
@@ -400,7 +401,7 @@
               <div class="art radio-art" id="rArt"><svg><use href="#i-radio"/></svg></div>
               <div class="radio-body">
                 <div class="label-sm"><span class="live-dot"></span><span id="rLabel">–</span></div>
-                <div class="radio-title" id="rTitle">–</div>
+                <div class="radio-title-row"><div class="radio-title" id="rTitle">–</div><button type="button" class="icon-btn copy-btn" id="rCopy" title="Copy song info" data-i18n-title="song.copy" aria-label="Copy song info"><svg><use href="#i-copy"/></svg></button></div>
                 <div class="radio-artist" id="rArtist"></div>
                 <div class="radio-req tiny" id="rReq"></div>
                 <div class="mini-progress"><div id="rProgress"></div></div>
@@ -570,6 +571,14 @@
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.arAutoNext">Autoplay the next song from the archive</span></div><div class="set-hint"><span data-i18n="set.arAutoNextHint">A song played from an archive (left click) is followed by the next one in the same list; it is downloaded ahead, before the song ends</span></div></div>
               <label class="switch"><input type="checkbox" id="setArAutoNext" /><span></span></label>
+            </div>
+            <div class="set-row set-col" id="searchSitesRow">
+              <div><div class="set-label"><span data-i18n="set.searchSites">Search places</span></div><div class="set-hint"><span data-i18n="set.searchSitesHint">Where a right click on a song can look it up. {q} in the address stands for the song (artist and title).</span></div></div>
+              <div class="search-sites" id="searchSites"></div>
+              <div class="ss-actions">
+                <button type="button" class="btn" id="searchSitesAdd"><svg><use href="#i-plus"/></svg><span data-i18n="set.searchSitesAdd">Add a place</span></button>
+                <button type="button" class="link-btn" id="searchSitesReset"><span data-i18n="set.searchSitesReset">Reset</span></button>
+              </div>
             </div>
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.instDetect">Instrument detection (experimental)</span></div><div class="set-hint"><span data-i18n="set.instDetectHint">The instruments of an MP3 or WAV as numbered sources in the pattern view: channels on the Patterns tab, lanes of the whole song on the Timeline tab. Learned on this device while the song plays; uses more CPU while the pattern view is open.</span></div></div>

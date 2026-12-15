@@ -66,6 +66,7 @@ const state = {
     exportInstChannels: true, // stems by instrument: also a file per channel the instrument plays in
     exportInstModules: false, // stems by instrument: also the original and the isolated modules
     chipLength: 180,
+    searchSites: null, // song menu search places [{ name, url with {q} }]; null = YouTube, Google, DuckDuckGo
     specType: 0,
     scopeType: 0,
     specSpeed: 1, // Analyzer spectrum: 0 slow, 1 normal, 2 fast, 3 instant (SPEC_SPEEDS)
@@ -1271,7 +1272,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -3911,6 +3912,243 @@ function updateNowPlaying() {
 }
 
 // ---------------------------------------------------------------------------
+// Song info: copy it or look it up. A right click on a song wherever it shows (the player bar,
+// Now Playing, the radio's song and its lists, the playlist, Up next) opens this menu; the copy
+// buttons (radio, Now Playing) copy at once. The search places are a setting (searchSites):
+// a name and a URL in which {q} stands for the song, editable in Settings → General.
+// ---------------------------------------------------------------------------
+const SEARCH_SITES = [
+  { name: 'YouTube', url: 'https://www.youtube.com/results?search_query={q}' },
+  { name: 'Google', url: 'https://www.google.com/search?q={q}' },
+  { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q={q}' }
+];
+const searchSites = () => {
+  const own = state.settings.searchSites;
+  return Array.isArray(own) ? own.filter((s) => s && s.name && validSearchUrl(s.url)) : SEARCH_SITES;
+};
+const validSearchUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u.trim()) && u.includes('{q}');
+
+// "Original: X" (Remix.Kwed.Org) or "Original by X" (Amiga Remix) in a song's info line
+function composerOf(info) {
+  const m = /Original(?:\s+by)?:?\s*([^·]+)/i.exec(String(info || ''));
+  return m ? m[1].trim() : '';
+}
+
+// { title, artist, composer } of a playlist track (also an archive song played on its own)
+function trackSong(t) {
+  if (!t) return null;
+  return { title: t.title || '', artist: t.artist || '', composer: t.composer || composerOf(t.info) };
+}
+
+// What plays now: the radio's current song when it tells, else the track
+function songNow() {
+  const ri = playingRadioInfo();
+  if (ri && ri.ok && ri.now && ri.now.title) return { title: ri.now.title, artist: ri.now.artist || '', composer: '' };
+  if (currentStation) return { title: currentStation.name, artist: '', composer: '', station: true };
+  return trackSong(currentTrack());
+}
+
+// The song of the radio shown on the Radio screen (its song now)
+function radioSongShown() {
+  const sel = selectedRadio();
+  const inf = sel && radioInfo.get(rkey(sel.radio.id, sel.ch.id));
+  const now = inf && inf.ok ? inf.now : null;
+  return now && now.title ? { title: now.title, artist: now.artist || '', composer: '' } : null;
+}
+
+const songText = (s) => {
+  const main = [s.artist, s.title].filter(Boolean).join(' – ');
+  return s.composer && s.composer !== s.artist ? `${main} (${T('song.original', { name: s.composer })})` : main;
+};
+const songQuery = (s) => [s.artist, s.title].filter(Boolean).join(' ');
+
+async function copyText(text) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // older web views: through a selected text field
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } finally {
+      ta.remove();
+    }
+  }
+  toast(T('song.copied', { text: text.length > 80 ? `${text.slice(0, 79)}…` : text }));
+}
+
+function searchSong(site, s) {
+  const url = site.url.trim().replace(/\{q\}/g, encodeURIComponent(songQuery(s)));
+  if (api.openExternal) api.openExternal(url);
+  else window.open(url, '_blank', 'noopener');
+}
+
+// The song under a right click, and what else the menu may offer for that spot
+function songAt(target) {
+  const el = target instanceof Element ? target : null;
+  if (!el) return null;
+  let hit;
+  if ((hit = el.closest('#rdSongs li[data-i]'))) {
+    const x = radioSongs[Number(hit.dataset.i)];
+    return x && x.title ? { song: { title: x.title, artist: x.artist || '', composer: '' } } : null;
+  }
+  if (el.closest('.radio-card .radio-body, #rArt')) {
+    const s = radioSongShown();
+    return s ? { song: s } : null;
+  }
+  if ((hit = el.closest('#playlistBody .row'))) {
+    const t = state.playlist.find((x) => x.id === hit.dataset.id);
+    return t ? { song: trackSong(t), track: t } : null;
+  }
+  if ((hit = el.closest('#upNext li[data-id]'))) {
+    const t = state.playlist.find((x) => x.id === hit.dataset.id);
+    return t ? { song: trackSong(t), track: t } : null;
+  }
+  if (el.closest('#player .pl-now, #view-now .now-info .np-title, #view-now .np-artist, #view-now .np-album, #npCover')) {
+    const s = songNow();
+    return s && s.title && !s.station ? { song: s } : null;
+  }
+  return null;
+}
+
+const songMenu = {
+  el: null,
+
+  init() {
+    this.el = document.createElement('div');
+    this.el.className = 'ctx-menu hidden';
+    this.el.setAttribute('role', 'menu');
+    document.body.appendChild(this.el);
+    this.el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const act = this.acts[Number(b.dataset.act)];
+      this.close();
+      if (act) act.run();
+    });
+    this.el.addEventListener('keydown', (e) => {
+      const items = [...this.el.querySelectorAll('[data-act]')];
+      const at = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') this.close();
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        items[(at + step + items.length) % items.length].focus();
+      }
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.el.classList.contains('hidden') && !this.el.contains(e.target)) this.close();
+    }, true);
+    window.addEventListener('blur', () => this.close());
+    window.addEventListener('resize', () => this.close());
+    document.addEventListener('scroll', () => this.close(), true);
+    // The song menu wherever a song shows (the archive list keeps its own right click: add)
+    document.addEventListener('contextmenu', (e) => {
+      if (e.defaultPrevented) return; // handled where it happened (a drag in the playlist)
+      const at = songAt(e.target);
+      if (!at || !at.song || !(at.song.title || at.song.artist)) return;
+      e.preventDefault();
+      this.show(at, e.clientX, e.clientY);
+    });
+  },
+
+  show({ song, track }, x, y) {
+    const acts = [
+      { label: T('song.copy'), hint: songText(song), run: () => copyText(songText(song)) },
+      song.title && song.artist ? { label: T('song.copyTitle'), run: () => copyText(song.title) } : null,
+      song.artist && song.title ? { label: T('song.copyArtist'), run: () => copyText(song.artist) } : null,
+      'sep',
+      ...searchSites().map((site) => ({ label: T('song.searchOn', { site: site.name }), run: () => searchSong(site, song) })),
+      { label: T('song.editSearch'), muted: true, run: () => openSearchSettings() }
+    ];
+    // a playlist song from this computer: the old right click (show the file) stays at hand
+    if (track && track.path && api.platform !== 'web' && api.platform !== 'android' && !String(track.path).startsWith('web-file:')) {
+      acts.push('sep', { label: T('song.showFile'), run: () => api.showItem(track.path) });
+    }
+    this.acts = [];
+    this.el.innerHTML = acts
+      .filter(Boolean)
+      .map((a) => {
+        if (a === 'sep') return '<div class="ctx-sep" role="separator"></div>';
+        this.acts.push(a);
+        return `<button type="button" role="menuitem" data-act="${this.acts.length - 1}" class="${a.muted ? 'muted' : ''}">
+          <span class="ellip">${esc(a.label)}</span>${a.hint ? `<span class="ctx-hint ellip">${esc(a.hint)}</span>` : ''}
+        </button>`;
+      })
+      .join('');
+    this.el.classList.remove('hidden');
+    const r = this.el.getBoundingClientRect();
+    this.el.style.left = `${Math.max(6, Math.min(x, innerWidth - r.width - 6))}px`;
+    this.el.style.top = `${Math.max(6, Math.min(y, innerHeight - r.height - 6))}px`;
+    const first = this.el.querySelector('[data-act]');
+    if (first) first.focus({ preventScroll: true });
+  },
+
+  close() {
+    if (this.el) this.el.classList.add('hidden');
+  }
+};
+
+function openSearchSettings() {
+  showView('settings');
+  const row = $('#searchSitesRow');
+  if (row) row.scrollIntoView({ block: 'center' });
+}
+
+// Settings → General: the search places (name + URL with {q}); empty or broken rows are left
+// out when saved, and Reset brings back YouTube, Google and DuckDuckGo
+const searchSitesView = {
+  init() {
+    const box = $('#searchSites');
+    box.addEventListener('change', () => this.save());
+    box.addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-rm]');
+      if (!rm) return;
+      rm.closest('.ss-row').remove();
+      this.save();
+    });
+    $('#searchSitesAdd').addEventListener('click', () => {
+      box.insertAdjacentHTML('beforeend', this.row({ name: '', url: 'https://' }));
+      box.lastElementChild.querySelector('input').focus();
+    });
+    $('#searchSitesReset').addEventListener('click', () => {
+      setSetting('searchSites', null);
+      this.render();
+    });
+    this.render();
+  },
+
+  row(s) {
+    return `<div class="ss-row">
+      <input class="ss-name" type="text" value="${esc(s.name)}" placeholder="${esc(T('song.siteName'))}" spellcheck="false">
+      <input class="ss-url mono" type="url" value="${esc(s.url)}" placeholder="https://…?q={q}" spellcheck="false">
+      <button type="button" class="icon-btn danger" data-rm title="${esc(T('song.siteRemove'))}" aria-label="${esc(T('song.siteRemove'))}"><svg><use href="#i-x"/></svg></button>
+    </div>`;
+  },
+
+  render() {
+    $('#searchSites').innerHTML = searchSites().map((s) => this.row(s)).join('');
+  },
+
+  save() {
+    const rows = [...$$('#searchSites .ss-row')].map((r) => ({
+      name: r.querySelector('.ss-name').value.trim(),
+      url: r.querySelector('.ss-url').value.trim(),
+      el: r
+    }));
+    for (const r of rows) r.el.classList.toggle('bad', !!(r.name || r.url !== 'https://') && !(r.name && validSearchUrl(r.url)));
+    const keep = rows.filter((r) => r.name && validSearchUrl(r.url)).map(({ name, url }) => ({ name, url }));
+    state.settings.searchSites = keep;
+    scheduleSave();
+  }
+};
+
+// ---------------------------------------------------------------------------
 // Rating and reviews (Now Playing): what listeners think of a song from an archive that has
 // votes (Remix64 for Remix.Kwed.Org and Amiga Remix, The Mod Archive, ZX-Art; see
 // src/archives/ratings.js), with links to vote and write a review on the site itself
@@ -4644,6 +4882,7 @@ function renderRadioList() {
     .join('');
 }
 
+let radioSongs = []; // the songs the radio list shows (songMenu)
 function renderRadioDetail() {
   const sel = selectedRadio();
   if (!sel) return;
@@ -4702,12 +4941,13 @@ function renderRadioDetail() {
   $('#rdNReq').textContent = count(lists.requests.length);
   $$('#rdTabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.rtab === radioTab));
   const items = lists[radioTab];
+  radioSongs = items.slice(0, 30);
   $('#rdSongs').innerHTML = items.length
     ? items
         .slice(0, 30)
         .map((x, i) => {
           const time = radioTab === 'history' ? clockTime(x.started) : x.eta ? clockTime(x.eta) : String(i + 1);
-          return `<li>
+          return `<li data-i="${i}">
             <span class="rs-time mono">${esc(time)}</span>
             <span class="rs-main"><span class="rs-title ellip">${esc(x.title || '–')}</span><span class="rs-artist ellip">${esc(uniqJoin([x.artist, x.album]))}</span></span>
             ${x.requestedBy ? `<span class="rs-req ellip" title="${esc(T('radio.requestedBy', { name: x.requestedBy }))}">↳ ${esc(x.requestedBy)}</span>` : '<span></span>'}
@@ -9373,9 +9613,7 @@ function bindEvents() {
       e.preventDefault(); // a long press on a touch screen starts a move, not the menu
       return;
     }
-    const row = e.target.closest('.row');
-    const t = row && state.playlist.find((x) => x.id === row.dataset.id);
-    if (t && t.path) api.showItem(t.path);
+    // the song menu (songMenu) handles the rest, with Show the file for a file of this computer
   });
   $('#listWrap').addEventListener('scroll', () => {
     if (playlistShown()) playlistScroll = $('#listWrap').scrollTop;
@@ -9577,6 +9815,16 @@ function bindEvents() {
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));
   $('#tagToggle').addEventListener('click', () => tagView.toggle());
   $('#rateToggle').addEventListener('click', () => rateView.toggle());
+  songMenu.init();
+  searchSitesView.init();
+  $('#rCopy').addEventListener('click', () => {
+    const s = radioSongShown();
+    if (s) copyText(songText(s));
+  });
+  $('#npCopy').addEventListener('click', () => {
+    const s = songNow();
+    if (s && s.title) copyText(songText(s));
+  });
   $('#rateBox').classList.toggle('collapsed', !!state.settings.ratingCollapsed);
   $('#tagBox').classList.toggle('collapsed', !!state.settings.tagsCollapsed);
   $('#npPatternLink').addEventListener('click', () => showView('pattern'));
