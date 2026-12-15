@@ -48,14 +48,14 @@ async function dbRun(mode, fn) {
   });
 }
 
-const files = new Map(); // id -> { name, blob, url }
+const files = new Map(); // id -> { name, blob, url, at: when it was stored this session }
 
 function uuid() {
   return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
 }
 
 function remember(name, blob, id = uuid()) {
-  files.set(id, { name, blob, url: null });
+  files.set(id, { name, blob, url: null, at: Date.now() });
   dbRun('readwrite', (s) => s.put({ id, name, blob })).catch(() => {}); // storage full: this session only
   return id;
 }
@@ -81,10 +81,12 @@ async function restoreFiles() {
   }
 }
 
-// Files no list refers to any more are dropped (some time after a save)
+// Files no list refers to any more are dropped (some time after a save). A file stored after
+// this state was taken is kept: a song downloaded ahead (precaching) is in the next state only.
 let gcTimer = 0;
 function collectGarbage(state) {
   clearTimeout(gcTimer);
+  const taken = Date.now();
   gcTimer = setTimeout(() => {
     const used = new Set();
     const add = (t) => t && typeof t.path === 'string' && t.path.startsWith(FILE_PREFIX) && used.add(t.path.slice(FILE_PREFIX.length));
@@ -94,6 +96,7 @@ function collectGarbage(state) {
     (state.keep || []).forEach(add); // a song that plays without being in a list (from an archive)
     for (const [id, f] of files) {
       if (used.has(id) || (id.endsWith(SAMPLES_SUFFIX) && used.has(id.slice(0, -SAMPLES_SUFFIX.length)))) continue;
+      if (f.at && f.at >= taken - 1000) continue;
       if (f.url) URL.revokeObjectURL(f.url);
       files.delete(id);
       dbRun('readwrite', (s) => s.delete(id)).catch(() => {});
