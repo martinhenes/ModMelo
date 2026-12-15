@@ -88,7 +88,7 @@ impl<I: Interface> IidTuid for I {
         let g = I::IID;
         let mut t: TUID = [0; 16];
         for (d, s) in t.iter_mut().zip(g.iter()) {
-            *d = *s as i8;
+            *d = *s as _; // c_char: i8 on most targets, u8 on Linux ARM
         }
         t
     }
