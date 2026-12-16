@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.6.1 – 16 December 2026
+
+### New
+
+- **BP SoundMon.** Brian Postma's SoundMon 1, 2 and 3 (`.bp`, `.bp2`, `.bp3` and the `bp.` / `bp3.` prefix from
+  Modland and Aminet) play with their own player, ported from NostalgicPlayer, with the patterns, the order list,
+  the VU meters and muting in the pattern view, and the Amiga filter.
+- **Search the archives by year.** The search options have a Year field (2026, 1985-1990, This year) for the
+  archives that know dates: Amiga Remix and KWED (the date a remix was published, now also in each result),
+  ZXArt and ASMA. With a year the search text may stay empty.
+
+### Changed
+
+- **Now playing:** the song details fold away behind More (only the format line shows), and a radio song looks
+  like the Radio screen's card: the station in a small label above the title, the artist on its own line.
+- **Analyzer:** level, peak, tone and stereo width are one slim line above the graphs, hidden in a small window.
+- **Radio:** the on-air dot is green, and the play button of a station also opens it.
+- **Archive search from the song menu** goes to the archives ticked in the search options, and an archive that
+  found nothing is left out of the results.
+- **Plugins** that are switched off are taken apart and free their memory.
+
+### Fixed
+
+- **A module played with libxmp kept the previous module's time.**
+- **Archive search with a dash:** "Double Dragon II - Atmosphere" finds "Atmosphere (Double Dragon II)" on Amiga
+  Remix and KWED; results with every word come first.
+- **The Mod Archive:** a search that finds nothing no longer shows random modules as results.
+
 ## 1.6.0 – 15 December 2026
 
 ### New
