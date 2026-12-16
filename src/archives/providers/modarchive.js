@@ -66,7 +66,12 @@ module.exports = {
 
   async search(ctx, query, page = 1, { composer = false } = {}) {
     if (composer) return this.searchArtists(ctx, query, page);
-    const html = await ctx.fetchText(`${SITE}request=search&query=${encodeURIComponent(query)}&submit=Find&search_type=filename_or_songtitle&page=${page}`);
+    let html = await ctx.fetchText(`${SITE}request=search&query=${encodeURIComponent(query)}&submit=Find&search_type=filename_or_songtitle&page=${page}`);
+    // With nothing found the page says so and offers random modules ("Or perhaps enjoy some
+    // of these..."): those are not results
+    if (/no results were found/i.test(html)) return { entries: [], page: 1, pages: 1 };
+    const cut = html.search(/<h1>\s*Or perhaps enjoy/i);
+    if (cut >= 0) html = html.slice(0, cut);
     return { entries: modules(html), page, pages: Math.max(maxPage(html, /[?&;]page=(\d+)/g), maxPage(html, /<option value="(\d+)"/g)) };
   },
 
