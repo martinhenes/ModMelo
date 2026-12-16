@@ -1360,15 +1360,16 @@ body.paused .eq i { animation-play-state: paused; }
 
 /* ---------------------------------------------------------------- Analyzer */
 .analyzer { display: flex; flex-direction: column; gap: 12px; }
+/* The readings are a side note: one slim line above the graphs, gone when space is short */
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 12px 8px;
+  padding: 5px 8px;
 }
-.stat { text-align: center; padding: 0 6px; min-width: 0; }
+.stat { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 0 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
 .stat .label-sm { justify-content: center; }
-.stat-val { font-size: clamp(20px, 4.4cqi, 34px); font-weight: 750; line-height: 1.15; margin-top: 2px; white-space: nowrap; }
-.stat-unit { font-size: 11px; color: var(--text-3); }
+.stat-val { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.stat-unit { font-size: 10.5px; color: var(--text-3); }
 .c1 { color: var(--ok); }
 .c2 { color: var(--warn); }
 .c3 { color: var(--accent-2); }
@@ -1395,9 +1396,14 @@ body.paused .eq i { animation-play-state: paused; }
 .lg.l { background: var(--accent); }
 .lg.r { background: #ffb547; margin-left: 6px; }
 .an-hint { text-align: center; }
+@container main (max-width: 560px) {
+  .stats { display: none; }
+}
 @container main (max-width: 520px) {
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
   .an-grid { grid-template-columns: minmax(0, 1fr) 56px; }
+}
+@media (max-height: 500px) {
+  .stats { display: none; }
 }
 
 .select {
@@ -2371,7 +2377,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 
 /* Short windows (the default 560 px): a denser menu, so that Plugins and Settings both fit */
-@media (max-height: 640px) {
+@media (max-height: 500px) {
   .brand { padding-bottom: 6px; }
   .nav-item { height: 30px; }
   .nav-item.sub { height: 28px; }
