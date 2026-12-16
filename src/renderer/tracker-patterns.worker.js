@@ -14,8 +14,9 @@ import libopenmptPromise from './vendor/libopenmpt.worklet.js';
 import createPt2 from './engines/pt2.js';
 import createXmp from './engines/xmp.js';
 import createMikmod from './engines/mikmod.js';
+import createSoundmon from './engines/soundmon.js';
 
-const FACTORIES = { pt2: createPt2, xmp: createXmp, mikmod: createMikmod };
+const FACTORIES = { pt2: createPt2, xmp: createXmp, mikmod: createMikmod, soundmon: createSoundmon };
 const instances = {};
 let lib = null;
 const ready = libopenmptPromise().then((m) => {

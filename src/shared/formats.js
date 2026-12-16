@@ -7,16 +7,15 @@
 // Formats played by WebAssembly engines in the renderer (list follows Open Cubic Player).
 // 'openmpt' = tracker modules with pattern view; the rest run in chip.worker.js.
 const ENGINE_FORMATS = {
-  // tracker modules (prorunner: libxmp only, see TRK_ONLY_XMP in the renderer)
-  openmpt: 'mod xm s3m it mptm 669 med mtm okt stm ult far ams dmf mdl nst ptm wow umx dbm dsm psm gdm digi symmod mt2 prorunner',
+  // tracker modules (prorunner: libxmp only, see TRK_ONLY_XMP in the renderer; Brian Postma's
+  // SoundMon 1.0, 2.0/2.1 "V.2" and 2.2 "V.3" (bp, also as a "bp." / "bp3." prefix): its own player)
+  openmpt: 'mod xm s3m it mptm 669 med mtm okt stm ult far ams dmf mdl nst ptm wow umx dbm dsm psm gdm digi symmod mt2 prorunner bp bp1 bp2 bp3',
   gme: 'nsf nsfe gbs gym hes kss spc vgm vgz ay',
   // Atari 8-bit (ASAP is the reference SAP player, type D digimusic included; Atari "fc" is left to TFMX)
   asap: 'sap cmc cm3 cmr cms dmc dlt mpt mpd md1 md2 rmt tmc tm8 tm2',
   sidplayfp: 'sid psid rsid',
   adplug: 'a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm',
   hively: 'hvl ahx',
-  // Brian Postma's SoundMon 1.0 (BPSM), 2.0/2.1 (V.2) and 2.2 (V.3); "bp." / "bp3." as a prefix
-  soundmon: 'bp bp1 bp2 bp3',
   // Hippel TFMX (+ COSO, 7V), Future Composer, MCMD, Huelsbeck TFMX (mdat + smpl), Dynamic Synthesizer
   tfmx: 'tfx tfm mdat tfmx hip hipc hip7 mcmd fc fc3 fc4 fc13 fc14 smod sog soc s7g dns',
   stsound: 'ym',
@@ -53,7 +52,7 @@ const FORMAT_NAMES = {
   nsf: 'Nintendo NSF', nsfe: 'Nintendo NSFe', gbs: 'Game Boy GBS', gym: 'Sega Genesis GYM',
   hes: 'PC Engine HES', kss: 'MSX KSS', sap: 'Atari 8-bit SAP', cmc: 'Chaos Music Composer', rmt: 'Raster Music Tracker', tmc: 'Theta Music Composer', mpt: 'Music ProTracker', spc: 'Super Nintendo SPC',
   vgm: 'Video Game Music', vgz: 'Video Game Music', ay: 'ZX Spectrum AY', ym: 'Atari ST YM',
-  sndh: 'Atari ST SNDH', hvl: 'HivelyTracker', ahx: 'AHX', bp: 'BP SoundMon', bp1: 'BP SoundMon', bp2: 'BP SoundMon 2', bp3: 'BP SoundMon 3', mp1: 'MPEG-1 Layer I',
+  sndh: 'Atari ST SNDH', hvl: 'HivelyTracker', ahx: 'AHX', mp1: 'MPEG-1 Layer I',
   mp2: 'MPEG-1 Layer II', wv: 'WavPack', spx: 'Speex', qoa: 'QOA',
   pt3: 'Pro Tracker 3 (ZX Spectrum)', psg: 'ZX Spectrum PSG', vtx: 'Vortex VTX', fxm: 'Fuxoft AY Language', tfx: 'TFMX', tfm: 'TFMX', mdat: 'TFMX', tfmx: 'TFMX', dns: 'Dynamic Synthesizer', mcmd: 'MCMD',
   hip: 'Hippel TFMX', sog: 'Hippel TFMX', hipc: 'Hippel COSO', soc: 'Hippel COSO', hip7: 'Hippel 7V', s7g: 'Hippel 7V',
@@ -174,6 +173,11 @@ function moduleHeader(bytes, ext) {
   } else if (latin1(bytes, 44, 48) === 'SCRM') {
     title = cstr(bytes, 0, 28);
     codec = 'Scream Tracker S3M';
+  } else if (/^BP\d?$/.test(EXT) && /^(BPSM|V\.[23])/.test(latin1(bytes, 26, 30))) {
+    title = cstr(bytes, 0, 26);
+    const v = latin1(bytes, 26, 29);
+    codec = v === 'V.3' ? 'BP SoundMon 3' : v === 'V.2' ? 'BP SoundMon 2' : 'BP SoundMon 1';
+    channels = 4;
   } else if (EXT === 'MOD') {
     title = cstr(bytes, 0, 20);
     const tag = latin1(bytes, 1080, 1084);
@@ -204,8 +208,6 @@ function chipHeader(bytes, ext) {
     Object.assign(res, { title: cstr(bytes, 0x10, 0x30), artist: cstr(bytes, 0x30, 0x50), year: cstr(bytes, 0x50, 0x70) });
   } else if (latin1(bytes, 0, 27) === 'SNES-SPC700 Sound File Data') {
     Object.assign(res, { title: cstr(bytes, 0x2e, 0x4e), album: cstr(bytes, 0x4e, 0x6e), artist: cstr(bytes, 0xb1, 0xd1) });
-  } else if (engine === 'soundmon' && /^(BPSM|V\.[23])/.test(latin1(bytes, 26, 30))) {
-    Object.assign(res, { title: cstr(bytes, 0, 26), codec: latin1(bytes, 26, 29) === 'V.3' ? 'BP SoundMon 3' : latin1(bytes, 26, 29) === 'V.2' ? 'BP SoundMon 2' : 'BP SoundMon 1' });
   } else if (magic === 'Vgm ' && ext === 'vgm') {
     // AdLib VGM logs (YM3812 / YMF262 only) are played by AdPlug like in OCP;
     // Game Music Emu handles the Sega/SN76489 ones.

@@ -30,6 +30,7 @@ import libopenmptPromise from './vendor/libopenmpt.worklet.js';
 import createPt2 from './engines/pt2.js';
 import createXmp from './engines/xmp.js';
 import createMikmod from './engines/mikmod.js';
+import createSoundmon from './engines/soundmon.js';
 import { createEncoder } from './export-encode.js';
 import { stemHandler, channelMapper } from './stems/index.js';
 
@@ -79,9 +80,10 @@ const OPENMPT_RESAMPLERS = {
 };
 const TRK_PARAMS = {
   xmp: { interp: 1, paula: 2, mode: 3, vblank: 4 },
-  mikmod: { interp: 1, hq: 2, reverb: 3, surround: 4, lowpass: 5 }
+  mikmod: { interp: 1, hq: 2, reverb: 3, surround: 4, lowpass: 5 },
+  soundmon: { filter: 1 }
 };
-const TRK_FACTORIES = { xmp: createXmp, mikmod: createMikmod };
+const TRK_FACTORIES = { xmp: createXmp, mikmod: createMikmod, soundmon: createSoundmon };
 const CHUNK = 16384; // frames per read
 
 function withStr(s, fn) {
@@ -205,7 +207,8 @@ const ENGINES = {
   },
 
   xmp: (bytes, args) => trkSession('xmp', bytes, args),
-  mikmod: (bytes, args) => trkSession('mikmod', bytes, args)
+  mikmod: (bytes, args) => trkSession('mikmod', bytes, args),
+  soundmon: (bytes, args) => trkSession('soundmon', bytes, args)
 };
 
 // An engine with the trk_* interface (libxmp, libmikmod and any later one built that way)

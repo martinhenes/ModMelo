@@ -376,7 +376,6 @@ const ENGINE_LIBS = {
   sidplayfp: 'libsidplayfp 3.1.2 · reSIDfp 1.3.0',
   adplug: 'AdPlug 2.4',
   hively: 'HivelyTracker replayer 1.9',
-  soundmon: 'SoundMon player from NostalgicPlayer (C port)',
   stsound: 'StSound (Leonard)',
   tfmx: 'libtfmxaudiodecoder 1.0.14',
   asap: 'ASAP 8.0.1',
@@ -962,10 +961,19 @@ function scheduleSave() {
   }, 400);
 }
 
+// BP SoundMon played in the chip worker in one version: its songs are tracker modules now
+function upgradeTrack(t) {
+  if (t && t.type === 'chip' && t.engine === 'soundmon') {
+    t.type = 'module';
+    delete t.engine;
+  }
+  return t;
+}
+
 async function loadState() {
   const s = await api.loadState();
   if (!s) return;
-  state.playlist = Array.isArray(s.playlist) ? s.playlist : [];
+  state.playlist = Array.isArray(s.playlist) ? s.playlist.map(upgradeTrack) : [];
   state.currentId = s.currentId || null;
   state.playlists = Array.isArray(s.playlists)
     ? s.playlists.filter((p) => p && p.id && typeof p.name === 'string' && Array.isArray(p.tracks))
@@ -2421,6 +2429,8 @@ const exportPop = {
 // ---------------------------------------------------------------------------
 // Formats only libxmp plays (its ProWizard loaders), not libopenmpt
 const TRK_ONLY_XMP = ['prorunner'];
+// BP SoundMon: only its own player knows it
+const TRK_ONLY_SOUNDMON = ['bp', 'bp1', 'bp2', 'bp3'];
 const TRK_FORMATS_XMP = ['mod', 'nst', 'xm', 's3m', 'it', '669', 'mtm', 'okt', 'stm', 'ult', 'far', 'mdl', 'ptm', 'dbm', 'gdm', 'umx', 'psm', 'imf', 'amf', 'stx', 'med', ...TRK_ONLY_XMP];
 const TRK_FORMATS_MIKMOD = 'mod nst xm s3m it 669 mtm okt stm ult far med umx amf dsm gdm imf stx'.split(' ');
 const ONOFF = [[false, 'opt.off'], [true, 'opt.on']];
@@ -2433,7 +2443,7 @@ const MOD_ENGINES = {
     lib: 'libopenmpt 0.8.10',
     desc: 'eng.openmpt',
     formats: null, // every module format…
-    skip: TRK_ONLY_XMP, // …but these
+    skip: [...TRK_ONLY_XMP, ...TRK_ONLY_SOUNDMON], // …but these
     opts: [
       { key: 'resampler', label: 'ep.resampler', kind: 'select', def: 'amiga', options: [
         ['amiga', 'opt.amigaAuto'], ['a500', '=Amiga 500'], ['a1200', '=Amiga 1200'], ['unfiltered', 'opt.amigaRaw'],
@@ -2483,6 +2493,13 @@ const MOD_ENGINES = {
       { key: 'surround', label: 'ep.surround', kind: 'toggle', def: false, reload: true },
       { key: 'lowpass', label: 'ep.lowpass', kind: 'toggle', def: false, reload: true }
     ]
+  },
+  soundmon: {
+    name: 'BP SoundMon',
+    lib: 'SoundMon player from NostalgicPlayer (C port)',
+    desc: 'eng.soundmon',
+    formats: TRK_ONLY_SOUNDMON,
+    opts: [{ key: 'filter', label: 'ep.amigaFilter', kind: 'toggle', def: false, hint: 'ep.amigaFilterHint' }]
   }
 };
 
@@ -2595,15 +2612,6 @@ const CHIP_ENGINES = {
       { key: 'stereo', id: 1, label: 'ep.stereo', kind: 'select', def: 0, options: [[0, 'opt.mono'], [1, '=25 %'], [2, '=50 %'], [3, '=75 %'], [4, '=100 %']] }
     ]
   },
-  soundmon: {
-    name: 'BP SoundMon',
-    lib: ENGINE_LIBS.soundmon,
-    desc: 'eng.soundmon',
-    opts: [
-      { key: 'pan', id: 1, label: 'ep.stereo', kind: 'range', def: 50, min: 0, max: 100, step: 5, hint: 'ep.panHint' },
-      { key: 'filter', id: 2, label: 'ep.amigaFilter', kind: 'toggle', def: false, hint: 'ep.amigaFilterHint' }
-    ]
-  },
   stsound: {
     name: 'StSound',
     lib: ENGINE_LIBS.stsound,
@@ -2670,7 +2678,7 @@ function moduleFormat(track) {
   if (!track) return '';
   if (track.format) return track.format;
   const name = String(fileNameOf(track) || track.path || '').toLowerCase();
-  const m = /^(mod|xm|s3m|it|med|okt)\.[^.]+$/.exec(name);
+  const m = /^(mod|xm|s3m|it|med|okt|bp|bp1|bp2|bp3)\.[^.]+$/.exec(name);
   if (m) return m[1];
   const ext = /\.([a-z0-9]+)$/.exec(name);
   return ext ? ext[1] : (track.container || 'mod').toLowerCase();
@@ -3097,6 +3105,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
   }
   loadCover(track);
   prefetchRemote();
+  upgradeTrack(track);
   if (track.type === 'module') await loadModule(track);
   else if (track.type === 'chip') await loadChip(track);
   else if (pcmDecoded(track)) await loadChip(track, undefined, 'decoders');

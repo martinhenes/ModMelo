@@ -2,12 +2,16 @@
    "V.3", Modland's "BP SoundMon 2" and "BP SoundMon 3").
    The replayer is a C port of the SoundMon player in NostalgicPlayer by Thomas Neumann
    (MIT license, github.com/neumatho/NostalgicPlayer, Source/Agents/Players/SoundMon),
-   see LICENSE-NostalgicPlayer.txt. The four Paula voices are mixed here. */
+   see LICENSE-NostalgicPlayer.txt. The four Paula voices are mixed here.
+
+   Runs in ModMelo's tracker worklet behind the shared trk_* interface (trk_common.h):
+   each step of the song is shown as a 16-row pattern of its four tracks, with the
+   step's note and instrument transpose applied. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-#include "engine.h"
+#include "trk_common.h"
 
 enum { SM10 = 1, SM11, SM21, SM22 };   /* NostalgicPlayer's ModuleType */
 enum {
@@ -79,20 +83,23 @@ static int8_t synth_buffer[4][32];
 static Voice cur[4];
 static Paula ch[4];
 static uint8_t *visited;
+static int cur_order, cur_row;
 static int led = 1;
 
 /* Output */
 static int rate = 48000;
 static double tick_samples, tick_acc;
 static int tick_left;
-static long long ticks, dur_ticks;
+static long long played;           /* frames handed out since the start */
 static double duration;
 static int ended;
-static const char *err = "";
-static char info[512];
-/* Options: 1 stereo separation 0..100 % (default 50), 2 Amiga low-pass filter ("LED") 0/1 */
-static double opt_pan = 50; static int opt_filter = 0;
+static float vu[4];
+static int muted[4];
+/* trk_set: 0 stereo separation 0..100 %, 1 Amiga low-pass filter ("LED") 0/1 */
+static int opt_sep = 100, opt_filter = 0;
 static double led_b0, led_b1, led_b2, led_a1, led_a2, led_z[2][2];
+static char info_buf[32768];
+static char cell_buf[64];
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
 
@@ -204,6 +211,7 @@ static void bp_next(void) {
   int changed = 0;
   int no_retrig = type == SM22 ? OPT_CHANGEINV : type == SM21 ? OPT_RESETADSR : 0x10;
   static const Row empty = { 0, 0, 0, 0 };
+  cur_order = bp_step; cur_row = bp_pat_count;   /* the row that sounds now */
   for (int i = 0; i < 4; i++) {
     Voice *c = &cur[i];
     Step *s = &steps[i][bp_step];
@@ -477,7 +485,7 @@ static void play_tick(void) {
 static void init_sound(void) {
   arp_count = 1; bp_count = 1; bp_delay = 6; bp_rep_count = 1; repeat_active = 0;
   vib_index = 0; bp_step = 0; bp_pat_count = 0; st = tr = 0; next_step_flag = 0; next_step = 0;
-  end_reached = 0;
+  end_reached = 0; cur_order = cur_row = 0;
   memset(cur, 0, sizeof cur);
   for (int i = 0; i < 4; i++) { cur[i].synth_offset = -1; cur[i].play_length = 1; }
   memset(synth_buffer, 0, sizeof synth_buffer);
@@ -616,14 +624,15 @@ static void led_setup(void) {
   led_a1 = 2 * (w * w - 1) * n; led_a2 = (1 - M_SQRT2 * w + w * w) * n;
 }
 
-static void mix(float *out, int frames) {
-  double sep = opt_pan / 100.0, gm = 0.5 * (1 + sep) * 0.5, go = 0.5 * (1 - sep) * 0.5;
+/* Adds the four voices to outL/outR (NULL: only moves the voices on) */
+static void mix(float *outL, float *outR, int frames) {
+  double sep = opt_sep / 100.0, gm = 0.25 * (1 + sep), go = 0.25 * (1 - sep);
   for (int v = 0; v < 4; v++) {
     Paula *c = &ch[v];
     if (!c->active || c->period == 0) continue;
     uint64_t step = (uint64_t)((3546895.0 / c->period) / rate * 4294967296.0);
-    double vol = c->vol / 64.0 / 128.0;
-    int left = v == 0 || v == 3;
+    double vol = muted[v] ? 0 : c->vol / 64.0 / 128.0;
+    int left = v == 0 || v == 3;   /* Paula: voices 0 and 3 left, 1 and 2 right */
     double gl = left ? gm : go, gr = left ? go : gm;
     for (int i = 0; i < frames; i++) {
       uint32_t ip = (uint32_t)(c->pos >> 32);
@@ -634,144 +643,196 @@ static void mix(float *out, int frames) {
         ip = (uint32_t)(c->pos >> 32);
       }
       if (!c->active) break;
-      if (out) {
+      if (outL && vol > 0) {
         double fr = (double)(uint32_t)c->pos / 4294967296.0;
         int s0 = c->ptr[ip];
         int s1 = ip + 1 < c->len ? c->ptr[ip + 1] : (c->loop_len ? c->loop_ptr[0] : 0);
         double s = (s0 + (s1 - s0) * fr) * vol;
-        out[i * 2] += (float)(s * gl);
-        out[i * 2 + 1] += (float)(s * gr);
+        outL[i] += (float)(s * gl);
+        outR[i] += (float)(s * gr);
       }
       c->pos += step;
     }
   }
-  if (out && opt_filter && led) {
-    for (int i = 0; i < frames; i++)
-      for (int k = 0; k < 2; k++) {
-        double x = out[i * 2 + k];
+  if (outL && opt_filter && led) {
+    for (int k = 0; k < 2; k++) {
+      float *o = k ? outR : outL;
+      for (int i = 0; i < frames; i++) {
+        double x = o[i];
         double y = led_b0 * x + led_z[k][0];
         led_z[k][0] = led_b1 * x - led_a1 * y + led_z[k][1];
         led_z[k][1] = led_b2 * x - led_a2 * y;
-        out[i * 2 + k] = (float)y;
+        o[i] = (float)y;
       }
+    }
   }
 }
 
-/* ---- Engine interface ---- */
+/* ---- Playing ---- */
+/* Length: ticks until a step plays again (NostalgicPlayer's end check) */
 static double measure(void) {
   init_sound();
   long long limit = 50LL * 60 * 30, n = 0;
   while (n < limit) {
-    play_tick(); n++;
-    if (end_reached) break;
+    play_tick();
+    if (end_reached) return n / 50.0;
+    n++;
   }
-  return end_reached ? (double)n : 0;
+  return 0;
 }
 
 static void restart(void) {
   init_sound();
-  tick_acc = 0; tick_left = 0; ticks = 0; ended = 0;
+  tick_acc = 0; tick_left = 0; played = 0; ended = 0;
+  memset(vu, 0, sizeof vu);
 }
 
-int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
-  (void)ext;
-  eng_close();
-  rate = sample_rate > 0 ? sample_rate : 48000;
-  tick_samples = rate / 50.0;
-  led_setup();
-  if (load(data, size) < 0) { eng_close(); err = "Not a BP SoundMon module"; return -1; }
-  return eng_start(0);
+static void update_vu(void) {
+  for (int v = 0; v < 4; v++) {
+    float x = (!muted[v] && ch[v].active && ch[v].period) ? ch[v].vol / 64.0f : 0.0f;
+    vu[v] = x > vu[v] ? x : vu[v] * 0.92f;
+  }
 }
 
-int eng_subsong_count(void) { return type ? 1 : 0; }
-
-int eng_start(int sub) {
-  (void)sub;
-  if (!type) return -1;
-  dur_ticks = (long long)measure();
-  duration = dur_ticks / 50.0;
-  restart();
-  return 0;
-}
-
-/* Run the replayer: one tick every 1/50 s (PAL vertical blank) */
-static int advance(float *out, int frames) {
+/* Runs the replayer, one tick every 1/50 s (PAL vertical blank); stops where a step
+   would play again (the end), as measure() does */
+static int advance(float *outL, float *outR, int frames) {
   int done = 0;
-  while (done < frames) {
+  while (done < frames && !ended) {
     if (tick_left == 0) {
-      if (dur_ticks > 0 && ticks >= dur_ticks) { ended = 1; break; }
-      play_tick(); ticks++;
+      play_tick();
+      if (end_reached) { ended = 1; break; }
+      update_vu();
       tick_acc += tick_samples;
       tick_left = (int)tick_acc;
       tick_acc -= tick_left;
     }
     int n = tick_left < frames - done ? tick_left : frames - done;
-    mix(out ? out + done * 2 : NULL, n);
+    mix(outL ? outL + done : NULL, outR ? outR + done : NULL, n);
     tick_left -= n;
     done += n;
   }
+  played += done;
   return done;
 }
 
-int eng_render(float *out, int frames) {
-  if (!type || ended) return 0;
-  memset(out, 0, sizeof(float) * 2 * frames);
-  return advance(out, frames);
-}
-
-double eng_duration(void) { return duration; }
-
-int eng_seek(double seconds) {
-  if (!type) return -1;
-  restart();
-  long long target = (long long)(seconds * rate);
-  /* the voices keep their place in the samples: mix without output */
-  while (target > 0 && !ended) {
-    int n = target > 65536 ? 65536 : (int)target;
-    int d = advance(NULL, n);
-    if (d <= 0) break;
-    target -= d;
-  }
-  return 0;
-}
-
-static void json_str(char *dst, size_t cap, const char *s) {
-  size_t o = strlen(dst);
-  for (; *s && o + 7 < cap; s++) {
-    unsigned char c = *s;
-    if (c == '"' || c == '\\') { dst[o++] = '\\'; dst[o++] = c; }
-    else if (c < 0x20) o += snprintf(dst + o, cap - o, "\\u%04x", c);
-    else if (c >= 0x80) o += snprintf(dst + o, cap - o, "%c%c", 0xc0 | (c >> 6), 0x80 | (c & 0x3f)); /* Latin-1 */
-    else dst[o++] = c;
-  }
-  dst[o] = 0;
-}
-
-const char *eng_info(void) {
-  if (!type) return "{}";
-  static const char *names[] = { "", "BP SoundMon 1", "BP SoundMon 2", "BP SoundMon 2.1", "BP SoundMon 3" };
-  strcpy(info, "{\"title\":\"");
-  json_str(info, sizeof info, title);
-  size_t o = strlen(info);
-  snprintf(info + o, sizeof info - o,
-    "\",\"format\":\"%s\",\"system\":\"Amiga\",\"chip\":\"Paula\",\"channels\":4,\"positions\":%d}",
-    names[type], step_num);
-  return info;
-}
-
-const char *eng_error(void) { return err; }
-
-void eng_close(void) {
+static void close_module(void) {
   for (int j = 0; j < 4; j++) { free(steps[j]); steps[j] = NULL; }
   free(tracks); tracks = NULL;
   free(mem); mem = NULL; wt = NULL; mem_len = 0;
   free(wt_orig); wt_orig = NULL;
   free(visited); visited = NULL;
-  type = 0; duration = 0; dur_ticks = 0; ticks = 0; ended = 0;
+  type = 0; duration = 0; played = 0; ended = 0;
 }
 
-EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
-  if (key == 1 && value != opt_pan && value >= 0 && value <= 100) { opt_pan = value; return 0; }
-  if (key == 2 && (value != 0) != opt_filter) { opt_filter = value != 0; memset(led_z, 0, sizeof led_z); return 0; }
+/* ---- trk_* interface ---- */
+KEEP int trk_open(const uint8_t *data, int size, int sampleRate) {
+  close_module();
+  rate = sampleRate > 0 ? sampleRate : 48000;
+  tick_samples = rate / 50.0;
+  led_setup();
+  if (load(data, size) < 0) { close_module(); return -2; }
+  memset(muted, 0, sizeof muted);
+  duration = measure();
+  restart();
   return 0;
 }
+
+KEEP int trk_render(float *outL, float *outR, int frames) {
+  if (!type || ended) return 0;
+  memset(outL, 0, sizeof(float) * frames);
+  memset(outR, 0, sizeof(float) * frames);
+  return advance(outL, outR, frames);
+}
+
+KEEP double trk_position(void) { return (double)played / rate; }
+KEEP int trk_order(void) { return cur_order; }
+KEEP int trk_pattern(void) { return cur_order; }   /* one pattern per step */
+KEEP int trk_row(void) { return cur_row; }
+KEEP int trk_speed(void) { return bp_delay; }
+KEEP int trk_tempo(void) { return 125; }            /* 50 ticks a second */
+KEEP int trk_voices(void) { int n = 0; for (int v = 0; v < 4; v++) n += ch[v].active && ch[v].vol > 0; return n; }
+KEEP float trk_vu(int c) { return c >= 0 && c < 4 ? vu[c] : 0.0f; }
+KEEP void trk_mute(int c, int on) { if (c >= 0 && c < 4) muted[c] = on != 0; }
+
+/* From the start, the voices moved on without output (they keep their place in the samples) */
+KEEP void trk_seek(double seconds) {
+  if (!type) return;
+  restart();
+  long long target = (long long)(seconds * rate);
+  while (target > 0 && !ended) {
+    int n = target > 65536 ? 65536 : (int)target;
+    int d = advance(NULL, NULL, n);
+    if (d <= 0) break;
+    target -= d;
+  }
+}
+
+/* Jump to a step and row: the end check starts again from there */
+KEEP void trk_set_order_row(int order, int row) {
+  if (!type || order < 0 || order >= step_num) return;
+  bp_step = (uint16_t)order;
+  bp_pat_count = (uint8_t)(row < 0 ? 0 : row > 15 ? 15 : row);
+  bp_count = 1;   /* the row is read on the next tick */
+  next_step_flag = 0; repeat_active = 0; end_reached = 0; ended = 0;
+  memset(visited, 0, step_num);
+  mark_visited(bp_step);
+  cur_order = bp_step; cur_row = bp_pat_count;
+}
+
+KEEP double trk_duration(void) { return duration; }
+
+/* A row of a step's track as the step plays it (transposed), in the pattern view's form */
+KEEP const char *trk_cell(int pattern, int row, int c, int mask) {
+  int note = 0, ins = 0;
+  char fx = 0; int fxp = 0;
+  if (type && pattern >= 0 && pattern < step_num && row >= 0 && row < 16 && c >= 0 && c < 4) {
+    const Step *s = &steps[c][pattern];
+    if (s->track >= 1 && s->track <= track_num) {
+      const Row *r = &tracks[(s->track - 1) * 16 + row];
+      if (r->note) {
+        int n = r->note;
+        if (r->opt != OPT_TRANSPOSE || (r->data & 0xf0) == 0) n += s->tr;
+        note = n + 48;   /* note 1 is period 856: C-4 as libxmp names it */
+        if (note < 1) note = 0;
+      }
+      if (r->inst) {
+        ins = r->inst;
+        if (r->opt != OPT_TRANSPOSE || (r->data & 0x0f) == 0) {
+          int t = ins + s->st;
+          if (t >= 1 && t <= 15) ins = t;
+        }
+      }
+      if (r->opt || r->data) { fx = "0123456789ABCDEF"[r->opt & 15]; fxp = r->data; }
+    }
+  }
+  trk_format_cell(cell_buf, sizeof cell_buf, mask, note, ins, -1, fx, fxp);
+  return cell_buf;
+}
+
+/* {"title","type","channels","samples":[],"instruments":[],"orders":[],"patternRows":[]} */
+KEEP const char *trk_info(void) {
+  static const char *names[] = { "", "BP SoundMon 1", "BP SoundMon 2", "BP SoundMon 2.1", "BP SoundMon 3" };
+  char *p = info_buf, *end = info_buf + sizeof info_buf;
+  if (!type) return "{}";
+  p += snprintf(p, end - p, "{\"title\":");
+  trk_json_str(&p, end, title, 26);
+  p += snprintf(p, end - p, ",\"type\":\"%s\",\"channels\":4,\"samples\":[", names[type]);
+  for (int i = 0; i < 15; i++) {
+    if (i) *p++ = ',';
+    trk_json_str(&p, end, inst[i].synth ? "(synth)" : inst[i].name, 24);
+  }
+  p += snprintf(p, end - p, "],\"instruments\":[],\"orders\":[");
+  for (int i = 0; i < step_num && p < end - 64; i++) p += snprintf(p, end - p, "%s%d", i ? "," : "", i);
+  p += snprintf(p, end - p, "],\"patternRows\":[");
+  for (int i = 0; i < step_num && p < end - 64; i++) p += snprintf(p, end - p, "%s16", i ? "," : "");
+  snprintf(p, end - p, "],\"library\":\"SoundMon player from NostalgicPlayer (C port)\"}");
+  return info_buf;
+}
+
+KEEP void trk_set(int param, int value) {
+  if (param == 0) opt_sep = value < 0 ? 0 : value > 100 ? 100 : value;
+  else if (param == 1 && (value != 0) != opt_filter) { opt_filter = value != 0; memset(led_z, 0, sizeof led_z); }
+}
+
+KEEP void trk_close(void) { close_module(); }

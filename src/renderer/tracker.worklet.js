@@ -14,6 +14,7 @@ import libopenmptPromise from './vendor/libopenmpt.worklet.js';
 import createPt2 from './engines/pt2.js';
 import createXmp from './engines/xmp.js';
 import createMikmod from './engines/mikmod.js';
+import createSoundmon from './engines/soundmon.js';
 
 let lib = null;
 // libopenmpt's "interactive" extension (channel mute…) is a struct of function
@@ -44,7 +45,7 @@ const ready = libopenmptPromise().then((m) => {
 });
 
 // The other engines are created on first use (after libopenmpt, whose table hook must not see them)
-const FACTORIES = { pt2: createPt2, xmp: createXmp, mikmod: createMikmod };
+const FACTORIES = { pt2: createPt2, xmp: createXmp, mikmod: createMikmod, soundmon: createSoundmon };
 const instances = {};
 const engineReady = (name) => (FACTORIES[name] ? (instances[name] ||= ready.then(() => FACTORIES[name]())) : ready);
 
@@ -376,12 +377,13 @@ class Pt2Engine {
 }
 
 // ---------------------------------------------------------------------------
-// Engines with the trk_* interface (native/engines/trk): libxmp, libmikmod
+// Engines with the trk_* interface (native/engines/trk): libxmp, libmikmod, BP SoundMon
 // ---------------------------------------------------------------------------
 // Option name -> trk_set parameter of each engine (0 is the stereo separation)
 const TRK_PARAMS = {
   xmp: { interp: 1, paula: 2, mode: 3, vblank: 4 },
-  mikmod: { interp: 1, hq: 2, reverb: 3, surround: 4, lowpass: 5 }
+  mikmod: { interp: 1, hq: 2, reverb: 3, surround: 4, lowpass: 5 },
+  soundmon: { filter: 1 }
 };
 
 class TrkEngine {
