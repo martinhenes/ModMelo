@@ -8738,14 +8738,18 @@ const archivesView = {
     if (this.data && this.data.ok) this.restoreScroll();
   },
 
-  // A search in every archive that can search (the song menu): the Archives screen opens with
-  // the results grouped by archive. composer: remixes of that composer's tunes instead.
+  // A search from the song menu: in the archives ticked in the scope menu, or in every archive
+  // that can search when none is ticked; the Archives screen opens with the results grouped by
+  // archive. composer: remixes of that composer's tunes instead (archives that can do that).
   async searchAll(query, { composer = false } = {}) {
     const q = String(query || '').trim();
     if (!q) return;
     showView('archives');
     if (!this.list) await this.show();
-    const ids = (this.list || []).filter((a) => a.canSearch && (!composer || a.canComposer)).map((a) => a.id);
+    const ticked = new Set(state.settings.arScope || []);
+    const can = (this.list || []).filter((a) => a.canSearch && (!composer || a.canComposer));
+    const mine = can.filter((a) => ticked.has(a.id));
+    const ids = (mine.length ? mine : can).map((a) => a.id);
     if (!ids.length) return;
     $('#arQuery').value = q;
     this.toggleScopeMenu(false);
@@ -8985,21 +8989,23 @@ const archivesView = {
     let i = 0;
     const box = $('#arEntries');
     const keep = box.scrollTop;
-    box.innerHTML = res.groups
+    // An archive that found nothing is left out; when none found anything, one line says so
+    const html = res.groups
       .map((g) => {
         const a = this.archive(g.id) || { name: g.id, mark: '?', color: '#334155' };
         const r = g.res;
+        if (r && r.ok && !r.entries.length) return '';
         const files = r && r.ok ? r.entries.filter((e) => e.kind === 'file').length : 0;
         const count = !r ? T('ar.loading') : !r.ok ? '' : r.pages > 1 ? T('ar.countMore', { n: files }) : T('ar.count', { n: files });
         const more = r && r.ok && r.pages > 1 ? `<button class="link-btn" data-open="${esc(g.id)}">${esc(T('ar.openAll'))} ›</button>` : '';
         const head = `<li class="ar-group"><span class="rl-logo txt" style="background:${esc(a.color)};color:#fff">${esc(a.mark)}</span>${esc(a.name)}<span class="ar-group-n">${esc(count)}</span>${more}</li>`;
         let body = '';
         if (r && !r.ok) body = `<li class="ar-group-msg">${esc(T('ar.error', { error: r.error || '?' }))}</li>`;
-        else if (r && !r.entries.length) body = `<li class="ar-group-msg">${esc(T('ar.empty'))}</li>`;
         else if (r) body = r.entries.map(() => this.rowHtml(res.entries[i], i++)).join('');
         return head + body;
       })
       .join('');
+    box.innerHTML = html || (res.groups.every((g) => g.res) ? `<li class="ar-group-msg">${esc(T('ar.empty'))}</li>` : '');
     box.scrollTop = keep;
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
     this.renderHint();
