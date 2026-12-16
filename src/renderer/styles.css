@@ -528,6 +528,7 @@ symbol .f { fill: currentColor; stroke: none; }
   overflow-wrap: anywhere;
 }
 .np-artist { font-size: 16px; color: var(--accent-2); margin-top: 8px; font-weight: 550; }
+.np-kicker { gap: 7px; margin-bottom: 8px; min-width: 0; }
 .np-album { font-size: 13.5px; color: var(--text-2); margin-top: 4px; }
 .np-artist:empty, .np-album:empty { display: none; }
 .np-format { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
@@ -589,6 +590,8 @@ symbol .f { fill: currentColor; stroke: none; }
 .np-title-row, .radio-title-row { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .np-title-row .np-title, .radio-title-row .radio-title { min-width: 0; }
 .copy-btn { flex: none; opacity: .55; }
+/* On Now playing the copy button sits on the middle of the title's first line */
+.np-title-row .copy-btn { margin-top: calc((1.12 * clamp(20px, 3.2cqi, 34px) - 32px) / 2); }
 .copy-btn svg { width: 15px; height: 15px; }
 .np-title-row:hover .copy-btn, .radio-title-row:hover .copy-btn, .copy-btn:focus-visible { opacity: 1; }
 .ctx-menu {

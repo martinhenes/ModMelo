@@ -3895,8 +3895,10 @@ function nowInfo() {
   if (ri && ri.ok && ri.now && ri.now.title) {
     const radio = radioById(ri.radioId);
     info.title = ri.now.title;
-    info.artist = uniqJoin([ri.now.artist, ri.now.album]) || (radio ? radio.short : '');
+    info.artist = radioArtist(ri.now, radio) || (radio ? radio.short : '');
     info.album = currentStation ? currentStation.name : radio ? radio.name : '';
+    info.station = info.album || (radio ? radio.short : '');
+    info.live = ri.live && ri.live.show && ri.live.show !== ri.now.title ? `${T('radio.live')} · ${ri.live.show}${ri.live.dj ? ` (${ri.live.dj})` : ''}` : '';
     if (ri.now.artwork) info.art = ri.now.artwork;
     if (isFluke73(ri.now.artist, ri.now.title)) info.art = fluke73Art();
   }
@@ -4416,7 +4418,12 @@ function renderNow() {
   renderNowHint();
   $('#npTitle').textContent = info.title;
   $('#npArtist').textContent = info.artist;
-  $('#npAlbum').textContent = [info.album, t && t.year].filter(Boolean).join(' · ');
+  // A radio song: the station goes in a small label above the song, as on the Radio screen's card
+  const kicker = info.station ? [info.station, info.live].filter(Boolean).join(' · ') : '';
+  $('#npKicker').classList.toggle('hidden', !kicker);
+  $('#npKickerText').textContent = kicker;
+  $('#npKickerDot').classList.toggle('hidden', media.paused);
+  $('#npAlbum').textContent = info.station ? '' : [info.album, t && t.year].filter(Boolean).join(' · ');
 
   const badge = $('#npBadge');
   const stream = isStreamSource();
@@ -4909,6 +4916,13 @@ async function loadRadios() {
   refreshRadios();
 }
 
+// A radio song's artist line: the artist and album, without an album that only repeats the station's name
+function radioArtist(now, radio) {
+  const names = radio ? [radio.name, radio.short].filter(Boolean).map((n) => String(n).toLowerCase()) : [];
+  const album = now.album && !names.includes(String(now.album).toLowerCase()) ? now.album : '';
+  return uniqJoin([now.artist, album]);
+}
+
 // "Game · Game" -> "Game" (some radios put the game name in both fields)
 function uniqJoin(parts) {
   const out = [];
@@ -4997,7 +5011,7 @@ function renderRadioDetail() {
     : T('radio.nowPlaying');
   // Loading only until the first answer: a radio that tells nothing about its songs says so
   $('#rTitle').textContent = now && now.title ? now.title : inf ? T('radio.noInfo') : T('radio.loading');
-  $('#rArtist').textContent = now ? uniqJoin([now.artist, now.album]) : '';
+  $('#rArtist').textContent = now ? radioArtist(now, radio) : '';
   $('#rReq').textContent = now && now.requestedBy ? T('radio.requestedBy', { name: now.requestedBy }) : '';
   const listeners = inf && inf.ok ? (inf.listeners ?? (now && now.listeners)) : null;
   $('#rListeners').textContent = listeners != null ? T('radio.listeners', { n: listeners }) : '';
