@@ -15,6 +15,7 @@
                while the music plays and pulled down (STFT, both channels linked)
 
   Messages in:  { p: { …params } }   new parameter values (the full set of the effect)
+                { stop: true }       the effect was switched off: stop processing
   Messages out: { gr: dB }           gain reduction of the limiter, ~ every 25 ms
 */
 
@@ -522,10 +523,12 @@ class FxProcessor extends AudioWorkletProcessor {
     this.zero = new Float32Array(128);
     this.port.onmessage = (e) => {
       if (e.data && e.data.p) this.fx.set(e.data.p);
+      if (e.data && e.data.stop) this.stopped = true;
     };
   }
 
   process(inputs, outputs) {
+    if (this.stopped) return false; // switched off: let the node go
     const out = outputs[0];
     const n = out[0].length;
     const inp = inputs[0] || [];

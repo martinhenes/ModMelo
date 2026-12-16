@@ -16,7 +16,8 @@
     streams without CORS     their capture is silent: they play without plugins
 
   The DSP of most effects is in fx.worklet.js; the equalizer, compressor, reverb and
-  convolution use Web Audio nodes.
+  convolution use Web Audio nodes. An effect that is switched off is taken apart, so it
+  costs nothing.
 
   Settings: fxOn (master switch) and fx = { order: [id], on: { id: bool }, p: { id: params } }.
   A custom impulse response for Convolution stays on this device (IndexedDB).
@@ -384,7 +385,7 @@ const FX = (() => {
       }
     }
     const chain = ids.filter((id) => nodes[id]);
-    if (chain.join() === wired.join()) return;
+    if (chain.join() === wired.join()) return dropUnused(chain);
     const t = ctx.currentTime;
     outNode.gain.cancelScheduledValues(t);
     outNode.gain.setTargetAtTime(0, t, 0.006);
@@ -401,7 +402,27 @@ const FX = (() => {
     wired = chain;
     outNode.gain.cancelScheduledValues(ctx.currentTime);
     outNode.gain.setTargetAtTime(1, ctx.currentTime, 0.01);
+    dropUnused(chain);
     routeAll();
+  }
+
+  // Built-in effects that are off are taken apart: a worklet would keep running and a
+  // convolver keep convolving. Made again when switched on. (VST plug-ins keep their node:
+  // removing one has its own way.)
+  function dropUnused(chain) {
+    for (const id of Object.keys(nodes)) {
+      if (chain.includes(id) || isVst(id)) continue;
+      const n = nodes[id];
+      delete nodes[id];
+      try {
+        n.in.disconnect();
+        n.out.disconnect();
+        if (n.node && n.node.port) n.node.port.postMessage({ stop: true });
+        if (n.conv) n.conv.buffer = null;
+      } catch {
+        /* already apart */
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
