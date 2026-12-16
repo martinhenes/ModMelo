@@ -778,6 +778,7 @@ I18N.add('pl', {
   'eng.pt3': "Odtwarzacz Pro Tracker 3 na emulatorze AY/YM Ayumi",
   'eng.ayreg': "Zrzuty rejestrów AY z ZX Spectrum (PSG, VTX) i FXM Fuxofta na emulatorze Ayumi",
   'eng.hively': "Odtwarzacz HivelyTracker / AHX",
+  'eng.soundmon': "SoundMon 1, 2 i 3 Briana Postmy (port odtwarzacza z NostalgicPlayera) z mikserem Pauli",
   'eng.stsound': "Zrzuty rejestrów YM z Atari ST",
   'eng.psgplay': "SNDH z Atari ST z emulacją 68000 + YM2149",
   'eng.adplug': "Muzyka AdLib na emulowanym OPL2/OPL3",

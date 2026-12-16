@@ -781,6 +781,7 @@ I18N.add('nb', {
   'eng.pt3': 'Pro Tracker 3-avspiller på Ayumi AY/YM-emulatoren',
   'eng.ayreg': 'ZX Spectrum AY-registerdumper (PSG, VTX) og Fuxofts FXM på Ayumi-emulatoren',
   'eng.hively': 'Avspilleren for HivelyTracker / AHX',
+  'eng.soundmon': 'Brian Postmas SoundMon 1, 2 og 3 (portert fra NostalgicPlayer) med en Paula-mikser',
   'eng.stsound': 'Atari ST YM-registerdumper',
   'eng.psgplay': 'Atari ST SNDH med 68000- og YM2149-emulering',
   'eng.adplug': 'AdLib-musikk på en emulert OPL2/OPL3',

@@ -778,6 +778,7 @@ I18N.add('el', {
   'eng.pt3': "Αναπαραγωγή Pro Tracker 3 με τον εξομοιωτή AY/YM Ayumi",
   'eng.ayreg': "Καταγραφές καταχωρητών AY του ZX Spectrum (PSG, VTX) και το FXM του Fuxoft στον εξομοιωτή Ayumi",
   'eng.hively': "Ο player του HivelyTracker / AHX",
+  'eng.soundmon': "SoundMon 1, 2 και 3 του Brian Postma (μεταφορά του player του NostalgicPlayer) με μίκτη Paula",
   'eng.stsound': "Καταγραφές καταχωρητών YM από το Atari ST",
   'eng.psgplay': "SNDH του Atari ST με εξομοίωση 68000 + YM2149",
   'eng.adplug': "Μουσική AdLib σε εξομοιωμένο OPL2/OPL3",

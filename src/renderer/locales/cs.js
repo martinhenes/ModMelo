@@ -762,6 +762,7 @@ I18N.add('cs', {
   'eng.pt3': "Přehrávač Pro Trackeru 3 s emulátorem AY/YM Ayumi",
   'eng.ayreg': "Záznamy registrů AY ze ZX Spectra (PSG, VTX) a Fuxoftovo FXM na emulátoru Ayumi",
   'eng.hively': "Přehrávač HivelyTrackeru / AHX",
+  'eng.soundmon': "SoundMon 1, 2 a 3 Briana Postmy (port přehrávače z NostalgicPlayeru) s mixérem Pauly",
   'eng.stsound': "Záznamy registrů YM z Atari ST",
   'eng.psgplay': "Atari ST SNDH s emulací 68000 + YM2149",
   'eng.adplug': "Hudba pro AdLib na emulovaném OPL2/OPL3",

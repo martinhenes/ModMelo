@@ -376,6 +376,7 @@ const ENGINE_LIBS = {
   stsound: 'StSound (Leonard)',
   tfmx: 'libtfmxaudiodecoder 1.0.14',
   asap: 'ASAP 8.0.1',
+  soundmon: 'SoundMon player from NostalgicPlayer (C port)',
   pt3: 'pt3player (Volutar) · Ayumi',
   ayreg: 'Ayumi · LH5 (StSound)',
   psgplay: 'psgplay 1.0.1',
@@ -2594,6 +2595,15 @@ const CHIP_ENGINES = {
   stsound: {
     name: 'StSound',
     lib: ENGINE_LIBS.stsound,
+  soundmon: {
+    name: 'BP SoundMon',
+    lib: ENGINE_LIBS.soundmon,
+    desc: 'eng.soundmon',
+    opts: [
+      { key: 'pan', id: 1, label: 'ep.stereo', kind: 'range', def: 50, min: 0, max: 100, step: 5, hint: 'ep.panHint' },
+      { key: 'filter', id: 2, label: 'ep.amigaFilter', kind: 'toggle', def: false, hint: 'ep.amigaFilterHint' }
+    ]
+  },
     desc: 'eng.stsound',
     opts: [{ key: 'lowpass', id: 1, label: 'ep.lowpass', kind: 'toggle', def: true, hint: 'ep.ymLowpassHint' }]
   },

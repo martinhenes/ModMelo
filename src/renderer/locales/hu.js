@@ -778,6 +778,7 @@ I18N.add('hu', {
   'eng.pt3': "Pro Tracker 3 lejátszó az Ayumi AY/YM emulátorral",
   'eng.ayreg': "ZX Spectrum AY-regiszterfelvételek (PSG, VTX) és Fuxoft FXM-je az Ayumi emulátoron",
   'eng.hively': "A HivelyTracker / AHX lejátszó",
+  'eng.soundmon': "Brian Postma SoundMon 1, 2 és 3 formátuma (a NostalgicPlayer lejátszójának portja) Paula keverővel",
   'eng.stsound': "Atari ST YM regiszter-mentések",
   'eng.psgplay': "Atari ST SNDH 68000 + YM2149 emulációval",
   'eng.adplug': "AdLib zene emulált OPL2/OPL3 chipen",

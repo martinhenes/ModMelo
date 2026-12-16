@@ -759,6 +759,7 @@ I18N.add('de', {
   'eng.pt3': "Pro-Tracker-3-Replayer mit dem AY/YM-Emulator Ayumi",
   'eng.ayreg': "AY-Registeraufzeichnungen vom ZX Spectrum (PSG, VTX) und Fuxofts FXM auf dem Ayumi-Emulator",
   'eng.hively': "Der HivelyTracker-/AHX-Replayer",
+  'eng.soundmon': "Brian Postmas SoundMon 1, 2 und 3 (Port des NostalgicPlayer-Players) mit Paula-Mixer",
   'eng.stsound': "YM-Registermitschnitte vom Atari ST",
   'eng.psgplay': "Atari-ST-SNDH mit 68000- und YM2149-Emulation",
   'eng.adplug': "AdLib-Musik auf einem emulierten OPL2/OPL3",

@@ -60,6 +60,7 @@ compiled to WebAssembly (see [native/](native/)).
 | Atari ST | ym | StSound (Leonard) |
 | Atari ST | sndh | psgplay 1.0.1 (68000 + YM2149 emulation) |
 | Amiga | hvl ahx thx | HivelyTracker replayer 1.9 |
+| Amiga | BP SoundMon 1, 2 and 3: bp bp1 bp2 bp3 (also as a `bp.` / `bp3.` prefix) | SoundMon player from NostalgicPlayer (Thomas Neumann), ported to C |
 | Amiga | Hippel TFMX: hip sog, COSO: hipc soc, 7V: hip7 s7g · Future Composer: fc fc3 fc4 fc13 fc14 smod · MCMD · Huelsbeck TFMX: mdat tfx tfm tfmx (+ smpl / sam sample file) · Dynamic Synthesizer: dns | libtfmxaudiodecoder 1.0.14 |
 | Audio | mp3 ogg opus flac wav m4a aac | built into the webview |
 | Audio | mp1 mp2 · wv · spx · qoa | minimp3 · WavPack 5.9 · Speex 1.2.1 · QOA |
@@ -229,7 +230,7 @@ exported to that format. WAV and AIFF, and the MP4 (.m4a) container for AAC and 
 
 Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL-2.0-or-later, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0,
 the export encoders LAME 3.100 and FAAC 2.2 LGPL and Apple's ALAC encoder Apache-2.0, the rest
-(HivelyTracker, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi, libFLAC, libopus, libvorbis) BSD/MIT/CC0. A distributed build of the app with these
+(HivelyTracker, the SoundMon player from NostalgicPlayer, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi, libFLAC, libopus, libvorbis) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).
 
 ### Instrument detection
