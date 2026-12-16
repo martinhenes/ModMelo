@@ -65,6 +65,7 @@ static int startPlayer(void)
 	for (int c = 0; c < TRK_MAX_CH && c < mi.mod->chn; c++) xmp_channel_mute(ctx, c, muted[c]);
 	tickLen = tickPos = 0;
 	ended = 0;
+	playedSec = 0; /* a new module or a seek starts from 0 (trk_seek then sets its time) */
 	curOrder = curPattern = curRow = 0;
 	memset(vu, 0, sizeof vu);
 	return 0;

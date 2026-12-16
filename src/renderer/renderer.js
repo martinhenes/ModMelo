@@ -188,6 +188,8 @@ class TrackerEngine extends EventTarget {
 
   onMessage(d) {
     if (d.cmd === 'pos') {
+      // Positions of the previous module may still be on their way while the next one loads
+      if (this._load) return;
       this._t = d.t;
       this.pos = d;
       this.emit('position');
@@ -200,6 +202,7 @@ class TrackerEngine extends EventTarget {
       this._patGen++;
       this.meta = d.meta;
       this._dur = d.meta.duration || NaN;
+      this._t = 0;
       this.loaded = true;
       if (this._load) this._load.resolve(d.meta);
       this._load = null;
@@ -373,10 +376,10 @@ const ENGINE_LIBS = {
   sidplayfp: 'libsidplayfp 3.1.2 · reSIDfp 1.3.0',
   adplug: 'AdPlug 2.4',
   hively: 'HivelyTracker replayer 1.9',
+  soundmon: 'SoundMon player from NostalgicPlayer (C port)',
   stsound: 'StSound (Leonard)',
   tfmx: 'libtfmxaudiodecoder 1.0.14',
   asap: 'ASAP 8.0.1',
-  soundmon: 'SoundMon player from NostalgicPlayer (C port)',
   pt3: 'pt3player (Volutar) · Ayumi',
   ayreg: 'Ayumi · LH5 (StSound)',
   psgplay: 'psgplay 1.0.1',
@@ -2592,9 +2595,6 @@ const CHIP_ENGINES = {
       { key: 'stereo', id: 1, label: 'ep.stereo', kind: 'select', def: 0, options: [[0, 'opt.mono'], [1, '=25 %'], [2, '=50 %'], [3, '=75 %'], [4, '=100 %']] }
     ]
   },
-  stsound: {
-    name: 'StSound',
-    lib: ENGINE_LIBS.stsound,
   soundmon: {
     name: 'BP SoundMon',
     lib: ENGINE_LIBS.soundmon,
@@ -2604,6 +2604,9 @@ const CHIP_ENGINES = {
       { key: 'filter', id: 2, label: 'ep.amigaFilter', kind: 'toggle', def: false, hint: 'ep.amigaFilterHint' }
     ]
   },
+  stsound: {
+    name: 'StSound',
+    lib: ENGINE_LIBS.stsound,
     desc: 'eng.stsound',
     opts: [{ key: 'lowpass', id: 1, label: 'ep.lowpass', kind: 'toggle', def: true, hint: 'ep.ymLowpassHint' }]
   },
