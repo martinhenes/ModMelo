@@ -125,6 +125,8 @@ module.exports = {
   hosts: ['zxart.ee', 'music.zxart.ee'],
   canSearch: true,
   canComposer: true,
+  // By year: the API's own filter (the year the tune was written)
+  canYear: true,
 
   async list(ctx, path = '', page = 1) {
     if (!path) {
@@ -149,14 +151,17 @@ module.exports = {
 
   // Title search (title and the title inside the file); by composer: the composers whose
   // nickname or real name matches, then their tunes, best rated first
-  async search(ctx, q, page = 1, { composer = false } = {}) {
+  // year: only tunes of those years (zxMusicYear takes a list); without a text, all of them
+  async search(ctx, q, page = 1, { composer = false, year = null } = {}) {
     const text = clean(q);
-    if (!text) return { entries: [], page: 1, pages: 1 };
-    if (!composer) return tunes(ctx, { order: 'votes,desc', filter: `zxMusicTitleSearch=${text}` }, page);
+    const years = year ? `zxMusicYear=${Array.from({ length: year.to - year.from + 1 }, (_, i) => year.from + i).join(',')}` : '';
+    const withYears = (f) => [f, years].filter(Boolean).join(';');
+    if (!text) return years ? tunes(ctx, { order: 'votes,desc', filter: withYears('zxMusicAll') }, page) : { entries: [], page: 1, pages: 1 };
+    if (!composer) return tunes(ctx, { order: 'votes,desc', filter: withYears(`zxMusicTitleSearch=${text}`) }, page);
     const { items } = await query(ctx, { export: 'author', limit: 50, start: 0, order: 'title,asc', filter: `authorSearch=${text};authorOfItemType=authorMusic` });
     if (!items.length) return { entries: [], page: 1, pages: 1 };
     const dirs = items.map(authorEntry);
-    const res = await tunes(ctx, { order: 'votes,desc', filter: `authorId=${items.slice(0, 20).map((a) => a.id).join(',')}` }, page);
+    const res = await tunes(ctx, { order: 'votes,desc', filter: withYears(`authorId=${items.slice(0, 20).map((a) => a.id).join(',')}`) }, page);
     return { ...res, entries: page === 1 ? [...dirs, ...res.entries] : res.entries };
   }
 };

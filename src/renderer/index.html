@@ -362,6 +362,14 @@
                   <div class="ar-scope-list" id="arScopeList"></div>
                   <div class="ar-scope-sep"></div>
                   <label class="ar-scope-opt"><input type="checkbox" id="arComposer" /> <span><span data-i18n="ar.composer">Composer only</span><span class="ar-scope-hint" data-i18n="ar.composerHint">Music written by the artist, not remixes the artist made of others</span></span></label>
+                  <div class="ar-scope-sep"></div>
+                  <div class="ar-scope-year">
+                    <label for="arYear" data-i18n="ar.year">Year</label>
+                    <input type="text" id="arYear" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="11" placeholder="1985-1990" data-i18n-placeholder="ar.yearPh" />
+                    <button type="button" class="link-btn" id="arYearNow" data-i18n="ar.thisYear">This year</button>
+                    <button type="button" class="icon-btn ar-year-clear hidden" id="arYearClear" title="Any year" data-i18n-title="ar.anyYear" aria-label="Any year"><svg><use href="#i-x"/></svg></button>
+                  </div>
+                  <span class="ar-scope-hint" data-i18n="ar.yearHint">Only archives that know dates: when a remix was published (Amiga Remix, KWED) or the year a tune was written (ZXArt, ASMA). The search text may stay empty.</span>
                 </div>
               </form>
               <button class="btn" id="arAddAll"><svg><use href="#i-plus"/></svg><span data-i18n="ar.addAll">Add all</span></button>

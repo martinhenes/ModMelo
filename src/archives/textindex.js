@@ -91,11 +91,14 @@ const prettyPath = (p) => p.replace(/_/g, ' ').split('/').filter(Boolean).join('
     opts.keep(name) -> false to leave a file out (e.g. not music)
     opts.field(rec) -> the text the query must match (default: path and text); e.g. only the
                        artist folder when searching by composer
+    opts.filter(rec) -> false to leave a record out (e.g. not of the years searched); with a
+                       filter the query may be empty
 */
 async function searchIndex(ctx, spec, query, page, parse, opts) {
   if (typeof ctx.indexText !== 'function') throw new Error('search is not available here');
   const m = matcher(query);
-  if (!m.words.length) return { entries: [], page: 1, pages: 1 };
+  // opts.filter(rec): only records it accepts; with one, an empty query lists them all
+  if (!m.words.length && !opts.filter) return { entries: [], page: 1, pages: 1 };
   const files = [];
   const dirs = new Map();
   let total = 0;
@@ -104,6 +107,7 @@ async function searchIndex(ctx, spec, query, page, parse, opts) {
   for await (const line of lines(ctx.indexText(spec))) {
     const rec = parse(line);
     if (!rec || !rec.path) continue;
+    if (opts.filter && !opts.filter(rec)) continue;
     if (!m.test(opts.field ? opts.field(rec) || '' : rec.path + (rec.text ? ' ' + rec.text : ''))) continue;
     const slash = rec.path.lastIndexOf('/');
     const name = rec.path.slice(slash + 1);

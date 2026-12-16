@@ -25,6 +25,7 @@ const formats = require('../shared/formats');
 const { playableName } = require('./unpack');
 const { matcher } = require('./textindex');
 const { ratingFor } = require('./ratings');
+const { cleanYears } = require('./years');
 
 const CACHE_MS = 5 * 60 * 1000;
 const PACKAGES = new Set(['lha', 'lzh', 'zip']);
@@ -94,7 +95,8 @@ function createArchives(ctx) {
         mark: p.mark || p.name.slice(0, 2),
         color: p.color || '#334155',
         canSearch: typeof p.search === 'function' && !!p.canSearch,
-        canComposer: typeof p.search === 'function' && !!p.canComposer
+        canComposer: typeof p.search === 'function' && !!p.canComposer,
+        canYear: typeof p.search === 'function' && !!p.canYear
       }));
     },
 
@@ -121,15 +123,20 @@ function createArchives(ctx) {
     },
 
     // opts.composer: only music by a composer whose name matches (providers with canComposer)
+    // opts.year: { from, to }, only music of those years (providers with canYear); with a
+    // year the query may be empty (everything of those years)
     async search(id, query, page = 1, opts = {}) {
       const p = byId(id);
       if (!p || typeof p.search !== 'function') return { ok: false, error: 'search not available' };
       const q = String(query || '').trim().slice(0, 100);
-      if (!q) return { ok: true, archiveId: id, page: 1, pages: 1, entries: [] };
-      const composer = !!(opts && opts.composer) && !!p.canComposer;
+      const year = p.canYear ? cleanYears(opts && opts.year) : null;
+      if (!q && !year) return { ok: true, archiveId: id, page: 1, pages: 1, entries: [] };
+      const composer = !!q && !!(opts && opts.composer) && !!p.canComposer;
       const sopts = composer ? { composer, matches: matcher(q).test } : {};
+      if (year) sopts.year = year;
+      const yk = year ? `${year.from}-${year.to}` : '';
       try {
-        return clean(await cached(`${id}|?${q}|${composer ? 'c' : ''}|${page}`, () => p.search(ctx, q, Number(page) || 1, sopts)), p);
+        return clean(await cached(`${id}|?${q}|${composer ? 'c' : ''}|${yk}|${page}`, () => p.search(ctx, q, Number(page) || 1, sopts)), p);
       } catch (err) {
         return { ok: false, archiveId: id, error: String((err && err.message) || err) };
       }

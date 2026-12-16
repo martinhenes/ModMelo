@@ -44,6 +44,7 @@ const state = {
     instDetect: false, // the instrument detection tab is offered (experimental; off: nothing of it runs)
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
+    arYear: '', // archive search only music of these years: '2026' or '1985-1990' ('' any year)
     arHintSeen: false, // the archive's left / right click hint was dismissed
     npHintSeen: false, // the Now Playing hint for the song menu (right click) was dismissed
     arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
@@ -1273,7 +1274,7 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer',
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx'];
 
 const syncView = {
@@ -3928,6 +3929,19 @@ const searchSites = () => {
   const own = state.settings.searchSites;
   return Array.isArray(own) ? own.filter((s) => s && s.name && validSearchUrl(s.url)) : SEARCH_SITES;
 };
+// Archive search by year: '2026', '1985-1990', '1985–90' -> { from, to }, or null
+function parseYears(str) {
+  const m = /^\s*(\d{4})\s*(?:[-–—.]+\s*(\d{2,4}))?\s*$/.exec(String(str || ''));
+  if (!m) return null;
+  const from = Number(m[1]);
+  let to = m[2] ? Number(m[2]) : from;
+  if (m[2] && m[2].length === 2) to = Math.floor(from / 100) * 100 + to;
+  if (m[2] && m[2].length === 3) return null;
+  const y = from <= to ? { from, to } : { from: to, to: from };
+  return y.from >= 1950 && y.to <= 2100 ? y : null;
+}
+const yearsText = (y) => (y ? (y.from === y.to ? String(y.from) : `${y.from}–${y.to}`) : '');
+
 const validSearchUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u.trim()) && u.includes('{q}');
 
 // "Original: X" (Remix.Kwed.Org) or "Original by X" (Amiga Remix) in a song's info line
@@ -8746,15 +8760,16 @@ const archivesView = {
     if (!q) return;
     showView('archives');
     if (!this.list) await this.show();
+    const year = parseYears(state.settings.arYear);
     const ticked = new Set(state.settings.arScope || []);
-    const can = (this.list || []).filter((a) => a.canSearch && (!composer || a.canComposer));
+    const can = (this.list || []).filter((a) => a.canSearch && (!composer || a.canComposer) && (!year || a.canYear));
     const mine = can.filter((a) => ticked.has(a.id));
     const ids = (mine.length ? mine : can).map((a) => a.id);
     if (!ids.length) return;
     $('#arQuery').value = q;
     this.toggleScopeMenu(false);
-    if (ids.length > 1) this.go({ query: q, label: q, composer, multi: ids });
-    else this.go({ query: q, label: q, composer, archiveId: ids[0] });
+    if (ids.length > 1) this.go({ query: q, label: q, composer, year, multi: ids });
+    else this.go({ query: q, label: q, composer, year, archiveId: ids[0] });
   },
 
   // Scroll position of the open level (each level keeps its own, see go/back)
@@ -8792,24 +8807,43 @@ const archivesView = {
     return ids.length ? ids : this.sel ? [this.sel] : [];
   },
 
+  // With a year: those of scope() that know dates, or else every archive that does
+  yearScope() {
+    const ids = this.scope().filter((id) => (this.archive(id) || {}).canYear);
+    return ids.length ? ids : (this.list || []).filter((a) => a.canSearch && a.canYear).map((a) => a.id);
+  },
+
   renderScope() {
     const ids = this.scope();
     const ticked = new Set(ids);
+    const year = parseYears(state.settings.arYear);
+    // With a year, archives without dates are dimmed: the search leaves them out
     $('#arScopeList').innerHTML = (this.list || [])
       .filter((a) => a.canSearch)
-      .map((a) => `<label class="ar-scope-opt"><input type="checkbox" data-scope="${esc(a.id)}"${ticked.has(a.id) ? ' checked' : ''} /> <span>${esc(a.name)}</span></label>`)
+      .map((a) => `<label class="ar-scope-opt${year && !a.canYear ? ' no-year' : ''}"${year && !a.canYear ? ` title="${esc(T('ar.noYear'))}"` : ''}><input type="checkbox" data-scope="${esc(a.id)}"${ticked.has(a.id) ? ' checked' : ''} /> <span>${esc(a.name)}</span></label>`)
       .join('');
     $('#arComposer').checked = !!state.settings.arComposer;
-    const n = ids.length;
+    if (document.activeElement !== $('#arYear')) $('#arYear').value = state.settings.arYear || '';
+    $('#arYear').classList.remove('invalid');
+    $('#arYearClear').classList.toggle('hidden', !state.settings.arYear);
+    const n = year ? this.yearScope().length : ids.length;
     $('#arScopeN').textContent = String(n);
     $('#arScopeN').classList.toggle('hidden', n < 2);
-    $('#arScopeBtn').classList.toggle('on', n > 1 || !!state.settings.arComposer);
-    $('#arQuery').placeholder = n > 1 ? T('ar.searchN', { n }) : state.settings.arComposer ? T('ar.searchComposer') : T('ar.searchPh');
+    $('#arScopeBtn').classList.toggle('on', n > 1 || !!state.settings.arComposer || !!year);
+    $('#arQuery').placeholder = year
+      ? T('ar.searchYear', { years: yearsText(year) })
+      : n > 1 ? T('ar.searchN', { n }) : state.settings.arComposer ? T('ar.searchComposer') : T('ar.searchPh');
   },
 
   toggleScopeMenu(open = $('#arScope').classList.contains('hidden')) {
     if (open) this.renderScope();
     $('#arScope').classList.toggle('hidden', !open);
+    // In a short window the menu scrolls instead of going under the player
+    if (open) {
+      const menu = $('#arScope');
+      const bottom = ($('#player') && $('#player').getBoundingClientRect().top) || window.innerHeight;
+      menu.style.maxHeight = `${Math.max(160, bottom - menu.getBoundingClientRect().top - 10)}px`;
+    }
     $('#arScopeBtn').setAttribute('aria-expanded', String(open));
   },
 
@@ -8863,14 +8897,14 @@ const archivesView = {
     const a = this.archive(this.cur.archiveId || this.sel);
     if (!a) return;
     const token = ++this.loadToken;
-    const { path, page, query, composer } = this.cur;
+    const { path, page, query, composer, year } = this.cur;
     $('#arStatus').textContent = T('ar.loading');
     this.restoring = true; // clearing the list scrolls it to the top: not the user's doing
     $('#arEntries').innerHTML = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
     this.renderBar();
-    const res = query ? await api.archiveSearch(a.id, query, page, { composer: !!composer }) : await api.archiveBrowse(a.id, path, page);
+    const res = query || year ? await api.archiveSearch(a.id, query || '', page, { composer: !!composer, year }) : await api.archiveBrowse(a.id, path, page);
     if (token !== this.loadToken) return;
     if (res && res.ok) for (const e of res.entries) e.archiveId ||= a.id;
     this.data = res;
@@ -8888,7 +8922,7 @@ const archivesView = {
   // fill in as the answers come (archives with a file index may first download it)
   async loadMulti() {
     const token = ++this.loadToken;
-    const { query, composer, multi } = this.cur;
+    const { query, composer, multi, year } = this.cur;
     $('#arStatus').textContent = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
@@ -8905,7 +8939,7 @@ const archivesView = {
     publish();
     await Promise.all(
       groups.map(async (g) => {
-        g.res = (await api.archiveSearch(g.id, query, 1, { composer: !!composer }).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
+        g.res = (await api.archiveSearch(g.id, query || '', 1, { composer: !!composer, year }).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
         publish();
       })
     );
@@ -8917,10 +8951,11 @@ const archivesView = {
   renderBar() {
     const a = this.archive();
     const name = (s) => {
-      if (!s.query) return s.label;
+      if (!s.query && !s.year) return s.label;
       // A search opened from combined results names its archive
       const where = !s.multi && s.archiveId && (s.fromMulti || s.archiveId !== this.sel) ? ` · ${(this.archive(s.archiveId) || {}).name || ''}` : '';
-      return `${T(s.composer ? 'ar.resultsComposer' : 'ar.results')}: “${s.query}”${where}`;
+      const what = s.query ? `${T(s.composer ? 'ar.resultsComposer' : 'ar.results')}: “${s.query}”` : T('ar.yearResults');
+      return `${what}${s.year ? ` · ${yearsText(s.year)}` : ''}${where}`;
     };
     const levels = [
       { label: a ? a.name : '', at: 0 },
@@ -9114,8 +9149,8 @@ const archivesView = {
       const add = ev.target.closest('[data-add]');
       const row = ev.target.closest('[data-i]');
       const open = ev.target.closest('[data-open]');
-      if (open && this.cur.query) {
-        this.go({ query: this.cur.query, label: this.cur.query, composer: this.cur.composer, archiveId: open.dataset.open, fromMulti: true });
+      if (open && (this.cur.query || this.cur.year)) {
+        this.go({ query: this.cur.query, label: this.cur.query, composer: this.cur.composer, year: this.cur.year, archiveId: open.dataset.open, fromMulti: true });
         return;
       }
       if (!row || !this.data) return;
@@ -9160,19 +9195,45 @@ const archivesView = {
       ev.preventDefault();
       this.toggleScopeMenu(false);
       const q = $('#arQuery').value.trim();
-      if (!q) return;
-      const ids = this.scope();
-      const composer = !!state.settings.arComposer;
-      if (ids.length > 1) this.go({ query: q, label: q, composer, multi: ids });
-      else if (ids.length) this.go({ query: q, label: q, composer, archiveId: ids[0] });
+      const year = parseYears(state.settings.arYear);
+      // With a year the text may be empty: everything of those years
+      if (!q && !year) return;
+      const ids = year ? this.yearScope() : this.scope();
+      const composer = !!q && !!state.settings.arComposer;
+      if (ids.length > 1) this.go({ query: q, label: q, composer, year, multi: ids });
+      else if (ids.length) this.go({ query: q, label: q, composer, year, archiveId: ids[0] });
     });
+    // Enter searches from the text and from the year (a form with two text fields and no
+    // submit button is not sent by Enter on its own)
+    for (const id of ['#arQuery', '#arYear']) {
+      $(id).addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' || ev.isComposing) return;
+        ev.preventDefault();
+        $('#arSearch').requestSubmit();
+      });
+    }
     $('#arScopeBtn').addEventListener('click', () => this.toggleScopeMenu());
     // Tick every searchable archive, or clear the list (back to the open archive alone)
     const setScope = (ids) => { setSetting('arScope', ids); this.renderScope(); this.renderList(); };
     $('#arScopeAll').addEventListener('click', () => setScope((this.list || []).filter((a) => a.canSearch).map((a) => a.id)));
     $('#arScopeNone').addEventListener('click', () => setScope([]));
+    // Year: saved while typed when it reads as years (or is cleared); marked when it does not
+    const setYear = (v) => {
+      setSetting('arYear', v);
+      this.renderScope();
+      this.renderList();
+    };
+    $('#arYear').addEventListener('input', (ev) => {
+      const v = ev.target.value.trim();
+      const ok = !v || !!parseYears(v);
+      ev.target.classList.toggle('invalid', !ok);
+      if (ok && v !== (state.settings.arYear || '')) setYear(v);
+    });
+    $('#arYearNow').addEventListener('click', () => setYear(String(new Date().getFullYear())));
+    $('#arYearClear').addEventListener('click', () => setYear(''));
     $('#arScope').addEventListener('change', (ev) => {
       const t = ev.target;
+      if (t.id === 'arYear') return;
       if (t.id === 'arComposer') setSetting('arComposer', t.checked);
       else if (t.dataset.scope) {
         const ids = [...$$('#arScopeList [data-scope]')].filter((x) => x.checked).map((x) => x.dataset.scope);

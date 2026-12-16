@@ -9,6 +9,7 @@
 */
 const dirIndex = require('./dirindex');
 const { searchIndex } = require('../textindex');
+const { firstYear, inYears } = require('../years');
 
 const BASE = 'https://asma.atari.org/asma/';
 const INDEX = { key: 'asma-asmadb', urls: ['https://asma.atari.org/asmadb/asmadb.js'], kind: 'plain', encoding: 'utf-8', maxAgeDays: 7 };
@@ -38,8 +39,10 @@ module.exports = {
 
   canSearch: true,
   canComposer: true,
+  // By year: the tune's "date" (the year it was written)
+  canYear: true,
   // Title, author and path; by composer only the author field
-  search(ctx, query, page = 1, { composer = false } = {}) {
+  search(ctx, query, page = 1, { composer = false, year = null } = {}) {
     return searchIndex(ctx, INDEX, query, page, (line) => {
       const i = line.indexOf('{"filePath"');
       if (i < 0 || i > 3) return null;
@@ -53,6 +56,7 @@ module.exports = {
       const author = authorOf(r.author);
       return {
         path: r.filePath,
+        year: firstYear(r.date),
         size: Number(r.fileSize) || null,
         text: `${r.title || ''} ${author}`,
         author,
@@ -66,6 +70,6 @@ module.exports = {
           if (author && author !== '?') entry.artist = author;
         }
       };
-    }, { base: BASE, field: composer ? (rec) => rec.author : null });
+    }, { base: BASE, field: composer ? (rec) => rec.author : null, filter: year ? (rec) => inYears(rec.year, year) : null });
   }
 };

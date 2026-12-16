@@ -2125,7 +2125,7 @@ dialog input:focus { border-color: var(--accent); }
 .ar-scope-btn { position: relative; }
 .ar-scope-btn.on { color: var(--accent); }
 .ar-scope-n { position: absolute; top: 1px; right: 0; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; }
-.ar-scope { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 270px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 6px; }
+.ar-scope { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 270px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior: contain; }
 .ar-scope-list { display: flex; flex-direction: column; gap: 2px; }
 .ar-scope-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ar-scope-all { display: flex; gap: 10px; }
@@ -2135,6 +2135,13 @@ dialog input:focus { border-color: var(--accent); }
 .ar-scope-opt input { accent-color: var(--accent); margin: 2px 0 0; flex: none; }
 .ar-scope-hint { display: block; color: var(--text-3); font-size: 11px; margin-top: 1px; }
 .ar-scope-sep { height: 1px; background: var(--line-2); margin: 2px 0; }
+.ar-scope-year { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 2px; }
+.ar-scope-year input { width: 96px; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font: inherit; font-family: var(--mono); font-size: 12px; }
+.ar-scope-year input.invalid { border-color: var(--danger); }
+.ar-scope-year .link-btn { font-size: 11.5px; }
+.ar-year-clear { width: 22px; height: 22px; margin-left: auto; }
+.ar-year-clear svg { width: 13px; height: 13px; }
+.ar-scope-opt.no-year { opacity: .45; }
 .ar-group { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px; font-size: 12px; font-weight: 650; color: var(--text-2); position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .ar-group .rl-logo { width: 20px; height: 20px; border-radius: 5px; font-size: 8.5px; flex: none; }
 .ar-group .ar-group-n { font-weight: 400; color: var(--text-3); }

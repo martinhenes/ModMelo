@@ -1,5 +1,6 @@
 'use strict';
 const { decode, text, maxPage } = require('../html');
+const { byDate } = require('../years');
 
 const BASE = 'https://www.amigaremix.com';
 
@@ -21,17 +22,24 @@ module.exports = {
   canSearch: true,
   // By composer: remixes of the composer's tunes ("Original by …"), not remixes the composer made
   canComposer: true,
+  // By year: the date the remix was published here (lists are newest first)
+  canYear: true,
   // The site's own search (title, artist and the original tune), same page layout
-  async search(ctx, query, page = 1, { composer = false, matches } = {}) {
-    const res = await this.parse(ctx, `${BASE}/?q=${encodeURIComponent(query)}&p=${page}`, page);
-    if (composer && matches) res.entries = res.entries.filter((e) => matches(e.info.replace(/^Original by\s*/i, '')));
+  async search(ctx, query, page = 1, { composer = false, matches, year = null } = {}) {
+    const at = (p) => this.parse(ctx, `${BASE}/?q=${encodeURIComponent(query)}&p=${p}`, p);
+    const res = year ? await byDate(at, year) : await at(page);
+    if (composer && matches) res.entries = res.entries.filter((e) => matches(e.composer));
     return res;
   },
 
   async parse(ctx, url, page) {
     const html = await ctx.fetchText(url);
     const entries = [];
-    for (const m of html.matchAll(/<a href="(\/listen\/[^"]+)" class="surfer"([^>]*)>/g)) {
+    // One row per remix: the date it was published ("2026-12-06"), then the link
+    for (const row of html.split(/<tr class="remix"/).slice(1)) {
+      const m = /<a href="(\/listen\/[^"]+)" class="surfer"([^>]*)>/.exec(row);
+      if (!m) continue;
+      const date = /class="scroll-target"><\/a>\s*(\d{4})-(\d{2})-(\d{2})/.exec(row);
       const attr = (k) => {
         const a = new RegExp(`data-${k}="([^"]*)"`).exec(m[2]);
         return a ? decode(a[1]).trim() : '';
@@ -40,13 +48,15 @@ module.exports = {
       const artist = attr('track-artist');
       const original = text(decode(attr('title')).split(/<br\s*\/?>/i)[1] || '');
       entries.push({
+        year: date ? Number(date[1]) : null,
+        composer: original.replace(/^Original by\s*/i, ''),
         kind: 'file',
         name: artist && title ? `${artist} – ${title}` : attr('filename'),
         url: BASE + m[1],
         fileName: attr('filename'),
         title,
         artist,
-        info: original
+        info: [original, date ? `${date[1]}-${date[2]}-${date[3]}` : ''].filter(Boolean).join(' · ')
       });
     }
     // The page picker ends with "/ 44"
