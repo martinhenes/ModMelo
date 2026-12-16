@@ -31,6 +31,19 @@ const CACHE_MS = 5 * 60 * 1000;
 const PACKAGES = new Set(['lha', 'lzh', 'zip']);
 const CACHE_MAX = 200;
 
+// A search text as archives can take it. Song titles carry separators ("Double Dragon II -
+// Atmosphere") and sites read some characters as operators: a dash before a word excludes it
+// (Amiga Remix, KWED), quotes, brackets, + * ~ < > @ change the search. Those go; a dash inside
+// a word ("R-Type", "4-Mat") stays.
+function tidyQuery(q) {
+  return String(q || '')
+    .replace(/["“”„«»()[\]{}<>*+~@|]+/g, ' ')
+    .replace(/(^|\s)[-–—:/,;.!?&]+(?=\s|$)/g, '$1')
+    .replace(/(^|\s)[-–—]+(?=\S)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // ctx = { fetchText(url), fetchJson(url) }
 function createArchives(ctx) {
   const providers = [];
@@ -128,7 +141,7 @@ function createArchives(ctx) {
     async search(id, query, page = 1, opts = {}) {
       const p = byId(id);
       if (!p || typeof p.search !== 'function') return { ok: false, error: 'search not available' };
-      const q = String(query || '').trim().slice(0, 100);
+      const q = tidyQuery(query).slice(0, 100);
       const year = p.canYear ? cleanYears(opts && opts.year) : null;
       if (!q && !year) return { ok: true, archiveId: id, page: 1, pages: 1, entries: [] };
       const composer = !!q && !!(opts && opts.composer) && !!p.canComposer;
@@ -136,7 +149,15 @@ function createArchives(ctx) {
       if (year) sopts.year = year;
       const yk = year ? `${year.from}-${year.to}` : '';
       try {
-        return clean(await cached(`${id}|?${q}|${composer ? 'c' : ''}|${yk}|${page}`, () => p.search(ctx, q, Number(page) || 1, sopts)), p);
+        const res = clean(await cached(`${id}|?${q}|${composer ? 'c' : ''}|${yk}|${page}`, () => p.search(ctx, q, Number(page) || 1, sopts)), p);
+        // Sites that find any of the words (Amiga Remix) list by date: what has all the words
+        // comes first, the rest keeps its order
+        if (q && !composer && res.entries.length > 1) {
+          const all = matcher(q).test;
+          const has = (e) => (all(`${e.name} ${e.fileName || ''} ${e.title || ''} ${e.info || ''}`) ? 0 : 1);
+          res.entries = res.entries.map((e, i) => [has(e), i, e]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((x) => x[2]);
+        }
+        return res;
       } catch (err) {
         return { ok: false, archiveId: id, error: String((err && err.message) || err) };
       }
@@ -151,3 +172,4 @@ function createArchives(ctx) {
 }
 
 module.exports = createArchives;
+module.exports.tidyQuery = tidyQuery;
