@@ -67,6 +67,8 @@ I18N.add('da', {
   'player.pick': 'Vælg et nummer eller en radiostation',
   'now.emptyText': 'Tilføj musik fra din disk, indsæt et stream-link eller lyt til SceneSat Radio.',
   'now.patternLink': 'Pattern-visning →',
+  'now.more': 'Mere',
+  'now.less': 'Mindre',
   'now.signal': 'Signalvej',
   'now.tags': 'Alle tags',
   'song.copy': 'Kopiér sanginfo',

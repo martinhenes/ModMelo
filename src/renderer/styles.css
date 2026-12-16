@@ -543,6 +543,12 @@ symbol .f { fill: currentColor; stroke: none; }
 .fmt-badge.lossless { background: #b452ff; color: #fff; }
 .fmt-badge.live { background: var(--danger); color: #fff; }
 .np-format .mono { font-size: 12px; }
+.tech-more { display: inline-flex; align-items: center; gap: 3px; color: var(--text-3); font-weight: 500; }
+.tech-more:hover { color: var(--text); text-decoration: none; }
+.tech-more .chev { width: 14px; height: 14px; transition: transform .15s; }
+.tech-more.open .chev { transform: rotate(180deg); }
+.tech-more .tm-less, .tech-more.open .tm-more { display: none; }
+.tech-more.open .tm-less { display: inline; }
 
 .tech {
   display: grid;

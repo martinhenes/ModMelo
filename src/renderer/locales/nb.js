@@ -67,6 +67,8 @@ I18N.add('nb', {
   'player.pick': 'Velg et spor eller en radiostasjon',
   'now.emptyText': 'Legg til musikk fra disken, lim inn en strømlenke eller lytt til SceneSat Radio.',
   'now.patternLink': 'Pattern-visning →',
+  'now.more': 'Mer',
+  'now.less': 'Mindre',
   'now.signal': 'Signalvei',
   'now.tags': 'Alle tagger',
   'song.copy': 'Kopier sanginfo',

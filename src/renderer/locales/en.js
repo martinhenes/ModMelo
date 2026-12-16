@@ -68,6 +68,8 @@ I18N.add('en', {
   'player.pick': 'Pick a track or a radio station',
   'now.emptyText': 'Add music from your disk, paste a stream link or tune in to SceneSat Radio.',
   'now.patternLink': 'Pattern view →',
+  'now.more': 'More',
+  'now.less': 'Less',
   'now.signal': 'Signal path',
   'now.tags': 'All tags',
   'song.copy': 'Copy song info',

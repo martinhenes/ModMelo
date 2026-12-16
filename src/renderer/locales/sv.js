@@ -67,6 +67,8 @@ I18N.add('sv', {
   'player.pick': 'Välj ett spår eller en radiostation',
   'now.emptyText': 'Lägg till musik från disken, klistra in en strömlänk eller lyssna på SceneSat Radio.',
   'now.patternLink': 'Patternvy →',
+  'now.more': 'Mer',
+  'now.less': 'Mindre',
   'now.signal': 'Signalväg',
   'now.tags': 'Alla taggar',
   'song.copy': 'Kopiera låtinfo',

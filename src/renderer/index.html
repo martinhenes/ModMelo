@@ -159,13 +159,14 @@
               <span class="fmt-badge" id="npBadge">—</span>
               <span class="mono muted" id="npFmtLine"></span>
               <button class="link-btn hidden" id="npPatternLink"><span data-i18n="now.patternLink">Pattern view →</span></button>
+              <button type="button" class="link-btn tech-more" id="npTechMore" aria-controls="npTech" aria-expanded="false"><span class="tm-more" data-i18n="now.more">More</span><span class="tm-less" data-i18n="now.less">Less</span><svg class="chev"><use href="#i-chev"/></svg></button>
             </div>
             <div class="subsongs hidden" id="npSubsongs">
               <button class="icon-btn" id="npSubPrev" title="Previous subsong (,)" data-i18n-title="tip.prevSub"><svg><use href="#i-prev"/></svg></button>
               <span class="mono" id="npSubLabel">Subsong 1 / 1</span>
               <button class="icon-btn" id="npSubNext" title="Next subsong (.)" data-i18n-title="tip.nextSub"><svg><use href="#i-next"/></svg></button>
             </div>
-            <dl class="tech" id="npTech"></dl>
+            <dl class="tech hidden" id="npTech"></dl>
 
             <div class="signal ratebox hidden" id="rateBox">
               <button class="signal-head" id="rateToggle">

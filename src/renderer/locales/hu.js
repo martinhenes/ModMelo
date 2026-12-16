@@ -67,6 +67,8 @@ I18N.add('hu', {
   'player.pick': 'Válassz számot vagy rádióállomást',
   'now.emptyText': 'Adj hozzá zenét a lemezről, illessz be egy stream-linket, vagy hallgasd a SceneSat Radiót.',
   'now.patternLink': 'Patternnézet →',
+  'now.more': 'Több',
+  'now.less': 'Kevesebb',
   'now.signal': 'Jelút',
   'now.tags': 'Összes címke',
   'song.copy': 'Dal adatainak másolása',

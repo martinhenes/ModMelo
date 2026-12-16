@@ -63,6 +63,8 @@ I18N.add('fr', {
   'player.pick': 'Choisissez une piste ou une radio',
   'now.emptyText': 'Ajoutez de la musique depuis votre disque, collez un lien de flux ou écoutez SceneSat Radio.',
   'now.patternLink': 'Vue des patterns →',
+  'now.more': 'Plus',
+  'now.less': 'Moins',
   'now.signal': 'Chemin du signal',
   'now.tags': 'Tous les tags',
   'song.copy': 'Copier les infos du morceau',

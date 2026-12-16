@@ -55,6 +55,7 @@ const state = {
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
+    techOpen: false, // Now Playing: all the details of the song are shown (More), not only the format line
     modStereo: 100,
     fxOn: true, // built-in plugins: master switch (each plugin is also switched in fx)
     fx: null, // built-in plugins: { order, on, p } (effects.js fills it in)
@@ -9353,6 +9354,9 @@ function applySettings() {
   if (s.accent !== 'blue') body.classList.add(`accent-${s.accent}`);
   body.classList.add(`density-${s.density}`);
   body.classList.toggle('no-bar-vu', !s.barVu);
+  $('#npTech').classList.toggle('hidden', !s.techOpen);
+  $('#npTechMore').classList.toggle('open', !!s.techOpen);
+  $('#npTechMore').setAttribute('aria-expanded', String(!!s.techOpen));
   body.classList.toggle('no-mini-viz', s.miniVizOn === false);
   $$('.swatch').forEach((b) => b.classList.toggle('active', b.dataset.accent === s.accent));
   $$('#densitySeg button').forEach((b) => b.classList.toggle('active', b.dataset.density === s.density));
@@ -9869,6 +9873,7 @@ function bindEvents() {
   $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));
   $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));
+  $('#npTechMore').addEventListener('click', () => setSetting('techOpen', !state.settings.techOpen));
   $('#tagToggle').addEventListener('click', () => tagView.toggle());
   $('#rateToggle').addEventListener('click', () => rateView.toggle());
   songMenu.init();

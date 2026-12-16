@@ -67,6 +67,8 @@ I18N.add('pt', {
   'player.pick': 'Escolha uma faixa ou uma estação de rádio',
   'now.emptyText': 'Adicione música do disco, cole um link de stream ou sintonize a SceneSat Radio.',
   'now.patternLink': 'Vista de padrões →',
+  'now.more': 'Mais',
+  'now.less': 'Menos',
   'now.signal': 'Caminho do sinal',
   'now.tags': 'Todas as etiquetas',
   'song.copy': 'Copiar info da música',

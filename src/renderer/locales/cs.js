@@ -63,6 +63,8 @@ I18N.add('cs', {
   'player.pick': 'Vyberte skladbu nebo rádio',
   'now.emptyText': 'Přidejte hudbu z disku, vložte odkaz na stream, nebo si pusťte SceneSat Radio.',
   'now.patternLink': 'Pattern view →',
+  'now.more': 'Více',
+  'now.less': 'Méně',
   'now.signal': 'Signálová cesta',
   'now.tags': 'Všechny tagy',
   'song.copy': 'Kopírovat info o songu',
