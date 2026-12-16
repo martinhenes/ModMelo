@@ -5097,7 +5097,7 @@ function selectRadio(id, ch) {
 }
 
 // The play button of a station in the list: plays it at once (its channel and stream as last
-// chosen, else the first), without opening it; pauses it when it plays
+// chosen, else the first) and opens it, so its detail shows what plays; pauses it when it plays
 function toggleRadioFromList(id) {
   const radio = radioById(id);
   if (!radio) return;
@@ -5108,8 +5108,16 @@ function toggleRadioFromList(id) {
   }
   const saved = state.settings.radio && state.settings.radio.id === id ? state.settings.radio : null;
   const ch = channelOf(radio, saved ? saved.ch : pr && pr.radioId === id ? pr.channelId : undefined);
-  const st = stationFor(radio, ch, saved ? saved.stream : '');
-  if (st) playStation(st);
+  const stream = saved ? saved.stream : ch.streams[0] ? ch.streams[0].id : '';
+  const st = stationFor(radio, ch, stream);
+  if (!st) return;
+  if (!saved || saved.ch !== ch.id) {
+    state.settings.radio = { id: radio.id, ch: ch.id, stream };
+    scheduleSave();
+    renderRadioView();
+    refreshRadios();
+  }
+  playStation(st);
 }
 
 function toggleSelectedRadio() {
