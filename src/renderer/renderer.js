@@ -954,31 +954,34 @@ function streamFormat(url, fallback) {
 // ---------------------------------------------------------------------------
 let saveTimer = null;
 let saveBlocked = false; // set while an import replaces the saved state (the page reloads)
+// What is saved (also at once, before the audio watchdog reloads the page)
+function stateSnapshot() {
+  return {
+    version: 2,
+    playlist: state.playlist.map(({ error, ...t }) => t),
+    currentId: isLoose() ? null : state.currentId,
+    keep: looseTrack && looseTrack.path ? [{ path: looseTrack.path }] : [], // its file is kept (web version)
+    playlists: state.playlists,
+    activePlaylist: state.activePlaylist,
+    favorites: state.favorites,
+    sync: state.sync,
+    shuffle: state.shuffle,
+    shuffleDone: [...state.shuffleDone],
+    stats: state.stats,
+    playLog: state.playLog,
+    repeat: state.repeat,
+    volume: state.volume,
+    muted: state.muted,
+    view: state.view,
+    settings: state.settings
+  };
+}
+
 function scheduleSave() {
   syncView.noteSettings();
   clearTimeout(saveTimer);
   if (saveBlocked) return;
-  saveTimer = setTimeout(() => {
-    api.saveState({
-      version: 2,
-      playlist: state.playlist.map(({ error, ...t }) => t),
-      currentId: isLoose() ? null : state.currentId,
-      keep: looseTrack && looseTrack.path ? [{ path: looseTrack.path }] : [], // its file is kept (web version)
-      playlists: state.playlists,
-      activePlaylist: state.activePlaylist,
-      favorites: state.favorites,
-      sync: state.sync,
-      shuffle: state.shuffle,
-      shuffleDone: [...state.shuffleDone],
-      stats: state.stats,
-      playLog: state.playLog,
-      repeat: state.repeat,
-      volume: state.volume,
-      muted: state.muted,
-      view: state.view,
-      settings: state.settings
-    });
-  }, 400);
+  saveTimer = setTimeout(() => api.saveState(stateSnapshot()), 400);
 }
 
 // BP SoundMon played in the chip worker in one version: its songs are tracker modules now
@@ -5792,6 +5795,135 @@ function vizEnsure() {
   viz.tdL = new Float32Array(viz.anL.fftSize);
   viz.tdR = new Float32Array(viz.anR.fftSize);
 }
+
+// ---------------------------------------------------------------------------
+// Audio clock watchdog (Android). Everything that plays renders at the AudioContext's sample
+// rate, so the song runs exactly as fast as the context's clock. Some phones consume the
+// sound at another rate than the context was made for – typically after the output changed
+// (Bluetooth headphones, another device) and the system stream came back at 44.1 instead of
+// 48 kHz – and the music then runs fast (or slow) and the pattern view loses it.
+// While something plays, the context's clock is compared with real time. When it is clearly
+// off: first the context is suspended and resumed (the system stream is opened again); if
+// that does not help, the page is loaded again with a fresh audio context and the song goes
+// on where it was (resume, below).
+// ---------------------------------------------------------------------------
+const CLOCK_WINDOW = 6; // seconds measured
+const CLOCK_TOL = 0.03; // 3 % off: far more than any clock drift, far less than 44.1 vs 48 kHz
+const RESUME_KEY = 'modmelo-resume';
+const clockWatch = {
+  samples: [],
+  bad: 0,
+  tries: 0, // suspend / resume done for this trouble
+  timer: 0,
+
+  get on() {
+    return api.platform === 'android';
+  },
+
+  start() {
+    if (!this.on || this.timer) return;
+    this.timer = setInterval(() => this.tick(), 2000);
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      // another output (headphones in or out): measure afresh
+      navigator.mediaDevices.addEventListener('devicechange', () => this.reset());
+    }
+    document.addEventListener('visibilitychange', () => this.reset());
+  },
+
+  reset() {
+    this.samples = [];
+    this.bad = 0;
+  },
+
+  // Is the context's clock running, and is something playing through it?
+  running() {
+    const c = viz.ctx;
+    return !!(c && c.state === 'running' && media && !media.paused && !media.seeking && hasSource());
+  },
+
+  tick() {
+    if (!this.running()) {
+      this.reset();
+      this.tries = 0;
+      return;
+    }
+    const c = viz.ctx;
+    const s = { p: performance.now() / 1000, c: c.currentTime };
+    const h = this.samples;
+    // a gap (the page was frozen, a seek, a new song) says nothing about the rate
+    const last = h[h.length - 1];
+    if (last && (s.p - last.p > 10 || s.c < last.c)) h.length = 0;
+    h.push(s);
+    while (h.length > 2 && s.p - h[1].p >= CLOCK_WINDOW) h.shift();
+    const first = h[0];
+    if (s.p - first.p < CLOCK_WINDOW) return;
+    const rate = (s.c - first.c) / (s.p - first.p);
+    if (Math.abs(rate - 1) <= CLOCK_TOL) {
+      this.bad = 0;
+      this.tries = 0;
+      return;
+    }
+    // twice in a row (12 s) before anything is done
+    if (++this.bad < 2) return;
+    console.warn(`audio clock runs at ${rate.toFixed(3)}× real time`);
+    this.heal(rate);
+  },
+
+  async heal(rate) {
+    this.reset();
+    const c = viz.ctx;
+    if (this.tries < 2) {
+      this.tries++;
+      try {
+        await c.suspend();
+        await new Promise((r) => setTimeout(r, 150));
+        await c.resume();
+      } catch {
+        /* the reload below */
+      }
+      patternView.clockOff = null;
+      return;
+    }
+    // Suspend and resume did not help: a fresh start (at most once in 10 minutes)
+    const lastAt = Number(sessionStorage.getItem(`${RESUME_KEY}-at`)) || 0;
+    if (Date.now() - lastAt < 10 * 60 * 1000) return;
+    this.tries = 0;
+    this.reload(rate);
+  },
+
+  // Loads the page again and plays on from the same place (resume() on start-up)
+  reload(rate) {
+    const t = media.currentTime || 0;
+    const loose = isLoose() ? looseTrack : null;
+    const info = { id: state.currentId, t, loose, view: state.view, rate };
+    try {
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify(info));
+      sessionStorage.setItem(`${RESUME_KEY}-at`, String(Date.now()));
+    } catch {
+      return; // nowhere to keep the place: better wrong speed than a lost song
+    }
+    clearTimeout(saveTimer);
+    Promise.race([Promise.resolve(api.saveState(stateSnapshot())), new Promise((r) => setTimeout(r, 1500))]).finally(() => location.reload());
+  },
+
+  // Start-up after reload(): the same song from the same place
+  async resume() {
+    let info = null;
+    try {
+      info = JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null');
+      sessionStorage.removeItem(RESUME_KEY);
+    } catch {
+      return;
+    }
+    if (!info || !info.id) return;
+    if (info.loose && info.loose.id === info.id) looseTrack = info.loose;
+    const track = state.playlist.find((t) => t.id === info.id) || (looseTrack && looseTrack.id === info.id ? looseTrack : null);
+    if (!track) return;
+    console.warn(`audio restarted (its clock ran at ${Number(info.rate).toFixed(3)}× real time)`);
+    await playTrack(track.id);
+    if (state.currentId === track.id && info.t > 0 && !media.paused) media.currentTime = info.t;
+  }
+};
 
 function vizDetach() {
   if (!viz.src) return;
@@ -11118,6 +11250,8 @@ async function init() {
     renderAbout();
   });
   syncView.init();
+  clockWatch.start();
+  clockWatch.resume();
   // Mac App Store build, after an import: ask for the folders of its local songs
   const ask = state.settings.accessAsk;
   if (api.sandboxed && Array.isArray(ask) && ask.length) accessDlg.show(ask);

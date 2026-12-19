@@ -28,6 +28,10 @@
 
 ### Fixed
 
+- **Android: music that ran too fast.** On some phones – typically after the sound moved to Bluetooth headphones
+  or another output – modules and everything else played too fast and the pattern view lost the song. The app
+  now compares its audio clock with real time while playing; when they disagree it reopens the sound output,
+  and if that is not enough it restarts the audio and plays on from the same place.
 - **A playlist of MP3s from the archives was very slow:** looking for covers read 6 MB of every file and froze
   the window for seconds. Only the tags are read now, and files arrive much faster in the desktop app.
 - **The length of a constant-bitrate MP3** was worked out from its first megabyte only (0:26 for a 4-minute
