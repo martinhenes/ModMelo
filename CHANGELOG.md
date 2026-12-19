@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.7.0 – 19 December 2026
+
+### New
+
+- **Mixer.** The pattern view of a module can turn into a mixing desk: a strip per channel with a fader, a level
+  meter, a pan knob, mute and solo, under master knobs for volume, stereo width, tempo and pitch (in semitones).
+  Drag, scroll or use the arrow keys; a double click resets a control. Works with the libopenmpt player; a knob
+  the song's player cannot turn says so.
+- **432 Hz tuning.** A new built-in plugin plays the whole song in another concert pitch at the same tempo:
+  A = 432 Hz, 440 Hz (standard), 442 Hz (orchestra), 415 Hz (Baroque) or anything from 415 to 466 Hz. A phase
+  vocoder that keeps the stereo image; at 440 Hz the sound passes unchanged.
+- **Spectrum and oscilloscope in a window of their own.** The icon in the corner of the Analyzer's spectrum and
+  oscilloscope opens the view in a separate window, with the same type and colours; the icon in that window brings
+  it back. The window keeps moving with the player minimised, and a pin in its title bar keeps it on top of other
+  windows (remembered for next time).
+- **Search places with the title or the artist.** Besides `{q}` (artist and title), the address of a search place
+  takes `{t}` (the title alone) and `{a}` (the artist alone), e.g. `https://amiga.abime.net/games/list/?artist={a}`.
+  A place that needs the artist or the title is offered only for songs that have it.
+- **Online playlist "SampL's favorites":** 125 modules, chip tunes and remixes, played from the archives.
+
+### Changed
+
+- **The archive search remembers your last 5 searches** and offers them under the search field (the system's own
+  list kept every search ever made and grew past the window).
+- **Pattern view:** the Glide scroll mode is gone (Smooth, Row and Page stay).
+
+### Fixed
+
+- **A playlist of MP3s from the archives was very slow:** looking for covers read 6 MB of every file and froze
+  the window for seconds. Only the tags are read now, and files arrive much faster in the desktop app.
+- **The length of a constant-bitrate MP3** was worked out from its first megabyte only (0:26 for a 4-minute
+  song). Saved songs are read again once.
+
 ## 1.6.1 – 16 December 2026
 
 ### New
