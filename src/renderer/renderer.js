@@ -37,14 +37,17 @@ const state = {
     fade: true,
     barVu: true,
     smoothAnim: false,
-    pvScroll: 'smooth', // pattern view while following: smooth | row | page | ease
+    pvScroll: 'smooth', // pattern view while following: smooth | row | page
     pvCompact: false, // pattern view shows only the note of each cell (fits many more channels)
+    pvMixer: false, // the pattern view shows the mixer instead of the patterns
     pvLiveCh: 8, // channels of the live analysis of ordinary audio: 4 | 8 | 16 | 32
     pvTab: 'patterns', // pattern view tab: patterns | inst (instrument detection)
     instDetect: false, // the instrument detection tab is offered (experimental; off: nothing of it runs)
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
     arYear: '', // archive search only music of these years: '2026' or '1985-1990' ('' any year)
+    arHist: [], // the last archive searches, newest first (AR_HIST_MAX)
+    vizPopTop: {}, // { spec, scope }: the Analyzer's view in a window of its own stays on top
     arHintSeen: false, // the archive's left / right click hint was dismissed
     npHintSeen: false, // the Now Playing hint for the song menu (right click) was dismissed
     arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
@@ -69,7 +72,7 @@ const state = {
     exportInstChannels: true, // stems by instrument: also a file per channel the instrument plays in
     exportInstModules: false, // stems by instrument: also the original and the isolated modules
     chipLength: 180,
-    searchSites: null, // song menu search places [{ name, url with {q} }]; null = YouTube, Google, DuckDuckGo
+    searchSites: null, // song menu search places [{ name, url with {q}, {t} or {a} }]; null = YouTube, Google, DuckDuckGo
     specType: 0,
     scopeType: 0,
     specSpeed: 1, // Analyzer spectrum: 0 slow, 1 normal, 2 fast, 3 instant (SPEC_SPEEDS)
@@ -302,6 +305,23 @@ class TrackerEngine extends EventTarget {
 
   setChannelMute(ch, on) {
     this.post('mute', { ch, on });
+  }
+
+  // The mixer (meta.canVol, canPan, canTempo say whether the engine does it)
+  setChannelVol(ch, val) {
+    this.post('chVol', { ch, val });
+  }
+
+  setChannelPan(ch, val) {
+    this.post('chPan', { ch, val });
+  }
+
+  setTempo(val) {
+    this.post('tempo', { val });
+  }
+
+  setPitch(val) {
+    this.post('pitch', { val });
   }
 
   setStereo(val) {
@@ -995,7 +1015,7 @@ async function loadState() {
   if (s.settings && typeof s.settings === 'object') Object.assign(state.settings, s.settings);
   // Re-read technical info for tracks saved by older versions
   for (const t of state.playlist) {
-    if (isFileTrack(t) && t.metaLoaded && t.metaVersion !== 2) t.metaLoaded = false;
+    if (isFileTrack(t) && t.metaLoaded && t.metaVersion !== META_VERSION) t.metaLoaded = false;
   }
 }
 
@@ -1339,6 +1359,7 @@ const syncView = {
     state.playlists = doc.playlists;
     state.sync = { favRemoved: doc.favRemoved, plRemoved: doc.plRemoved, settingsAt: doc.settingsAt };
     for (const k of SYNC_SETTINGS) if (doc.settings && doc.settings[k] !== undefined) state.settings[k] = doc.settings[k];
+    if (!PV_SCROLL_MODES.includes(state.settings.pvScroll)) state.settings.pvScroll = 'smooth'; // "ease" from 1.6.1 and older
     if (state.activePlaylist && state.activePlaylist !== PL_FAV && !state.playlists.some((p) => p.id === state.activePlaylist)) state.activePlaylist = null;
     this.settingsHash = JSON.stringify(this.pickSettings());
     applySettings();
@@ -1637,7 +1658,10 @@ function applyModuleMeta(track, meta) {
   scheduleSave();
 }
 
-// Read tags of local files one by one (covers are loaded lazily, see thumbnails)
+// Read tags of local files one by one (covers are loaded lazily, see thumbnails).
+// META_VERSION: a track read by an older version is read again (3: the true length of a
+// constant-bitrate MP3, which was taken from the first megabyte only)
+const META_VERSION = 3;
 let metaRunning = false;
 async function queueMetadata() {
   if (metaRunning) return;
@@ -1658,7 +1682,7 @@ async function queueMetadata() {
     while ((pending = nextPending())) {
       const m = await api.readMeta(pending.path, false);
       pending.metaLoaded = true;
-      pending.metaVersion = 2;
+      pending.metaVersion = META_VERSION;
       if (m.ok) applyMeta(pending, m);
       updateRow(pending);
       if (pending.id === state.currentId) updateNowPlaying();
@@ -2423,6 +2447,381 @@ const exportPop = {
 };
 
 // ---------------------------------------------------------------------------
+// Mixer (pattern view, instead of the patterns): the song's channels as strips of a mixing
+// desk – a fader (channel volume), level meter, pan knob, mute and solo – under the master
+// knobs (volume, stereo width, tempo, pitch). Mutes are the pattern view's own (the export leaves out the same channels); volume,
+// pan, tempo and pitch need a player that can set them: the mixer is there only when it can
+// set the channel volumes (meta.canVol); the knobs that cannot turn say so (canPan, canTempo).
+const MX_COLORS = ['#3ad6c5', '#9b7bff', '#3d9bff', '#ffd23f', '#b6f03c', '#ff5c9a', '#ff4d4d', '#45e08a', '#4fb4ff', '#ff9a3c'];
+const MX_KNOBS = {
+  vol: { min: 0, max: 1, step: 0.02, def: 0.8 },
+  stereo: { min: 0, max: 100, step: 5, def: 100 },
+  tempo: { min: 0.5, max: 1.5, step: 0.05, def: 1 },
+  pitch: { min: -12, max: 12, step: 1, def: 0 }
+};
+const MX_RING = 11; // LEDs around a knob
+const MX_METER = 20; // LEDs per channel meter
+
+const mixerView = {
+  meta: null,
+  vol: [], // channel volumes 0…1 (patternView keeps them with the mutes)
+  pan: [], // -1 … 1
+  tempo: 1,
+  pitch: 0,
+  lv: [],
+  raf: 0,
+  muteKey: '',
+  drag: null,
+
+  get on() {
+    return !!state.settings.pvMixer;
+  },
+
+  // Whether the song's player can set the channel volumes: only then is there a mixer
+  get able() {
+    const m = patternView.active() && this.src.meta;
+    return !!(m && m.canVol);
+  },
+
+  // The mixer is showing (in the pattern view)
+  get shown() {
+    return this.on && this.able;
+  },
+
+  get src() {
+    return patternView.src;
+  },
+
+  bind() {
+    this.el = $('#mixerView');
+    $('#pvMixer').addEventListener('click', () => this.toggle());
+    this.el.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.dataset.mute != null) patternView.toggleMute(Number(b.dataset.mute));
+      else if (b.dataset.solo != null) patternView.solo(Number(b.dataset.solo));
+      this.sync();
+    });
+    // right click on a strip: that channel alone, as on the pattern view's header
+    this.el.addEventListener('contextmenu', (e) => {
+      const s = e.target.closest('.mx-strip');
+      if (!s) return;
+      e.preventDefault();
+      if (!this.canMute()) return;
+      patternView.solo(Number(s.dataset.ch));
+      this.sync();
+    });
+    // faders and knobs: drag up / down, the wheel, arrow keys; a double click resets
+    this.el.addEventListener('pointerdown', (e) => {
+      const c = e.target.closest('[data-ctl]');
+      if (!c || c.classList.contains('off') || e.button !== 0) return;
+      e.preventDefault();
+      c.focus();
+      c.setPointerCapture(e.pointerId);
+      const fader = c.dataset.ctl === 'fader';
+      this.drag = { c, y: e.clientY, v: this.get(c), fader };
+      // a click on a fader's track moves the cap there
+      if (fader && !e.target.closest('.mx-cap')) {
+        const r = c.querySelector('.mx-track').getBoundingClientRect();
+        this.set(c, 1 - (e.clientY - r.top) / r.height, true);
+        this.drag.v = this.get(c);
+      }
+    });
+    this.el.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d) return;
+      const { min, max } = this.range(d.c);
+      const px = d.fader ? d.c.querySelector('.mx-track').getBoundingClientRect().height : 160;
+      const k = e.shiftKey ? 0.25 : 1;
+      this.set(d.c, d.v + ((d.y - e.clientY) / px) * (max - min) * k);
+    });
+    const end = () => {
+      if (!this.drag) return;
+      this.commit(this.drag.c);
+      this.drag = null;
+    };
+    this.el.addEventListener('pointerup', end);
+    this.el.addEventListener('pointercancel', end);
+    this.el.addEventListener('dblclick', (e) => {
+      const c = e.target.closest('[data-ctl]');
+      if (!c || c.classList.contains('off')) return;
+      this.set(c, this.range(c).def, true);
+    });
+    this.el.addEventListener('wheel', (e) => {
+      const c = e.target.closest('[data-ctl]');
+      if (!c || c.classList.contains('off')) return;
+      e.preventDefault();
+      const { step } = this.range(c);
+      this.set(c, this.get(c) + (e.deltaY < 0 ? step : -step), true);
+    }, { passive: false });
+    document.addEventListener('visibilitychange', () => this.kick());
+    this.el.addEventListener('keydown', (e) => {
+      const c = e.target.closest('[data-ctl]');
+      if (!c || c.classList.contains('off')) return;
+      const { min, max, step, def } = this.range(c);
+      const to = { ArrowUp: this.get(c) + step, ArrowRight: this.get(c) + step, ArrowDown: this.get(c) - step, ArrowLeft: this.get(c) - step, Home: min, End: max, Delete: def }[e.key];
+      if (to == null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.set(c, to, true);
+    });
+  },
+
+  toggle(on = !this.on) {
+    setSetting('pvMixer', on);
+    this.apply();
+  },
+
+  // Shows the mixer or the patterns
+  apply() {
+    const on = this.shown;
+    $('.pv').classList.toggle('mixer-on', on);
+    this.label();
+    if (on) {
+      if (this.meta !== this.src.meta) this.render();
+      this.kick();
+    } else {
+      patternView.layout();
+      patternView.kick();
+    }
+  },
+
+  // The button: Mixer from the patterns, Patterns from the mixer; none without a mixer
+  label() {
+    const on = this.shown;
+    const b = $('#pvMixer');
+    b.classList.toggle('hidden', !this.able);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = T(on ? 'pv.patternsTip' : 'pv.mixerTip');
+    b.querySelector('use').setAttribute('href', on ? '#i-grid' : '#i-sliders');
+    b.querySelector('span').textContent = T(on ? 'nav.pattern' : 'pv.mixer');
+    $('#pvMixerN').classList.toggle('hidden', on);
+  },
+
+  visible() {
+    return this.shown && state.view === 'pattern' && !document.hidden && !instView.tabOn() && patternView.active();
+  },
+
+  kick() {
+    if (!this.raf && this.visible()) this.raf = requestAnimationFrame(() => this.frame());
+  },
+
+  canMute() {
+    return !!(this.meta && this.meta.canMute);
+  },
+
+  // A new song: every channel at full volume and centred, the song's own tempo and pitch
+  resetChannels(n) {
+    this.vol = new Array(n).fill(1);
+    this.pan = new Array(n).fill(0);
+    this.tempo = 1;
+    this.pitch = 0;
+  },
+
+  // Range of a control: a knob of MX_KNOBS, a channel fader (0…1) or pan knob (-1…1)
+  range(c) {
+    const k = c.dataset.ctl;
+    if (k === 'fader') return { min: 0, max: 1, step: 0.02, def: 1 };
+    if (k === 'pan') return { min: -1, max: 1, step: 0.1, def: 0 };
+    return MX_KNOBS[k];
+  },
+
+  get(c) {
+    const k = c.dataset.ctl;
+    const ch = Number(c.dataset.ch);
+    if (k === 'fader') return this.vol[ch];
+    if (k === 'pan') return this.pan[ch];
+    if (k === 'vol') return state.volume;
+    if (k === 'stereo') return state.settings.modStereo;
+    if (k === 'tempo') return this.tempo;
+    return this.pitch;
+  },
+
+  set(c, v, commit = false) {
+    const { min, max, step } = this.range(c);
+    v = Math.min(max, Math.max(min, Math.round(v / step) * step));
+    v = Number(v.toFixed(4));
+    const k = c.dataset.ctl;
+    const ch = Number(c.dataset.ch);
+    if (k === 'fader') {
+      this.vol[ch] = v;
+      this.src.setChannelVol(ch, v);
+    } else if (k === 'pan') {
+      this.pan[ch] = v;
+      this.src.setChannelPan(ch, v);
+    } else if (k === 'vol') setVolume(v);
+    else if (k === 'stereo') {
+      state.settings.modStereo = v;
+      tracker.setStereo(v);
+    } else if (k === 'tempo') {
+      this.tempo = v;
+      this.src.setTempo(v);
+    } else {
+      this.pitch = v;
+      this.src.setPitch(2 ** (v / 12));
+    }
+    this.show(c);
+    if (commit) this.commit(c);
+  },
+
+  commit(c) {
+    if (c.dataset.ctl === 'stereo') setSetting('modStereo', state.settings.modStereo);
+  },
+
+  // A control's look and its readout
+  show(c) {
+    const { min, max } = this.range(c);
+    const v = this.get(c);
+    const k = c.dataset.ctl;
+    const f = (v - min) / (max - min);
+    c.setAttribute('aria-valuenow', String(v));
+    c.setAttribute('aria-valuetext', this.text(k, v));
+    if (k === 'fader') {
+      c.querySelector('.mx-cap').style.bottom = `calc(10px + ${f.toFixed(4)} * (100% - 20px))`; // within the track
+      return;
+    }
+    c.querySelector('.mx-dial').style.transform = `rotate(${(-135 + f * 270).toFixed(1)}deg)`;
+    // the ring: lit up to the value; pan, tempo and pitch from the centre (their default)
+    const lit = Math.round(f * (MX_RING - 1));
+    const mid = (MX_RING - 1) / 2;
+    const fromMid = k === 'pan' || k === 'tempo' || k === 'pitch';
+    c.querySelectorAll('.mx-led').forEach((led, i) => {
+      const on = fromMid ? (lit >= mid ? i >= mid && i <= lit : i <= mid && i >= lit) : i <= lit && f > 0;
+      led.classList.toggle('lit', on);
+    });
+    const cell = this.el.querySelector(`[data-cell="${k}"]`);
+    if (cell) cell.textContent = this.text(k, v);
+  },
+
+  text(k, v) {
+    if (k === 'fader' || k === 'vol') return `${Math.round(v * 100)} %`;
+    if (k === 'pan') return v === 0 ? 'C' : `${v < 0 ? 'L' : 'R'} ${Math.round(Math.abs(v) * 100)}`;
+    if (k === 'stereo') return `${v} %`;
+    if (k === 'tempo') return `${Math.round(v * 100)} %`;
+    return `${v > 0 ? '+' : ''}${v} ${T('mx.semitones')}`;
+  },
+
+  knob(k, cls, ch, label, can, tip) {
+    const leds = Array.from({ length: MX_RING }, (_, i) => {
+      const a = ((-135 + (i * 270) / (MX_RING - 1)) * Math.PI) / 180;
+      return `<i class="mx-led" style="left:${(50 + Math.sin(a) * 46).toFixed(1)}%;top:${(50 - Math.cos(a) * 46).toFixed(1)}%"></i>`;
+    }).join('');
+    const { min, max } = this.range({ dataset: { ctl: k } });
+    return `<div class="mx-knob ${cls}${can ? '' : ' off'}" data-ctl="${k}"${ch != null ? ` data-ch="${ch}"` : ''} role="slider" tabindex="${can ? 0 : -1}"
+      aria-label="${esc(label)}" aria-valuemin="${min}" aria-valuemax="${max}"${can ? '' : ' aria-disabled="true"'} title="${esc(tip)}">${leds}<span class="mx-dial"><b></b></span></div>`;
+  },
+
+  render() {
+    const m = this.src.meta;
+    this.meta = m;
+    if (!m) {
+      this.el.innerHTML = '';
+      return;
+    }
+    const n = m.channels.length;
+    if (this.vol.length !== n || patternView.mixMeta !== m) {
+      this.resetChannels(n);
+      patternView.mixMeta = m;
+    }
+    this.lv = new Array(n * 2).fill(0);
+    const can = this.canMute();
+    const canPan = !!m.canPan;
+    const canTempo = !!m.canTempo;
+    const noTip = T('mx.notWithPlayer');
+    const cells = [['vol', 'mx.volume'], ['stereo', 'mx.stereo'], ['tempo', 'mx.tempo'], ['pitch', 'mx.pitch']];
+    const canKnob = { vol: true, stereo: true, tempo: canTempo, pitch: canTempo };
+    const leds = (count, cls) => Array.from({ length: count }, () => `<i class="${cls}"></i>`).join('');
+    let html = `<div class="mx-panel">
+      <div class="mx-masters">
+        <div class="mx-cells mono">${cells.map(([k, key]) => `<div class="mx-cell${canKnob[k] ? '' : ' off'}"><span>${esc(T(key))}</span><b data-cell="${k}"></b></div>`).join('')}</div>
+        <div class="mx-knobs">${cells.map(([k, key]) => this.knob(k, 'big', null, T(key), canKnob[k], canKnob[k] ? T(`${key}Tip`) : noTip)).join('')}</div>
+      </div>
+      <div class="mx-label mono"><span>${esc(T('mx.channels'))}</span></div>
+      <div class="mx-strips">`;
+    for (let c = 0; c < n; c++) {
+      const name = (m.channels[c] || '').trim() || T('mx.channel', { n: c + 1 });
+      const color = MX_COLORS[c % MX_COLORS.length];
+      html += `<div class="mx-strip" data-ch="${c}" style="--ch:${color}">
+        <i class="mx-stripe"></i>
+        <div class="mx-name mono ellip" title="${esc(name)}">${esc(name)}</div>
+        <div class="mx-ms">
+          <button type="button" class="mx-key mono" data-mute="${c}"${can ? '' : ' disabled'}>m</button>
+          <button type="button" class="mx-key mono" data-solo="${c}"${can ? '' : ' disabled'}>s</button>
+        </div>
+        <div class="mx-faderbox">
+          <div class="mx-fader" data-ctl="fader" data-ch="${c}" role="slider" tabindex="0" aria-orientation="vertical"
+            aria-label="${esc(T('mx.chVolume', { name }))}" aria-valuemin="0" aria-valuemax="1" title="${esc(T('mx.faderTip'))}">
+            <span class="mx-scale"></span><span class="mx-track"></span><span class="mx-cap"></span>
+          </div>
+          <div class="mx-meter" aria-hidden="true">${leds(MX_METER, 'mx-seg')}</div>
+        </div>
+        ${this.knob('pan', 'small', c, T('mx.chPan', { name }), canPan, canPan ? T('mx.panTip') : noTip)}
+      </div>`;
+    }
+    html += '</div></div>';
+    this.el.innerHTML = html;
+    this.el.setAttribute('aria-label', T('pv.mixer'));
+    this.meters = [...this.el.querySelectorAll('.mx-meter')].map((mt) => [...mt.children]);
+    this.el.querySelectorAll('[data-ctl]').forEach((c) => this.show(c));
+    this.muteKey = null;
+    this.sync();
+  },
+
+  // The strips' mute and solo state (also after a click on a pattern view header)
+  sync() {
+    if (!this.meta) return;
+    const muted = patternView.muted;
+    const key = [...muted].join(',');
+    if (key === this.muteKey) return;
+    this.muteKey = key;
+    const can = this.canMute();
+    this.el.querySelectorAll('.mx-strip').forEach((s, c) => {
+      const off = muted.has(c);
+      const solo = patternView.soloed(c);
+      s.classList.toggle('muted', off);
+      const mb = s.querySelector('[data-mute]');
+      const sb = s.querySelector('[data-solo]');
+      mb.classList.toggle('on', off);
+      mb.setAttribute('aria-pressed', String(off));
+      mb.title = can ? T(off ? 'pv.unmute' : 'pv.mute') : '';
+      sb.classList.toggle('on', solo);
+      sb.setAttribute('aria-pressed', String(solo));
+      sb.title = can ? T(solo ? 'mx.unsolo' : 'mx.solo') : '';
+    });
+  },
+
+  // n of the LEDs lit
+  light(segs, f) {
+    const n = Math.round(Math.min(1, Math.max(0, f)) * segs.length);
+    for (let i = 0; i < segs.length; i++) {
+      const on = i < n;
+      if (segs[i].classList.contains('lit') !== on) segs[i].classList.toggle('lit', on);
+    }
+  },
+
+  frame() {
+    this.raf = 0;
+    if (!this.visible()) return;
+    const src = this.src;
+    if (src.meta !== this.meta) this.render();
+    this.sync();
+    const p = src.pos;
+    const playing = !media.paused;
+    for (let c = 0; c < this.meters.length; c++) {
+      let v = 0;
+      for (let k = 0; k < 2; k++) {
+        const i = c * 2 + k;
+        const target = playing && p && p.vu ? Math.min(1, Math.sqrt(p.vu[i] || 0) * 1.4) : 0;
+        this.lv[i] += (target - this.lv[i]) * 0.4;
+        v = Math.max(v, this.lv[i]);
+      }
+      this.light(this.meters[c], patternView.muted.has(c) ? 0 : v);
+    }
+    this.raf = requestAnimationFrame(() => this.frame());
+  }
+};
+
+// ---------------------------------------------------------------------------
 // Players for tracker modules. Each format can play with any engine that knows it; the
 // choice and each engine's options are set in the popup next to the ♥ (and the .MOD one
 // in Settings). A file the chosen engine cannot open plays with libopenmpt.
@@ -3104,6 +3503,8 @@ async function playTrack(id, { fromHistory = false } = {}) {
     renderPlaylist();
   }
   loadCover(track);
+  if (trackIsPacman(track)) runPacman();
+  turrican.toggle(trackIsTurrican(track));
   prefetchRemote();
   upgradeTrack(track);
   if (track.type === 'module') await loadModule(track);
@@ -3942,7 +4343,8 @@ function updateNowPlaying() {
 // Song info: copy it or look it up. A right click on a song wherever it shows (the player bar,
 // Now Playing, the radio's song and its lists, the playlist, Up next) opens this menu; the copy
 // buttons (radio, Now Playing) copy at once. The search places are a setting (searchSites):
-// a name and a URL in which {q} stands for the song, editable in Settings → General.
+// a name and a URL in which {q} stands for the song (artist and title), {t} for the title
+// and {a} for the artist, editable in Settings → General.
 // ---------------------------------------------------------------------------
 const SEARCH_SITES = [
   { name: 'YouTube', url: 'https://www.youtube.com/results?search_query={q}' },
@@ -3966,7 +4368,7 @@ function parseYears(str) {
 }
 const yearsText = (y) => (y ? (y.from === y.to ? String(y.from) : `${y.from}–${y.to}`) : '');
 
-const validSearchUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u.trim()) && u.includes('{q}');
+const validSearchUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u.trim()) && /\{[qta]\}/.test(u);
 
 // "Original: X" (Remix.Kwed.Org) or "Original by X" (Amiga Remix) in a song's info line
 function composerOf(info) {
@@ -4022,8 +4424,19 @@ async function copyText(text) {
   toast(T('song.copied', { text: text.length > 80 ? `${text.slice(0, 79)}…` : text }));
 }
 
+// What {q} (artist and title), {t} (title) and {a} (artist; the original's composer when the
+// song names no artist) in a search place's URL stand for
+const songFields = (s) => ({ q: songQuery(s), t: s.title || '', a: s.artist || s.composer || '' });
+
+// A place whose URL asks for the title or the artist is offered only when the song has it
+const siteFits = (site, s) => {
+  const f = songFields(s);
+  return [...site.url.matchAll(/\{([qta])\}/g)].every((m) => f[m[1]]);
+};
+
 function searchSong(site, s) {
-  const url = site.url.trim().replace(/\{q\}/g, encodeURIComponent(songQuery(s)));
+  const f = songFields(s);
+  const url = site.url.trim().replace(/\{([qta])\}/g, (m, k) => encodeURIComponent(f[k]));
   if (api.openExternal) api.openExternal(url);
   else window.open(url, '_blank', 'noopener');
 }
@@ -4116,7 +4529,7 @@ const songMenu = {
         ? { label: T('song.findRemixesOf', { name: song.composer }), run: () => archivesView.searchAll(song.composer, { composer: true }) }
         : null,
       'sep',
-      ...searchSites().map((site) => ({ label: T('song.searchOn', { site: site.name }), run: () => searchSong(site, song) })),
+      ...searchSites().filter((site) => siteFits(site, song)).map((site) => ({ label: T('song.searchOn', { site: site.name }), run: () => searchSong(site, song) })),
       { label: T('song.editSearch'), muted: true, run: () => openSearchSettings() }
     ];
     // a playlist song from this computer: the old right click (show the file) stays at hand
@@ -4179,7 +4592,7 @@ function openSearchSettings() {
   if (row) row.scrollIntoView({ block: 'center' });
 }
 
-// Settings → General: the search places (name + URL with {q}); empty or broken rows are left
+// Settings → General: the search places (name + URL with {q}, {t} or {a}); empty or broken rows are left
 // out when saved, and Reset brings back YouTube, Google and DuckDuckGo
 const searchSitesView = {
   init() {
@@ -5311,6 +5724,7 @@ const colSplits = {
 // output so playback itself never depends on Web Audio.
 // ---------------------------------------------------------------------------
 const viz = {
+  gen: 0, // the loop's generation: a frame asked for in an older one is dropped (vizRaf)
   ctx: null,
   stream: null,
   src: null,
@@ -5688,11 +6102,21 @@ function vizAttach() {
 
 function vizStart() {
   viz.lastActive = performance.now();
-  if (!viz.raf) viz.raf = requestAnimationFrame(vizFrame);
+  if (!viz.raf) viz.raf = vizRaf();
+}
+
+// The next frame of the loop: from a pop-out window's clock while one is open (it keeps
+// running with the player's window minimised or hidden), else from this window's. A frame
+// asked for before the clock changed (a pop-out closed) is dropped: viz.gen moved on.
+function vizRaf() {
+  const gen = viz.gen;
+  return vizPop.clock().requestAnimationFrame(() => {
+    if (gen === viz.gen) vizFrame(performance.now());
+  }) || 1;
 }
 
 function fitCanvas(c) {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = (c.ownerDocument.defaultView || window).devicePixelRatio || 1;
   const w = Math.max(1, Math.round(c.clientWidth * dpr));
   const h = Math.max(1, Math.round(c.clientHeight * dpr));
   if (c.width !== w || c.height !== h) {
@@ -5718,7 +6142,8 @@ function vizFrame(now) {
   if (playing) viz.lastActive = now;
   const active = playing || now - viz.lastActive < 1500;
   const onAnalyzer = state.view === 'analyzer';
-  const full = onAnalyzer && state.settings.smoothAnim;
+  const pops = vizPop.live();
+  const full = (onAnalyzer || pops.length > 0) && state.settings.smoothAnim;
   // Falling bars move by the time since the last frame (30 or 60 fps, or a frame late)
   viz.fall = specSpeed().fall * Math.min(4, Math.max(0.25, (now - (viz.drawnAt || now - 16.7)) / 16.7));
   viz.drawnAt = now;
@@ -5730,7 +6155,7 @@ function vizFrame(now) {
     // The 8192-point spectrum is only shown (and used for the tone) on the Analyzer screen,
     // and in the mini player when that shows a spectrum
     const miniSpec = state.settings.miniViz !== 'scope' && isShown($('#miniVizCanvas'));
-    if (onAnalyzer || miniSpec) viz.an.getFloatFrequencyData(viz.freq);
+    if (onAnalyzer || miniSpec || pops.some((p) => p.kind === 'spec')) viz.an.getFloatFrequencyData(viz.freq);
     if (!playing) {
       viz.tdL.fill(0);
       viz.tdR.fill(0);
@@ -5750,8 +6175,14 @@ function vizFrame(now) {
   const small = $('#scopeSmall');
   const barVu = $('#barVu');
   const mini = $('#miniVizCanvas');
-  if (isShown(spec) || isShown(scope) || isShown(mini)) {
+  if (isShown(spec) || isShown(scope) || isShown(mini) || pops.length) {
     const env = vizEnv(ready, tdR, now);
+    // a pop-out window: the Analyzer's type and colours, its own memory (peaks, history)
+    for (const p of pops) {
+      const pe = { ...env, mem: (key, init) => env.mem(`pop:${p.kind}:${key}`, init) };
+      if (p.kind === 'scope') SCOPE_TYPES[state.settings.scopeType]?.draw(p.canvas, pe);
+      else SPEC_TYPES[state.settings.specType]?.draw(p.canvas, pe);
+    }
     if (isShown(spec)) SPEC_TYPES[state.settings.specType]?.draw(spec, env);
     if (isShown(scope)) SCOPE_TYPES[state.settings.scopeType]?.draw(scope, env);
     // the mini player's: the Analyzer's type and colours of the one it shows
@@ -5774,20 +6205,240 @@ function vizFrame(now) {
 // display refresh only to skip it.
 function scheduleViz(full) {
   if (full) {
-    viz.raf = requestAnimationFrame(vizFrame);
+    viz.raf = vizRaf();
     return;
   }
+  const gen = viz.gen;
   viz.raf = atReducedRate(() => {
-    viz.raf = requestAnimationFrame(vizFrame);
-  });
+    if (gen === viz.gen) viz.raf = vizRaf();
+  }, vizPop.clock());
 }
 
 // All reduced-rate loops wake on the same 30 Hz clock, so the pattern view and the meters
 // land in the same display frame instead of making the window composite twice as often.
-function atReducedRate(fn) {
+function atReducedRate(fn, win = window) {
   const period = 1000 / 30;
-  return setTimeout(fn, period - (performance.now() % period));
+  return win.setTimeout(fn, period - (performance.now() % period)) || 1;
 }
+
+// ---------------------------------------------------------------------------
+// The Analyzer's spectrum and oscilloscope in a window of their own: the button in the
+// panel's corner opens it, the one in the window's corner (or closing it) brings the view
+// back. window.open gives an empty page of this origin (in Tauri: main_window in main.rs
+// and window.open in tauri-api.js); this page draws into its canvas in its own loop, so no
+// audio data has to travel between windows.
+const POP_ICON_IN = '<path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4M20 4l-8 8M12 6v6h6"/>';
+const POP_ICON_PIN = '<path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>';
+const vizPop = {
+  wins: {}, // kind ('spec' | 'scope') -> { kind, w, canvas }
+
+  // Not on Android: there is no second window there
+  get able() {
+    return api.platform !== 'android' && typeof window.open === 'function';
+  },
+
+  panel(kind) {
+    return $(kind === 'spec' ? '.spec-panel' : '.scope-panel-big');
+  },
+
+  // The open windows; one closed by the system is brought back here
+  live() {
+    const out = [];
+    for (const kind of Object.keys(this.wins)) {
+      const p = this.wins[kind];
+      if (!p.w || p.w.closed) this.closed(kind);
+      else out.push(p);
+    }
+    return out;
+  },
+
+  // Whose clock runs the loop (a window of its own keeps going with this one hidden)
+  clock() {
+    for (const kind of Object.keys(this.wins)) {
+      const w = this.wins[kind].w;
+      if (w && !w.closed) return w;
+    }
+    return window;
+  },
+
+  bind() {
+    for (const b of $$('.viz-pop-btn')) {
+      b.classList.toggle('hidden', !this.able);
+      b.addEventListener('click', () => this.open(b.dataset.pop));
+    }
+    for (const b of $$('[data-pop-back]')) b.addEventListener('click', () => this.back(b.dataset.popBack));
+    // the player goes: its windows go with it
+    window.addEventListener('pagehide', () => this.closeAll());
+  },
+
+  title(kind) {
+    return `${T(kind === 'spec' ? 'an.spectrum' : 'an.scope')} · ModMelo`;
+  },
+
+  open(kind) {
+    const have = this.wins[kind];
+    if (have && have.w && !have.w.closed) {
+      have.w.focus();
+      return;
+    }
+    const src = this.panel(kind).querySelector('canvas');
+    const r = src.getBoundingClientRect();
+    const width = Math.round(Math.max(480, r.width));
+    const height = Math.round(Math.max(260, r.height));
+    // over the middle of the player, within the screen (in Tauri main.rs places it: place_view)
+    const sx = screen.availLeft || 0;
+    const sy = screen.availTop || 0;
+    const fit = (v, lo, span, size) => Math.round(Math.min(Math.max(v, lo), lo + Math.max(0, span - size)));
+    const left = fit(window.screenX + (window.outerWidth - width) / 2, sx, screen.availWidth, width);
+    const top = fit(window.screenY + (window.outerHeight - height) / 2, sy, screen.availHeight, height);
+    const w = window.open('', `modmelo-${kind}`, `popup,width=${width},height=${height},left=${left},top=${top}`);
+    if (!w) {
+      toast(T('an.popFail'), 'error');
+      return;
+    }
+    const cbg = getComputedStyle(src).backgroundColor;
+    const bg = cbg && cbg !== 'rgba(0, 0, 0, 0)' ? cbg : getComputedStyle(this.panel(kind)).backgroundColor || '#0d0e12';
+    // the pin looks like the one in the player's top bar, in the app's own colours
+    const css = getComputedStyle(document.documentElement);
+    const v = (name, def) => css.getPropertyValue(name).trim() || def;
+    // On macOS the window has the player's kind of title bar: the system's buttons over the
+    // page and a bar of its own (title, pin), which moves the window (main.rs: main_window)
+    const bar = api.platform === 'darwin' && !!api.dragView;
+    const pinHtml = api.setViewOnTop ? `<button type="button" class="pin" aria-pressed="false"><svg viewBox="0 0 24 24">${POP_ICON_PIN}</svg></button>` : '';
+    const d = w.document;
+    d.open();
+    d.write(`<!DOCTYPE html><html lang="${esc(document.documentElement.lang || 'en')}"><head><meta charset="utf-8"><title>${esc(this.title(kind))}</title><style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: ${bg}; }
+      body { display: flex; flex-direction: column; font-family: ${css.fontFamily || getComputedStyle(document.body).fontFamily}; -webkit-user-select: none; user-select: none; }
+      canvas { display: block; width: 100%; flex: 1; min-height: 0; cursor: pointer; }
+      .top { flex: none; height: ${v('--tb-h', '36px')}; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 78px;
+        background: ${v('--bg', '#0d0e12')}; border-bottom: 1px solid ${v('--line', '#24272f')}; cursor: default; }
+      .ttl { flex: 1; min-width: 0; font-size: 13px; font-weight: 650; color: ${v('--text', '#eceef2')}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+      .bar { position: fixed; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+      button { width: 30px; height: 30px; padding: 0; display: grid; place-items: center;
+        border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: rgba(10, 12, 18, 0.6); color: #c9cdd8;
+        cursor: pointer; opacity: 0.6; transition: opacity 0.15s, background 0.15s; }
+      body:hover button, button:focus-visible { opacity: 1; }
+      button:hover { background: rgba(40, 44, 56, 0.9); color: #fff; }
+      .pin { position: fixed; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 7px;
+        background: transparent; color: ${v('--text-2', '#a3a8b4')}; opacity: 1; }
+      .top .pin { position: static; flex: none; }
+      .pin:hover { background: ${v('--hover', '#21242c')}; color: ${v('--text', '#e8eaf0')}; }
+      .pin.on { color: ${v('--accent', '#2f7bff')}; background: ${v('--accent-soft', 'rgba(47, 123, 255, 0.16)')}; }
+      svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style></head><body>${bar ? `<header class="top"><span class="ttl"></span>${pinHtml}</header>` : pinHtml}<canvas></canvas><div class="bar"><button type="button" class="back"><svg viewBox="0 0 24 24">${POP_ICON_IN}</svg></button></div></body></html>`);
+    d.close();
+    const canvas = d.querySelector('canvas');
+    const head = d.querySelector('.top');
+    if (head) {
+      // the bar moves the window, as the player's top bar does
+      head.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.detail > 1 || e.target.closest('button')) return;
+        api.dragView(this.title(kind));
+      });
+    }
+    d.querySelector('.back').addEventListener('click', () => this.back(kind));
+    const pin = d.querySelector('.pin');
+    if (pin) pin.addEventListener('click', () => this.pin(kind, !this.pinned(kind)));
+    // as on the Analyzer: a click on the view shows the next type
+    canvas.addEventListener('click', () => stepVisType(kind, 1));
+    w.addEventListener('pagehide', () => setTimeout(() => this.live(), 0));
+    this.wins[kind] = { kind, w, canvas };
+    this.label(this.wins[kind]);
+    // pinned last time: on top again (the window gets its title a moment after it opens)
+    if (this.pinned(kind)) this.applyPin(kind, true);
+    this.panel(kind).classList.add('popped');
+    $(`[data-popped="${kind}"]`).classList.remove('hidden');
+    this.restart();
+    w.focus();
+  },
+
+  // The window's own button: close it, the view is back in the Analyzer
+  back(kind) {
+    const p = this.wins[kind];
+    this.shut(kind, p);
+    this.closed(kind);
+    window.focus();
+  },
+
+  closed(kind) {
+    const p = this.wins[kind];
+    if (!p) return;
+    this.wins = Object.fromEntries(Object.entries(this.wins).filter(([k]) => k !== kind));
+    this.panel(kind).classList.remove('popped');
+    $(`[data-popped="${kind}"]`).classList.add('hidden');
+    for (const k of [...vizMem.keys()]) if (k.startsWith(`pop:${kind}:`)) vizMem.delete(k);
+    this.restart();
+  },
+
+  closeAll() {
+    for (const p of Object.values(this.wins)) this.shut(p.kind, p);
+  },
+
+  // The page's close() is enough in a browser; Tauri needs telling (by the window's title)
+  shut(kind, p) {
+    if (p && p.w && !p.w.closed) p.w.close();
+    if (api.closeView) api.closeView(this.title(kind));
+  },
+
+  // A frame waiting on a window that is gone never comes: start the loop on the right clock
+  restart() {
+    viz.gen = (viz.gen || 0) + 1;
+    viz.raf = 0;
+    vizStart();
+  },
+
+  // The pin in the window's corner: always on top of other windows (kept for next time)
+  pinned(kind) {
+    return !!(state.settings.vizPopTop || {})[kind];
+  },
+
+  pin(kind, on) {
+    setSetting('vizPopTop', { ...(state.settings.vizPopTop || {}), [kind]: on });
+    const p = this.wins[kind];
+    if (p) this.label(p);
+    this.applyPin(kind, on);
+  },
+
+  // The system finds the window by its title, which it gets a moment after opening: tried
+  // again for a short while until it is there
+  async applyPin(kind, on, tries = 10) {
+    if (!api.setViewOnTop) return;
+    for (let i = 0; i < tries; i++) {
+      if (!this.wins[kind]) return;
+      if (await api.setViewOnTop(this.title(kind), on)) return;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  },
+
+  // The window's buttons: tooltips in the language of the app, the pin's state
+  label(p) {
+    if (!p.w || p.w.closed) return;
+    const d = p.w.document;
+    const ttl = d.querySelector('.ttl');
+    if (ttl) ttl.textContent = T(p.kind === 'spec' ? 'an.spectrum' : 'an.scope');
+    const back = d.querySelector('.back');
+    back.title = T('an.popInTip');
+    back.setAttribute('aria-label', T('an.popInTip'));
+    const pin = d.querySelector('.pin');
+    if (!pin) return;
+    const on = this.pinned(p.kind);
+    pin.classList.toggle('on', on);
+    pin.setAttribute('aria-pressed', String(on));
+    pin.title = T(on ? 'an.popUnpinTip' : 'an.popPinTip');
+    pin.setAttribute('aria-label', pin.title);
+  },
+
+  // The language changed: the windows' titles and tooltips
+  relabel() {
+    for (const p of Object.values(this.wins)) {
+      if (!p.w || p.w.closed) continue;
+      p.w.document.title = this.title(p.kind);
+      this.label(p);
+    }
+  }
+};
+
 
 // Analyzer display types: 1 = built-in views below, the rest come from visualizers.js
 const SPEC_TYPES = [
@@ -6532,7 +7183,7 @@ function hexA(hex, a) {
 // rows: the worklet reports when each row started (song time), and the view shows the
 // song time that is reaching the speakers right now (position minus output latency).
 // How the pattern view follows the song (see patternView.followCenter)
-const PV_SCROLL_MODES = ['smooth', 'row', 'page', 'ease'];
+const PV_SCROLL_MODES = ['smooth', 'row', 'page'];
 
 // A cell starts with its note ("C-5", "===", "..."): what the compressed view keeps
 const NOTE_CHARS = 3;
@@ -7293,6 +7944,7 @@ const patternView = {
     });
     $('#pvExport').classList.toggle('hidden', !api.saveDialog);
     exportPop.init();
+    mixerView.bind();
     $('#pvCompact').addEventListener('change', (e) => {
       setSetting('pvCompact', e.target.checked);
       this.layout();
@@ -7302,7 +7954,6 @@ const patternView = {
       b.addEventListener('click', () => {
         setSetting('pvScroll', b.dataset.scroll);
         this.sm = null;
-        this.ez = null;
         // Choosing a mode means following the song again
         if (!this.follow) {
           this.follow = true;
@@ -7361,7 +8012,7 @@ const patternView = {
   },
 
   visible() {
-    return state.view === 'pattern' && !document.hidden && !instView.tabOn() && this.active();
+    return state.view === 'pattern' && !document.hidden && !instView.tabOn() && this.active() && !mixerView.shown;
   },
 
   reset() {
@@ -7401,8 +8052,7 @@ const patternView = {
     if (!on) return;
     if (this.metaKey !== this.src.meta) this.renderMeta();
     if (!this.hist.length && this.src.pos) this.record(this.src.pos);
-    this.layout();
-    this.kick();
+    mixerView.apply(); // the mixer, or the patterns laid out and drawn
   },
 
   renderMeta() {
@@ -7424,6 +8074,7 @@ const patternView = {
     const t = currentTrack();
     $('#pvTitle').textContent = (m.title && m.title.trim()) || (t ? t.title : 'Modul');
     $('#pvType').textContent = [m.typeLong || m.type, T('fmt.channels', { n: m.channels.length }), m.tracker].filter(Boolean).join(' · ');
+    $('#pvMixerN').textContent = m.channels.length;
     const hex = (n) => n.toString(16).toUpperCase().padStart(2, '0');
     $('#pvOrders').innerHTML = m.orders
       .map((p, i) => `<li data-order="${i}"><span class="o-i">${hex(i)}</span><span class="o-p">${p >= 0xfe ? (p === 0xfe ? '++' : '--') : hex(p)}</span></li>`)
@@ -7450,6 +8101,12 @@ const patternView = {
     $('#pvCanvas').title = this.headTip(c);
     this.kick();
     if (!this.raf && this.visible()) this.draw();
+  },
+
+  // Every channel heard again
+  unmuteAll() {
+    for (const c of [...this.muted]) this.toggleMute(c);
+    if (exportPop.open) exportPop.render();
   },
 
   // Is channel c the only one heard?
@@ -7645,13 +8302,10 @@ const patternView = {
   //   smooth  scrolls continuously at the song's row rate
   //   row     jumps one row at a time, like a tracker
   //   page    the page stands still and the bar walks down it; the next page replaces it
-  //   ease    glides quickly to each new row and settles there
   followCenter(pos, n, next, frameNow) {
     const mode = state.settings.pvScroll;
     if (mode === 'smooth') return this.smoothCenter(pos, n, next, frameNow);
     this.sm = null;
-    if (mode === 'ease') return this.easeCenter(pos, n, next, frameNow);
-    this.ez = null;
     if (mode === 'page') {
       const visible = Math.max(1, Math.floor((this.H - PV.headH) / PV.rowH));
       const top = Math.floor(pos.row / visible) * visible;
@@ -7659,25 +8313,6 @@ const patternView = {
       return top + (this.centerY - PV.headH) / PV.rowH;
     }
     return pos.row;
-  },
-
-  easeCenter(pos, n, next, frameNow) {
-    const now = frameNow != null ? frameNow : performance.now();
-    const at = (e) => {
-      const p = Math.min(1, Math.max(0, (now - e.t0) / e.dur));
-      return e.from + (e.to - e.from) * (1 - Math.pow(1 - p, 3));
-    };
-    const e = this.ez;
-    if (!e || e.order !== pos.order || e.to !== pos.row) {
-      // Start from where the view is now; across a pattern break the old rows are above row 0
-      let from = pos.row - 1;
-      if (e && e.order === pos.order) from = at(e);
-      else if (e && e.nextOrder === pos.order) from = at(e) - e.n;
-      if (Math.abs(pos.row - from) > 4) from = pos.row; // seeks and jumps snap
-      const rowMs = pos.rate > 0 ? 1000 / pos.rate : 120;
-      this.ez = { from, to: pos.row, t0: now, dur: Math.max(40, Math.min(180, rowMs * 0.6)), order: pos.order, nextOrder: next ? next.order : -1, n };
-    }
-    return at(this.ez);
   },
 
   // Scroll at the song's row rate and pull gently towards the measured position, so
@@ -8777,6 +9412,7 @@ const statsView = {
   }
 };
 
+const AR_HIST_MAX = 5; // searches kept in the archive search history
 const archivesView = {
   list: null, // [{ id, name, tagline, homepage, mark, color, canSearch }]
   sel: null,
@@ -8877,6 +9513,20 @@ const archivesView = {
     $('#arQuery').placeholder = year
       ? T('ar.searchYear', { years: yearsText(year) })
       : n > 1 ? T('ar.searchN', { n }) : state.settings.arComposer ? T('ar.searchComposer') : T('ar.searchPh');
+  },
+
+  // The last few searches, offered under the search field (the system's own form history
+  // is off there: it kept every search ever made and grew past the window)
+  remember(q) {
+    const old = Array.isArray(state.settings.arHist) ? state.settings.arHist : [];
+    const k = q.toLowerCase();
+    setSetting('arHist', [q, ...old.filter((h) => typeof h === 'string' && h.toLowerCase() !== k)].slice(0, AR_HIST_MAX));
+    this.renderHist();
+  },
+
+  renderHist() {
+    const hist = Array.isArray(state.settings.arHist) ? state.settings.arHist.slice(0, AR_HIST_MAX) : [];
+    $('#arQueryHist').innerHTML = hist.map((h) => `<option value="${esc(h)}"></option>`).join('');
   },
 
   toggleScopeMenu(open = $('#arScope').classList.contains('hidden')) {
@@ -9242,11 +9892,13 @@ const archivesView = {
       const year = parseYears(state.settings.arYear);
       // With a year the text may be empty: everything of those years
       if (!q && !year) return;
+      if (q) this.remember(q);
       const ids = year ? this.yearScope() : this.scope();
       const composer = !!q && !!state.settings.arComposer;
       if (ids.length > 1) this.go({ query: q, label: q, composer, year, multi: ids });
       else if (ids.length) this.go({ query: q, label: q, composer, year, archiveId: ids[0] });
     });
+    this.renderHist();
     // Enter searches from the text and from the year (a form with two text fields and no
     // submit button is not sent by Enter on its own)
     for (const id of ['#arQuery', '#arYear']) {
@@ -9413,6 +10065,188 @@ function spawnLemming(clientX) {
   requestAnimationFrame(frame);
 }
 
+// Easter egg (a song with "pacman" in its name): a yellow chomper runs along the player bar's
+// top line (standing on it, like the lemmings) from the left, eating the dots there, out past the right
+// edge; two seconds later it comes back the other way with six red ghosts chasing it
+const PACMAN_RE = /pac[\s_-]*man/i;
+const trackIsPacman = (t) => !!t && [t.title, t.artist, t.fileName, t.path, t.url].some((x) => typeof x === 'string' && PACMAN_RE.test(x));
+const PAC_SIZE = 44;
+const PAC_SPEED = 130; // px per second
+const PAC_PAUSE = 2000;
+const PAC_GHOSTS = 6;
+const PAC_LEAD = 220; // px between the chomper and the first ghost
+const PAC_GAP = 56; // px between the ghosts
+let pacOn = false;
+
+function runPacman() {
+  if (pacOn) return;
+  // standing on the player bar's top line (or the window's bottom edge when it is hidden);
+  // y is the sprites' middle, where the dots are
+  const player = $('.player');
+  const pr = player && player.offsetParent ? player.getBoundingClientRect() : null;
+  const y = Math.round((pr && pr.top > PAC_SIZE ? pr.top : innerHeight) - PAC_SIZE / 2);
+  pacOn = true;
+  const layer = document.createElement('div');
+  layer.className = 'pacman';
+  document.body.appendChild(layer);
+  const svg = (cls, w, inner) => {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${w}" width="${PAC_SIZE}" height="${PAC_SIZE}">${inner}</svg>`;
+    el.style.top = `${y - PAC_SIZE / 2}px`;
+    layer.appendChild(el);
+    return el;
+  };
+  // the dots: across the window, every 28 px
+  const dots = [];
+  for (let x = 14; x < innerWidth; x += 28) {
+    const d = document.createElement('i');
+    d.className = 'pacman-dot';
+    d.style.left = `${x - 4}px`;
+    d.style.top = `${y - 4}px`;
+    layer.appendChild(d);
+    dots.push({ x, el: d });
+  }
+  const chomper = svg('pacman-sprite', 22, '<path fill="#ffd400"/>');
+  const mouth = chomper.querySelector('path');
+  const ghost = '<path fill="#ff2a2a" d="M2 22V11a9 9 0 0 1 18 0v11l-3-3-3 3-3-3-3 3-3-3-3 3z"/>' +
+    '<circle cx="8" cy="10" r="3" fill="#fff"/><circle cx="15" cy="10" r="3" fill="#fff"/>' +
+    '<circle cx="6.8" cy="10.5" r="1.5" fill="#1d3bff"/><circle cx="13.8" cy="10.5" r="1.5" fill="#1d3bff"/>';
+  const ghosts = Array.from({ length: PAC_GHOSTS }, () => svg('pacman-sprite', 22, ghost));
+  const place = (el, x, flip = false) => {
+    el.style.transform = `translateX(${Math.round(x - PAC_SIZE / 2)}px)${flip ? ' scaleX(-1)' : ''}`;
+  };
+  // the mouth opens and closes; the chomper faces right (flipped: left)
+  const chomp = (t) => {
+    const a = (Math.abs(Math.sin(t / 70)) * 40 + 4) * (Math.PI / 180);
+    const c = 11;
+    const ex = c + Math.cos(a) * 10;
+    const ey = Math.sin(a) * 10;
+    mouth.setAttribute('d', `M${c} ${c}L${ex.toFixed(2)} ${(c - ey).toFixed(2)}A10 10 0 1 0 ${ex.toFixed(2)} ${(c + ey).toFixed(2)}Z`);
+  };
+  ghosts.forEach((g) => (g.style.visibility = 'hidden'));
+  const start = performance.now();
+  const cross = ((innerWidth + 2 * PAC_SIZE) / PAC_SPEED) * 1000; // one way across the window
+  const back = cross + PAC_PAUSE;
+  const tail = ((PAC_LEAD + (PAC_GHOSTS - 1) * PAC_GAP) / PAC_SPEED) * 1000; // until the last ghost is out
+  const frame = (now) => {
+    const t = now - start;
+    chomp(t);
+    if (t < cross) {
+      // to the right, eating
+      const x = -PAC_SIZE + (t / 1000) * PAC_SPEED;
+      place(chomper, x);
+      for (const d of dots) if (d.el.isConnected && d.x <= x + 8) d.el.remove();
+    } else if (t < back) {
+      chomper.style.visibility = 'hidden';
+    } else if (t < back + cross + tail) {
+      // back to the left, the ghosts on its heels
+      chomper.style.visibility = '';
+      const x = innerWidth + PAC_SIZE - ((t - back) / 1000) * PAC_SPEED;
+      place(chomper, x, true);
+      ghosts.forEach((g, i) => {
+        g.style.visibility = '';
+        place(g, x + PAC_LEAD + i * PAC_GAP);
+      });
+    } else {
+      layer.remove();
+      pacOn = false;
+      return;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// Easter egg (a song with "turrican" in its name): while it is the current song, a soldier runs
+// on the player bar's top line from one edge of the window to the other and back, and now and
+// then jumps. Sprites: img/turrican.png, 32×41 frames (stand 0, jump 1, crouch 2, run 3–16),
+// drawn at TUR_SCALE, facing right (mirrored when running left)
+const TURRICAN_RE = /turrican/i;
+const trackIsTurrican = (t) => !!t && [t.title, t.artist, t.fileName, t.path, t.url].some((x) => typeof x === 'string' && TURRICAN_RE.test(x));
+const TUR_SCALE = 2;
+const TUR_W = 32;
+const TUR_H = 41;
+const TUR_FRAMES = 17;
+const TUR_RUN = [3, 16]; // first and last run frame
+const TUR_JUMP = 1;
+const TUR_SPEED = 120; // px per second
+const TUR_FPS = 16; // run frames per second
+const TUR_JUMP_MS = 650;
+const TUR_JUMP_PX = 70;
+
+const turrican = {
+  el: null,
+  raf: 0,
+
+  // On while the song is playing; off with the next song
+  toggle(on) {
+    if (on && !this.el) this.start();
+    else if (!on && this.el) this.stop();
+  },
+
+  start() {
+    const w = TUR_W * TUR_SCALE;
+    const h = TUR_H * TUR_SCALE;
+    const layer = document.createElement('div');
+    layer.className = 'turrican';
+    const el = document.createElement('div');
+    el.className = 'turrican-man';
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    el.style.backgroundSize = `${TUR_FRAMES * w}px ${h}px`;
+    layer.appendChild(el);
+    document.body.appendChild(layer);
+    this.el = layer;
+    let x = -w;
+    let dir = 1;
+    let last = performance.now();
+    let runT = 0;
+    let jumpAt = last + 1500 + Math.random() * 3000;
+    let jumpT = -1;
+    const frame = (now) => {
+      if (this.el !== layer) return;
+      const dt = Math.min(now - last, 100);
+      last = now;
+      x += (dir * TUR_SPEED * dt) / 1000;
+      // turns round once it is out past an edge
+      if (dir > 0 && x > innerWidth) dir = -1;
+      else if (dir < 0 && x < -w) dir = 1;
+      if (jumpT < 0 && now >= jumpAt) jumpT = 0;
+      let lift = 0;
+      let f;
+      if (jumpT >= 0) {
+        jumpT += dt;
+        const p = jumpT / TUR_JUMP_MS;
+        lift = 4 * TUR_JUMP_PX * p * (1 - p); // a parabola up and down
+        f = TUR_JUMP;
+        if (p >= 1) {
+          jumpT = -1;
+          lift = 0;
+          jumpAt = now + 2000 + Math.random() * 4000;
+        }
+      } else {
+        runT += dt;
+        f = TUR_RUN[0] + (Math.floor((runT * TUR_FPS) / 1000) % (TUR_RUN[1] - TUR_RUN[0] + 1));
+      }
+      // standing on the player bar's top line (or the window's bottom edge when it is hidden)
+      const player = $('.player');
+      const pr = player && player.offsetParent ? player.getBoundingClientRect() : null;
+      const ground = pr && pr.top > h ? pr.top : innerHeight;
+      el.style.backgroundPosition = `${-f * w}px 0`;
+      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(ground - h - lift)}px)${dir < 0 ? ' scaleX(-1)' : ''}`;
+      this.raf = requestAnimationFrame(frame);
+    };
+    this.raf = requestAnimationFrame(frame);
+  },
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.el.remove();
+    this.el = null;
+  }
+};
+
 function showView(view) {
   if (!VIEW_TITLES[view]) return;
   state.view = view;
@@ -9535,6 +10369,7 @@ const MAIN_STRING_KEYS = ['dlg.vst3', 'dlg.addFiles', 'dlg.addFolder', 'dlg.expo
 // Re-render everything that was built from translated strings
 function applyLanguage() {
   I18N.setLang(state.settings.lang);
+  vizPop.relabel();
   $('#setLang').value = I18N.lang;
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
   $('#seekBar').setAttribute('aria-label', T('player.position'));
@@ -9554,6 +10389,8 @@ function applyLanguage() {
     patternView.show();
   }
   if (exportPop.open) exportPop.render();
+  mixerView.label();
+  if (mixerView.visible()) mixerView.render();
   renderMiniViz();
   palPop.refresh();
   if (state.view === 'stats') statsView.render();
@@ -9981,6 +10818,7 @@ function bindEvents() {
     if (b && sw.dataset.kind === 'pal') stepPalette(Number(b.dataset.step));
     else if (b) stepVisType(sw.dataset.kind, Number(b.dataset.step));
   }));
+  vizPop.bind();
   $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));
   $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));
@@ -10253,7 +11091,7 @@ async function init() {
   applySettings();
   applyLanguage();
   const clampType = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : 0);
-  if (!PV_SCROLL_MODES.includes(state.settings.pvScroll)) state.settings.pvScroll = 'smooth';
+  if (!PV_SCROLL_MODES.includes(state.settings.pvScroll)) state.settings.pvScroll = 'smooth'; // "ease" (Glide) from 1.6.1 and older
   state.settings.specType = clampType(state.settings.specType, SPEC_TYPES.length);
   state.settings.scopeType = clampType(state.settings.scopeType, SCOPE_TYPES.length);
   renderVisTypes();

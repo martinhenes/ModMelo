@@ -13,6 +13,8 @@
     limiter    lookahead peak limiter with a ceiling (never lets a peak through)
     denoise    spectral noise reduction: the noise floor of each frequency is learned
                while the music plays and pulled down (STFT, both channels linked)
+    tuning     pitch shift to another concert pitch (A4 = 432 Hz…) at the same tempo
+               (phase vocoder, both channels linked)
 
   Messages in:  { p: { …params } }   new parameter values (the full set of the effect)
                 { stop: true }       the effect was switched off: stop processing
@@ -350,17 +352,15 @@ class Limiter {
   }
 }
 
-// --- Noise reduction ------------------------------------------------------------------
-const BIN_SMOOTH = 0.8;
-const MIN_BIAS = 2;
-// STFT with a sqrt-Hann window on both sides, 75 % overlap. Left and right go through one
-// complex FFT (L + iR); the gain is the same for both channels and real, so one inverse
-// FFT gives both back.
-class Denoise {
-  constructor(sr) {
-    const N = sr > 64000 ? 2048 : 1024;
+// --- STFT ------------------------------------------------------------------------------
+// A sliding STFT with a sqrt-Hann window on both sides, `over` frames overlapping (4: 75 %);
+// frame() of the subclass turns inL / inR (the last N samples) into outL / outR (added on).
+// Left and right go through one complex FFT (L + iR).
+class Stft {
+  constructor(sr, N, over = 4) {
     this.N = N;
-    this.hop = N / 4;
+    this.hop = N / over;
+    this.sc = 2 / (N * over); // the windows (sqrt-Hann²) add up to over / 2; the inverse FFT needs 1/N
     this.sr = sr;
     this.win = new Float32Array(N);
     for (let i = 0; i < N; i++) this.win[i] = Math.sqrt(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
@@ -384,27 +384,8 @@ class Denoise {
     this.outR = new Float32Array(N);
     this.re = new Float32Array(N);
     this.im = new Float32Array(N);
-    const bins = N / 2 + 1;
-    this.pow = new Float32Array(bins);
-    this.noise = new Float32Array(bins);
-    this.gain = new Float32Array(bins).fill(1);
     this.fill = 0; // samples gathered since the last frame
     this.rd = 0; // read position in out*
-    this.frames = 0;
-    // Minimum statistics: the noise of a bin is the lowest its (smoothed) power has been
-    // over the last ~3.2 s, kept as SUBS minima of ~0.4 s each. A note held perfectly
-    // steady for longer would count as noise; music rarely holds one that long.
-    this.SUBS = 8;
-    this.subLen = Math.max(4, Math.round((0.4 * sr) / this.hop));
-    this.sub = Array.from({ length: this.SUBS }, () => new Float32Array(bins).fill(Infinity));
-    this.cur = new Float32Array(bins).fill(Infinity);
-    this.subPos = 0;
-    this.subN = 0;
-  }
-
-  set(p) {
-    this.floor = dbToGain(-p.reduce);
-    this.over = 1 + (p.sens / 100) * 3;
   }
 
   fft(re, im, inverse) {
@@ -433,6 +414,60 @@ class Denoise {
         }
       }
     }
+  }
+
+  run(L, R, oL, oR, n) {
+    const { N, hop, inL, inR, outL, outR } = this;
+    for (let i = 0; i < n; i++) {
+      // input: a sliding window of the last N samples
+      inL[N - hop + this.fill] = L[i];
+      inR[N - hop + this.fill] = R[i];
+      oL[i] = outL[this.rd];
+      oR[i] = outR[this.rd];
+      this.rd++;
+      if (++this.fill === hop) {
+        this.fill = 0;
+        // out: what has been read moves out, the rest moves up
+        outL.copyWithin(0, hop);
+        outR.copyWithin(0, hop);
+        outL.fill(0, N - hop);
+        outR.fill(0, N - hop);
+        this.rd = 0;
+        this.frame();
+        inL.copyWithin(0, hop);
+        inR.copyWithin(0, hop);
+      }
+    }
+  }
+}
+
+// --- Noise reduction ------------------------------------------------------------------
+const BIN_SMOOTH = 0.8;
+const MIN_BIAS = 2;
+// The gain is the same for both channels and real, so one inverse FFT gives both back.
+class Denoise extends Stft {
+  constructor(sr) {
+    super(sr, sr > 64000 ? 2048 : 1024);
+    const { N } = this;
+    const bins = N / 2 + 1;
+    this.pow = new Float32Array(bins);
+    this.noise = new Float32Array(bins);
+    this.gain = new Float32Array(bins).fill(1);
+    this.frames = 0;
+    // Minimum statistics: the noise of a bin is the lowest its (smoothed) power has been
+    // over the last ~3.2 s, kept as SUBS minima of ~0.4 s each. A note held perfectly
+    // steady for longer would count as noise; music rarely holds one that long.
+    this.SUBS = 8;
+    this.subLen = Math.max(4, Math.round((0.4 * sr) / this.hop));
+    this.sub = Array.from({ length: this.SUBS }, () => new Float32Array(bins).fill(Infinity));
+    this.cur = new Float32Array(bins).fill(Infinity);
+    this.subPos = 0;
+    this.subN = 0;
+  }
+
+  set(p) {
+    this.floor = dbToGain(-p.reduce);
+    this.over = 1 + (p.sens / 100) * 3;
   }
 
   frame() {
@@ -485,33 +520,120 @@ class Denoise {
       outR[i] += im[i] * win[i] * sc;
     }
   }
+}
 
-  run(L, R, oL, oR, n) {
-    const { N, hop, inL, inR, outL, outR } = this;
-    for (let i = 0; i < n; i++) {
-      // input: a sliding window of the last N samples
-      inL[N - hop + this.fill] = L[i];
-      inR[N - hop + this.fill] = R[i];
-      oL[i] = outL[this.rd];
-      oR[i] = outR[this.rd];
-      this.rd++;
-      if (++this.fill === hop) {
-        this.fill = 0;
-        // out: what has been read moves out, the rest moves up
-        outL.copyWithin(0, hop);
-        outR.copyWithin(0, hop);
-        outL.fill(0, N - hop);
-        outR.fill(0, N - hop);
-        this.rd = 0;
-        this.frame();
-        inL.copyWithin(0, hop);
-        inR.copyWithin(0, hop);
+// --- Tuning -----------------------------------------------------------------------------
+// The pitch times a4 / 440 at the same tempo (A = 432 Hz: a third of a semitone lower).
+// Phase vocoder with peak shifting (Laroche & Dolson): each spectral peak moves together
+// with the bins around it, by whole bins, and a phase rotation it carries from frame to
+// frame gives the exact frequency. Peaks and phases come from L + R and both channels get
+// the same shift and rotation, so the stereo image stays as it was. At 440 Hz nothing moves
+// and the STFT gives back the input exactly.
+const princ = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+
+class Tuning extends Stft {
+  constructor(sr) {
+    super(sr, sr > 64000 ? 4096 : 2048, 8);
+    const bins = this.N / 2 + 1;
+    const f = () => new Float32Array(bins);
+    Object.assign(this, {
+      lr: f(), li: f(), rr: f(), ri: f(), // the spectra of L and R
+      yl: f(), yli: f(), yr: f(), yri: f(), // shifted
+      pw: f(), ph: f(), prevPh: f(), rot: f(), prevRot: f(),
+      peaks: new Int32Array(bins),
+      r: 1
+    });
+  }
+
+  set(p) {
+    this.r = (Number(p.a4) || 440) / 440;
+  }
+
+  frame() {
+    const { N, hop, win, re, im, inL, inR, lr, li, rr, ri, yl, yli, yr, yri, pw, ph, prevPh, peaks, r } = this;
+    for (let i = 0; i < N; i++) {
+      re[i] = inL[i] * win[i];
+      im[i] = inR[i] * win[i];
+    }
+    this.fft(re, im, false);
+    const half = N / 2;
+    let max = 0;
+    for (let k = 0; k <= half; k++) {
+      const j = (N - k) % N;
+      // Z = L + iR: L = (Z[k] + conj Z[N-k]) / 2, R = (Z[k] - conj Z[N-k]) / 2i
+      lr[k] = (re[k] + re[j]) * 0.5; li[k] = (im[k] - im[j]) * 0.5;
+      rr[k] = (im[k] + im[j]) * 0.5; ri[k] = (re[j] - re[k]) * 0.5;
+      pw[k] = lr[k] * lr[k] + li[k] * li[k] + rr[k] * rr[k] + ri[k] * ri[k];
+      ph[k] = Math.atan2(li[k] + ri[k], lr[k] + rr[k]);
+      if (pw[k] > max) max = pw[k];
+      yl[k] = yli[k] = yr[k] = yri[k] = 0;
+    }
+    // peaks: higher than two bins on each side, at most 70 dB under the loudest
+    let np = 0;
+    const floor = max * 1e-7;
+    for (let k = 2; k <= half - 2; k++) {
+      const p = pw[k];
+      if (p > floor && p > pw[k - 1] && p >= pw[k + 1] && p > pw[k - 2] && p >= pw[k + 2]) peaks[np++] = k;
+    }
+    if (!np) peaks[np++] = Math.max(1, Math.min(half - 1, pw.indexOf(max)));
+    const { rot, prevRot } = this;
+    const binW = (2 * Math.PI) / N;
+    let lo = 0;
+    for (let q = 0; q < np; q++) {
+      const p = peaks[q];
+      // the region of a peak reaches to the quietest bin before the next peak
+      let hi = half;
+      if (q + 1 < np) {
+        hi = p;
+        for (let k = p + 1; k < peaks[q + 1]; k++) if (pw[k] < pw[hi]) hi = k;
       }
+      // the peak's true frequency (rad / sample) from its phase advance since the last frame
+      const w = binW * p + princ(ph[p] - prevPh[p] - hop * binW * p) / hop;
+      // moved by whole bins; (-1)^s keeps the window's centre where it was, so a peak
+      // that moves on to the next bin does not flip
+      const exact = (w * (r - 1)) / binW;
+      const s = Math.round(exact);
+      const t = princ(prevRot[p] + hop * w * (r - 1));
+      const th = t + (s & 1 ? Math.PI : 0);
+      // the part of a bin the shift could not move turns within each window: the frames add up
+      // a little weaker (the Hann window's response that far off its centre), made up here
+      const dl = Math.abs(exact - s);
+      const g = dl > 1e-4 ? ((1 - dl * dl) * Math.PI * dl) / Math.sin(Math.PI * dl) : 1;
+      const c = Math.cos(th) * g;
+      const si = Math.sin(th) * g;
+      for (let k = lo; k <= hi; k++) {
+        rot[k] = t;
+        const d = k + s;
+        if (d < 0 || d > half) continue;
+        yl[d] += lr[k] * c - li[k] * si; yli[d] += lr[k] * si + li[k] * c;
+        yr[d] += rr[k] * c - ri[k] * si; yri[d] += rr[k] * si + ri[k] * c;
+      }
+      lo = hi + 1;
+    }
+    prevPh.set(ph);
+    this.rot = prevRot;
+    this.prevRot = rot;
+    // back to Z = L + iR; DC and Nyquist stay real
+    for (let k = 0; k <= half; k++) {
+      if (k === 0 || k === half) {
+        re[k] = yl[k];
+        im[k] = yr[k];
+        continue;
+      }
+      re[k] = yl[k] - yri[k]; im[k] = yli[k] + yr[k];
+      re[N - k] = yl[k] + yri[k]; im[N - k] = yr[k] - yli[k];
+    }
+    this.fft(re, im, true);
+    const { sc } = this;
+    const { outL, outR } = this;
+    for (let i = 0; i < N; i++) {
+      outL[i] += re[i] * win[i] * sc;
+      outR[i] += im[i] * win[i] * sc;
     }
   }
 }
 
-const TYPES = { stereo: Stereo, crossfeed: Crossfeed, bass: Bass, tape: Tape, exciter: Exciter, bitcrush: Bitcrush, limiter: Limiter, denoise: Denoise };
+const TYPES = { stereo: Stereo, crossfeed: Crossfeed, bass: Bass, tape: Tape, exciter: Exciter, bitcrush: Bitcrush, limiter: Limiter, denoise: Denoise, tuning: Tuning };
 
 class FxProcessor extends AudioWorkletProcessor {
   constructor(options) {

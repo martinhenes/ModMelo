@@ -65,7 +65,24 @@ async function writeJson(file, data) {
   await rename(`${target}.tmp`, target);
 }
 
-const readBytes = async (path, max) => new Uint8Array(await invoke('read_file_bytes', { path, max: max || null }));
+// A file's bytes (all of them, or the first `max`). Through the loopback server they arrive as
+// binary data; Tauri's IPC hands a command's bytes to the page as a JSON array of numbers
+// here, which for a few megabytes stalls the whole page for seconds (a playlist of MP3s whose
+// covers are looked for). The IPC stays the way in for small reads and without the server.
+async function fetchBytes(path, max) {
+  if (!LOCAL || (max && max <= 64 * 1024)) return null;
+  try {
+    const r = await fetch(localUrl('f', { path }), max ? { headers: { Range: `bytes=0-${max - 1}` } } : undefined);
+    if (r.status === 416) return new Uint8Array(0); // an empty file
+    if (!r.ok) return null;
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    return max && bytes.length > max ? bytes.subarray(0, max) : bytes;
+  } catch {
+    return null;
+  }
+}
+
+const readBytes = async (path, max) => (await fetchBytes(path, max)) || new Uint8Array(await invoke('read_file_bytes', { path, max: max || null }));
 
 // Mac App Store build (sandboxed): files and folders the user picked or dropped stay readable
 // after a restart (security-scoped bookmarks, src-tauri/src/sandbox.rs); elsewhere nothing to do
@@ -345,7 +362,26 @@ async function unpackLocal(path) {
 // ---------------------------------------------------------------------------
 // Tags and headers
 // ---------------------------------------------------------------------------
-const readHead = async (path, length) => new Uint8Array(await invoke('read_head', { path, len: length }));
+const readHead = async (path, length) => (await fetchBytes(path, length)) || new Uint8Array(await invoke('read_head', { path, len: length }));
+
+// How much of a file's start to read for its tags. An ID3v2 tag (MP3, and some AAC, AIFF…)
+// gives its own size, cover included: the tag and a little of the audio after it (the first
+// frames tell the format) is all there is. A file without one has no cover up front.
+const AFTER_TAG = 64 * 1024;
+const MAX_TAG = 32 * 1024 * 1024;
+async function tagSpan(path, withCover) {
+  const fallback = { len: withCover ? COVER_BYTES : HEAD_BYTES, tag: 0 };
+  const h = await readHead(path, 10).catch(() => null);
+  if (!h || h.length < 10) return fallback;
+  if (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) {
+    const size = ((h[6] & 0x7f) << 21) | ((h[7] & 0x7f) << 14) | ((h[8] & 0x7f) << 7) | (h[9] & 0x7f);
+    const tag = 10 + size + (h[5] & 0x10 ? 10 : 0);
+    return { len: Math.min(MAX_TAG, tag + AFTER_TAG), tag };
+  }
+  // MPEG audio straight away (a frame sync): no ID3v2 tag, so no cover
+  if (h[0] === 0xff && (h[1] & 0xe0) === 0xe0) return { len: AFTER_TAG, tag: 0 };
+  return fallback;
+}
 
 function bytesToDataUrl(bytes, mime) {
   let bin = '';
@@ -360,10 +396,18 @@ async function readMeta(path, withCover) {
     if (kind.type === 'module') return formats.moduleHeader(await readHead(path, 1084), ext);
     if (kind.type === 'chip') return formats.chipHeader(await readHead(path, 0x100), ext);
     const size = await invoke('file_size', { path });
-    const bytes = await readHead(path, withCover ? COVER_BYTES : HEAD_BYTES);
+    const span = await tagSpan(path, withCover);
+    const bytes = await readHead(path, span.len);
     const meta = await parseBuffer(bytes, { mimeType: formats.NATIVE_AUDIO[ext], size }, { skipCovers: !withCover, skipPostHeaders: true, duration: false });
     const c = meta.common;
     const f = meta.format;
+    // A constant-bitrate MP3 without a frame count (no Xing / VBRI header): its length is
+    // estimated from the bytes read, not from the whole file. Worked out from the file's size.
+    let duration = f.duration || 0;
+    if (bytes.length < size && f.bitrate && /mpeg/i.test(`${f.container || ''} ${f.codec || ''}`)) {
+      const part = ((bytes.length - span.tag) * 8) / f.bitrate;
+      if (Math.abs(duration - part) <= Math.max(0.5, part * 0.03)) duration = ((size - span.tag) * 8) / f.bitrate;
+    }
     let cover = null;
     if (withCover && c.picture && c.picture.length) {
       const pic = selectCover(c.picture) || c.picture[0];
@@ -376,7 +420,7 @@ async function readMeta(path, withCover) {
       album: c.album || null,
       year: c.year || null,
       track: c.track && c.track.no ? c.track.no : null,
-      duration: f.duration || 0,
+      duration,
       codec: f.codec || f.container || null,
       container: f.container || null,
       bitrate: f.bitrate ? Math.round(f.bitrate / 1000) : null,
@@ -880,7 +924,11 @@ function initLinks() {
       openUrl(a.href).catch(() => {});
     }
   });
-  window.open = (url) => {
+  // An empty window of the app's own (the Analyzer's views in a window of their own, see
+  // vizPop in renderer.js) still opens here: main.rs lets only about:blank through
+  const nativeOpen = window.open.bind(window);
+  window.open = (url, ...rest) => {
+    if (!url || url === 'about:blank') return nativeOpen('', ...rest);
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) openUrl(url).catch(() => {});
     return null;
   };
@@ -1075,6 +1123,13 @@ const google = {
 // ---------------------------------------------------------------------------
 window.api = {
   platform: PLATFORM,
+  // A window opened by window.open (vizPop in renderer.js): the page's close() leaves the
+  // native window open, so it goes by its title
+  closeView: (title) => invoke('close_view', { title }).catch(() => {}),
+  // …and keeps it on top of other windows; false while no window has that title (yet)
+  setViewOnTop: (title, on) => invoke('set_view_on_top', { title, on: !!on }).catch(() => false),
+  // …and is moved by its own bar (it has the player's kind of title bar on macOS)
+  dragView: PLATFORM === 'darwin' ? (title) => invoke('drag_view', { title }).catch(() => {}) : null,
   openFiles: () => pick(false),
   openFolder: () => pick(true),
   scanPaths: async (paths) => (Array.isArray(paths) ? scanPaths(paths) : []),

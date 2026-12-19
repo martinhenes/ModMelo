@@ -7,7 +7,8 @@
   A file the chosen engine cannot load plays with libopenmpt.
 
   Messages in:  load {buf, engine, ext}, play, pause, stop, seek {t}, orderRow {o, r},
-                pattern {idx}, stereo {val}, opts {engine, opts}, mute {ch, on}, posRate {val}
+                pattern {idx}, stereo {val}, opts {engine, opts}, mute {ch, on}, posRate {val},
+                chVol {ch, val}, chPan {ch, val}, tempo {val}, pitch {val} (the mixer; meta says which work)
   Messages out: meta, pos, pattern, end, err
 */
 import libopenmptPromise from './vendor/libopenmpt.worklet.js';
@@ -49,8 +50,13 @@ const FACTORIES = { pt2: createPt2, xmp: createXmp, mikmod: createMikmod, soundm
 const instances = {};
 const engineReady = (name) => (FACTORIES[name] ? (instances[name] ||= ready.then(() => FACTORIES[name]())) : ready);
 
-// openmpt_module_ext_interface_interactive: set_channel_mute_status is entry 10
+// openmpt_module_ext_interface_interactive: entries of its struct of function pointers
+const IFACE_SET_TEMPO_FACTOR = 2;
+const IFACE_SET_PITCH_FACTOR = 4;
+const IFACE_SET_CHANNEL_VOLUME = 8;
 const IFACE_SET_CHANNEL_MUTE = 10;
+// openmpt_module_ext_interface_interactive2: set_channel_panning is entry 2
+const IFACE2_SET_CHANNEL_PANNING = 2;
 
 const RENDER_STEREOSEPARATION = 2;
 const RENDER_INTERPOLATIONFILTER = 3;
@@ -105,6 +111,14 @@ class OpenMptEngine {
     this.mod = this.ext ? lib._openmpt_module_ext_get_module(this.ext) : 0;
     lib._free(filePtr);
     this.setMute = this.ext ? this.interactiveFn(IFACE_SET_CHANNEL_MUTE) : null;
+    this.setVol = this.ext ? this.interactiveFn(IFACE_SET_CHANNEL_VOLUME) : null;
+    // libopenmpt hands out an interface only for its exact struct size: interactive2 grew
+    // from 6 functions (0.6) to 7 (0.7: set_current_tempo2)
+    this.setPan = this.ext ? this.interactiveFn(IFACE2_SET_CHANNEL_PANNING, 'interactive2', 28) || this.interactiveFn(IFACE2_SET_CHANNEL_PANNING, 'interactive2', 24) : null;
+    this.setTempo = this.ext ? this.interactiveFn(IFACE_SET_TEMPO_FACTOR) : null;
+    this.setPitch = this.ext ? this.interactiveFn(IFACE_SET_PITCH_FACTOR) : null;
+    this.vols = new Map(); // the mixer's channel volumes and pans: a seek resets them in libopenmpt
+    this.pans = new Map();
     if (!this.mod) return;
     this.left = lib._malloc(4 * BLOCK);
     this.right = lib._malloc(4 * BLOCK);
@@ -129,12 +143,12 @@ class OpenMptEngine {
     return !!this.mod;
   }
 
-  interactiveFn(index) {
+  // size: sizeof the interface struct (4 bytes per function pointer); interactive has 16
+  interactiveFn(index, name = 'interactive', size = 64) {
     if (!wasmTable) return null;
-    const size = 64;
     const iface = lib._malloc(size);
     try {
-      const ok = withStr('interactive', (k) => lib._openmpt_module_ext_get_interface(this.ext, k, iface, size));
+      const ok = withStr(name, (k) => lib._openmpt_module_ext_get_interface(this.ext, k, iface, size));
       if (!ok) return null;
       const b = lib.HEAPU8;
       const o = iface + index * 4;
@@ -170,7 +184,10 @@ class OpenMptEngine {
       rowsPerBeat: numPatterns ? lib._openmpt_module_get_pattern_rows_per_beat(m, 0) : 4,
       rowsPerMeasure: numPatterns ? lib._openmpt_module_get_pattern_rows_per_measure(m, 0) : 16,
       library: withStr('library_version', (k) => takeStr(lib._openmpt_get_string(k))),
-      canMute: !!this.setMute
+      canMute: !!this.setMute,
+      canVol: !!this.setVol,
+      canPan: !!this.setPan,
+      canTempo: !!(this.setTempo && this.setPitch)
     };
   }
 
@@ -210,10 +227,39 @@ class OpenMptEngine {
 
   seek(t) {
     lib._openmpt_module_set_position_seconds(this.mod, t);
+    this.reapply();
   }
 
   orderRow(o, r) {
     lib._openmpt_module_set_position_order_row(this.mod, o, r);
+    this.reapply();
+  }
+
+  // val 0…1 (of the channel's own volume)
+  chVol(ch, val) {
+    if (!this.setVol || ch < 0 || ch >= this.channels) return;
+    this.vols.set(ch, val);
+    this.setVol(this.ext, ch, val);
+  }
+
+  // val -1 (left) … 1 (right); the song's own panning commands still move it
+  chPan(ch, val) {
+    if (!this.setPan || ch < 0 || ch >= this.channels) return;
+    this.pans.set(ch, val);
+    this.setPan(this.ext, ch, val);
+  }
+
+  tempo(val) {
+    if (this.setTempo) this.setTempo(this.ext, val);
+  }
+
+  pitch(val) {
+    if (this.setPitch) this.setPitch(this.ext, val);
+  }
+
+  reapply() {
+    for (const [c, v] of this.vols) this.setVol(this.ext, c, v);
+    for (const [c, v] of this.pans) this.setPan(this.ext, c, v);
   }
 
   patternRows(idx) {
@@ -247,7 +293,7 @@ class OpenMptEngine {
     if (this.left) lib._free(this.left);
     if (this.right) lib._free(this.right);
     this.mod = this.ext = this.left = this.right = 0;
-    this.setMute = null;
+    this.setMute = this.setVol = this.setPan = this.setTempo = this.setPitch = null;
   }
 }
 
@@ -562,6 +608,16 @@ class TrackerProcessor extends AudioWorkletProcessor {
         break;
       case 'mute':
         if (this.eng) this.eng.mute(msg.ch, msg.on);
+        break;
+      case 'chVol':
+      case 'chPan':
+      case 'tempo':
+      case 'pitch':
+        // the mixer; engines without it leave it out (meta.canVol, canPan, canTempo)
+        if (this.eng && this.eng[msg.cmd]) {
+          if (msg.ch == null) this.eng[msg.cmd](msg.val);
+          else this.eng[msg.cmd](msg.ch, msg.val);
+        }
         break;
       case 'posRate':
         this.posEvery = Math.max(1, msg.val | 0);

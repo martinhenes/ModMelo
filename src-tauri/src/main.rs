@@ -639,6 +639,132 @@ fn test_log(msg: String) {
     println!("[test] {msg}");
 }
 
+// The player's window, from tauri.conf.json ("create": false there): built here to answer
+// the page's window.open. The Analyzer's spectrum and oscilloscope open in a window of
+// their own (vizPop in renderer.js): an empty page of the player's origin that the player
+// draws into, so it must be a window the opener can reach. Only about:blank is let through.
+// Closes the windows opened by window.open (see main_window) with this title: the page's own
+// window.close() leaves a window built by Tauri on the screen
+#[tauri::command]
+fn close_view(app: tauri::AppHandle, title: String) {
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("view-") && w.title().map(|t| t == title).unwrap_or(false) {
+            let _ = w.destroy();
+        }
+    }
+}
+
+// Such a window's own title bar (macOS) moves it: the page asks while the mouse is down
+#[tauri::command]
+fn drag_view(app: tauri::AppHandle, title: String) {
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("view-") && w.title().map(|t| t == title).unwrap_or(false) {
+            let _ = w.start_dragging();
+        }
+    }
+}
+
+// The pin in such a window: always on top of other windows. False while no window has that
+// title yet (it gets it a moment after it opens)
+#[tauri::command]
+fn set_view_on_top(app: tauri::AppHandle, title: String, on: bool) -> bool {
+    let mut found = false;
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("view-") && w.title().map(|t| t == title).unwrap_or(false) {
+            found = true;
+            let _ = w.set_always_on_top(on);
+        }
+    }
+    found
+}
+
+// A window opened by window.open goes over the middle of the player's window, all of it on
+// the screen the player is on: the position the page asks for is in the page's coordinates,
+// which do not always match the system's (it landed off screen)
+fn place_view(app: &tauri::AppHandle, w: &tauri::WebviewWindow) {
+    let Some(main) = app.get_webview_window("main") else { return };
+    let Some(mon) = main.current_monitor().ok().flatten().or_else(|| main.primary_monitor().ok().flatten()) else {
+        return;
+    };
+    let area = mon.work_area();
+    let (ax, ay) = (area.position.x as i64, area.position.y as i64);
+    let (aw, ah) = (area.size.width as i64, area.size.height as i64);
+    let Ok(size) = w.outer_size() else { return };
+    let (mut vw, mut vh) = (size.width as i64, size.height as i64);
+    if vw > aw || vh > ah {
+        vw = vw.min(aw);
+        vh = vh.min(ah);
+        let _ = w.set_size(tauri::PhysicalSize::new(vw as u32, vh as u32));
+    }
+    let (mx, my, mw, mh) = match (main.outer_position(), main.outer_size()) {
+        (Ok(p), Ok(s)) => (p.x as i64, p.y as i64, s.width as i64, s.height as i64),
+        _ => (ax, ay, aw, ah),
+    };
+    let x = (mx + (mw - vw) / 2).clamp(ax, ax + aw - vw);
+    let y = (my + (mh - vh) / 2).clamp(ay, ay + ah - vh);
+    let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+}
+
+fn main_window(app: &tauri::App) -> tauri::Result<()> {
+    let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else {
+        return Ok(());
+    };
+    let handle = app.handle().clone();
+    let count = std::sync::atomic::AtomicUsize::new(0);
+    let win = tauri::WebviewWindowBuilder::from_config(app, &config)?
+        .on_new_window(move |url, features| {
+            if url.as_str() != "about:blank" {
+                eprintln!("[window] refused: {url}");
+                return tauri::webview::NewWindowResponse::Deny;
+            }
+            let n = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let built = tauri::WebviewWindowBuilder::new(
+                &handle,
+                format!("view-{n}"),
+                tauri::WebviewUrl::External("about:blank".parse().expect("about:blank")),
+            )
+            .window_features(features)
+            .title("ModMelo")
+            .background_color(tauri::window::Color(13, 14, 18, 255))
+            .on_document_title_changed(|w, title| {
+                let _ = w.set_title(&title);
+            });
+            // the player's kind of title bar: the system's buttons over the page, which draws
+            // a bar of its own (title, pin) and moves the window by it (drag_view)
+            #[cfg(target_os = "macos")]
+            let built = built
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(13.0, 18.0));
+            match built.build() {
+                Ok(window) => {
+                    place_view(&handle, &window);
+                    tauri::webview::NewWindowResponse::Create { window }
+                }
+                Err(e) => {
+                    eprintln!("[window] could not open: {e}");
+                    tauri::webview::NewWindowResponse::Deny
+                }
+            }
+        })
+        .build()?;
+    // WebKit on macOS lets a page open a window only in the click that asked for it, and
+    // not always then: the handler above decides instead
+    #[cfg(target_os = "macos")]
+    {
+        let _ = win.with_webview(|wv| unsafe {
+            use objc2::{msg_send, runtime::AnyObject};
+            let view = wv.inner() as *mut AnyObject;
+            let config: *mut AnyObject = msg_send![view, configuration];
+            let prefs: *mut AnyObject = msg_send![config, preferences];
+            let _: () = msg_send![prefs, setJavaScriptCanOpenWindowsAutomatically: true];
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = win;
+    Ok(())
+}
+
 fn main() {
     // `modmelo --vst-host <token>`: the VST3 plug-in host (src/vsthost), not the player
     vsthost::from_args();
@@ -671,6 +797,17 @@ fn main() {
         // Closing never waits on the page: the window's close handler (tauri-api.js) saves
         // the window state first, but if the page does not answer, the window goes anyway
         .on_window_event(|window, event| {
+            // The player's window is gone: the windows it opened (the Analyzer's views in a
+            // window of their own, see vizPop in renderer.js) go with it
+            if let tauri::WindowEvent::Destroyed = event {
+                if window.label() == "main" {
+                    for (label, w) in window.app_handle().webview_windows() {
+                        if label != "main" {
+                            let _ = w.destroy();
+                        }
+                    }
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 let w = window.clone();
                 thread::spawn(move || {
@@ -680,6 +817,7 @@ fn main() {
             }
         })
         .setup(|_app| {
+            main_window(_app)?;
             // The app's data folder (playlists, settings, archive cache) may be written by the
             // page. The fs scope's "**" does not reach into hidden folders on Linux and macOS
             // (~/.config/ModMelo has a ".config"), so that folder is allowed by its exact path.
@@ -741,6 +879,9 @@ fn main() {
             scan_files,
             list_dir,
             set_window_buttons,
+            close_view,
+            set_view_on_top,
+            drag_view,
             download_file,
             cancel_download,
             test_log,

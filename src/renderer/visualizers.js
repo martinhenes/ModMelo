@@ -149,7 +149,7 @@
   }
 
   function fit(c) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (c.ownerDocument.defaultView || window).devicePixelRatio || 1;
     const w = Math.max(1, Math.round(c.clientWidth * dpr));
     const h = Math.max(1, Math.round(c.clientHeight * dpr));
     let resized = false;

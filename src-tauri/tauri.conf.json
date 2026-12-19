@@ -26,7 +26,8 @@
           "y": 18
         },
         "backgroundColor": "#0d0e12",
-        "dragDropEnabled": true
+        "dragDropEnabled": true,
+        "create": false
       }
     ],
     "security": {

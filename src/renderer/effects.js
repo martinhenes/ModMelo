@@ -65,6 +65,17 @@ const FX = (() => {
       ]
     },
     {
+      // the whole song higher or lower, at the same tempo: A4 at this frequency instead of 440 Hz
+      id: 'tuning', worklet: true,
+      params: [{ k: 'a4', min: 415, max: 466, step: 1, def: 432, u: 'Hz' }],
+      presets: {
+        a432: { a4: 432 },
+        a440: { a4: 440 },
+        a442: { a4: 442 },
+        a415: { a4: 415 }
+      }
+    },
+    {
       id: 'eq',
       params: eqParams(),
       presets: {

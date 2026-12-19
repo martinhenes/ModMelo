@@ -40,6 +40,8 @@
     <symbol id="i-checks" viewBox="0 0 24 24"><path d="M2 12l5 5L18 6M13 16l1 1L22 9"/></symbol>
     <symbol id="i-grip" viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></symbol>
     <symbol id="i-mini" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect class="f" x="11" y="12" width="7" height="5" rx="1"/></symbol>
+    <symbol id="i-popout" viewBox="0 0 24 24"><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4M14 4h6v6M20 4l-8 8"/></symbol>
+    <symbol id="i-popin" viewBox="0 0 24 24"><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4M20 4l-8 8M12 6v6h6"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></symbol>
     <symbol id="i-queue" viewBox="0 0 24 24"><path d="M3 6h14M3 12h10M3 18h6M17 13l5 3-5 3z"/></symbol>
@@ -275,8 +277,8 @@
               <button data-scroll="smooth" data-i18n-title="pv.scroll.smoothTip" title="Scrolls continuously with the music"><span data-i18n="pv.scroll.smooth">Smooth</span></button>
               <button data-scroll="row" data-i18n-title="pv.scroll.rowTip" title="Jumps one row at a time, like a tracker"><span data-i18n="pv.scroll.row">Rows</span></button>
               <button data-scroll="page" data-i18n-title="pv.scroll.pageTip" title="The page stands still and the bar moves down; then the next page turns"><span data-i18n="pv.scroll.page">Pages</span></button>
-              <button data-scroll="ease" data-i18n-title="pv.scroll.easeTip" title="Glides quickly to each new row and settles"><span data-i18n="pv.scroll.ease">Glide</span></button>
             </div>
+            <button class="btn pv-mixer hidden" id="pvMixer" aria-pressed="false"><svg><use href="#i-sliders"/></svg><span>Mixer</span><b class="pv-mixer-n mono" id="pvMixerN"></b></button>
             <label class="pv-follow"><input type="checkbox" id="pvFollow" checked /> <span data-i18n="pv.follow">Follow</span></label>
             <button class="btn pv-export hidden" id="pvExport" aria-haspopup="dialog" aria-expanded="false" title="Save the module as an audio file (WAV, FLAC, MP3…); muted channels are left out" data-i18n-title="pv.exportTip"><svg><use href="#i-save"/></svg><span id="pvExportLabel" data-i18n="pv.export">Export</span><svg class="pv-export-chev"><use href="#i-chev"/></svg></button>
           </div>
@@ -302,6 +304,7 @@
               <ol class="pv-list mono" id="pvSamples"></ol>
             </div>
           </div>
+          <div class="mx" id="mixerView" role="region" aria-label="Mixer"></div>
         </div>
         <!-- SID view: instead of the patterns while C64 music plays -->
         <div class="sv" id="sidView"></div>
@@ -356,7 +359,8 @@
               <button class="icon-btn" id="arBack" title="Back" data-i18n-title="ar.back"><svg><use href="#i-back"/></svg></button>
               <div class="ar-crumb ellip mono" id="arCrumb"></div>
               <form class="ar-search" id="arSearch">
-                <input type="search" id="arQuery" placeholder="Search…" data-i18n-placeholder="ar.searchPh" />
+                <input type="search" id="arQuery" autocomplete="off" list="arQueryHist" placeholder="Search…" data-i18n-placeholder="ar.searchPh" />
+                <datalist id="arQueryHist"></datalist>
                 <button type="button" class="icon-btn ar-scope-btn" id="arScopeBtn" title="Where to search" data-i18n-title="ar.scopeTip" aria-expanded="false"><svg><use href="#i-filter"/></svg><span class="ar-scope-n mono hidden" id="arScopeN"></span></button>
                 <div class="ar-scope hidden" id="arScope">
                   <div class="ar-scope-head"><div class="label-sm"><span data-i18n="ar.searchIn">Search in</span></div><span class="ar-scope-all"><button type="button" class="link-btn" id="arScopeAll" data-i18n="ar.scopeAll">All</button><button type="button" class="link-btn" id="arScopeNone" data-i18n="ar.scopeNone">None</button></span></div>
@@ -477,6 +481,8 @@
             <div class="card an-panel spec-panel">
               <div class="panel-h"><span class="ph-left"><span class="label-sm"><span data-i18n="an.spectrum">Spectrum</span></span><span class="vis-switch" data-kind="spec"><span class="vs-label"><span data-i18n="an.type">Type</span></span><button class="vs-btn" data-step="-1" title="Previous type" data-i18n-title="tip.prevType"><svg><use href="#i-chev"/></svg></button><b class="mono" id="specTypeNo">1</b><button class="vs-btn next" data-step="1" title="Next type" data-i18n-title="tip.nextType"><svg><use href="#i-chev"/></svg></button><span class="vs-name" id="specTypeName"></span></span><span class="vis-switch" data-kind="pal"><span class="vs-label"><span data-i18n="an.colors">Colours</span></span><button class="vs-btn" data-step="-1" title="Previous colours" data-i18n-title="tip.prevColors"><svg><use href="#i-chev"/></svg></button><b class="mono" id="specPalNo">1</b><button class="vs-btn next" data-step="1" title="Next colours" data-i18n-title="tip.nextColors"><svg><use href="#i-chev"/></svg></button><button class="vs-pick" id="specPalPick" type="button" aria-haspopup="dialog" aria-expanded="false" title="Choose colours" data-i18n-title="tip.palPick"><span class="pal-sw" id="specPalSw"></span><span class="vs-name" id="specPalName"></span><svg class="vs-caret"><use href="#i-chev"/></svg></button></span></span><span class="mono muted tiny ph-note" id="specNote">20 Hz — 20 kHz · log</span></div>
               <canvas id="specCanvas"></canvas>
+              <button type="button" class="icon-btn viz-pop-btn" data-pop="spec" title="Open in a separate window" data-i18n-title="an.popOut"><svg><use href="#i-popout"/></svg></button>
+              <div class="viz-popped hidden" data-popped="spec"><span data-i18n="an.popped">Shown in a separate window</span><button type="button" class="btn" data-pop-back="spec" title="Back into the app" data-i18n-title="an.popInTip"><svg><use href="#i-popin"/></svg><span data-i18n="an.popIn">Back into the app</span></button></div>
             </div>
             <div class="card an-panel vu-panel">
               <div class="panel-h"><span class="label-sm">VU</span><span class="mono muted tiny">L · R</span></div>
@@ -486,6 +492,8 @@
               <div class="panel-h"><span class="ph-left"><span class="label-sm"><span data-i18n="an.scope">Oscilloscope</span></span><span class="vis-switch" data-kind="scope"><span class="vs-label"><span data-i18n="an.type">Type</span></span><button class="vs-btn" data-step="-1" title="Previous type" data-i18n-title="tip.prevType"><svg><use href="#i-chev"/></svg></button><b class="mono" id="scopeTypeNo">1</b><button class="vs-btn next" data-step="1" title="Next type" data-i18n-title="tip.nextType"><svg><use href="#i-chev"/></svg></button><span class="vs-name" id="scopeTypeName"></span></span></span><span class="mono muted tiny ph-note" id="scopeNote"></span>
                 <span class="legend tiny"><i class="lg l"></i>L <i class="lg r"></i>R</span></div>
               <canvas id="scopeCanvas"></canvas>
+              <button type="button" class="icon-btn viz-pop-btn" data-pop="scope" title="Open in a separate window" data-i18n-title="an.popOut"><svg><use href="#i-popout"/></svg></button>
+              <div class="viz-popped hidden" data-popped="scope"><span data-i18n="an.popped">Shown in a separate window</span><button type="button" class="btn" data-pop-back="scope" title="Back into the app" data-i18n-title="an.popInTip"><svg><use href="#i-popin"/></svg><span data-i18n="an.popIn">Back into the app</span></button></div>
             </div>
           </div>
           <p class="muted tiny an-hint hidden" id="anHint"><span data-i18n="an.cors">Analysis is not available for this source (the server sends no CORS headers).</span></p>
