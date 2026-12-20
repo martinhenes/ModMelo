@@ -1890,6 +1890,32 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
   .search { width: 34px; flex: 0 0 34px; padding: 0 9px; }
   .search:focus-within { width: 150px; flex-basis: 150px; }
 }
+/* Player: phones and narrow windows — three rows: the position; the song with previous, play
+   and next; the rest of the buttons spread along the bottom */
+@media (max-width: 560px) and (min-height: 241px) {
+  body { --pl-h: 120px; }
+  .app { grid-template-rows: var(--tb-h) minmax(0, 1fr) var(--pl-h); }
+  .player {
+    --pl-h: 120px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: center;
+    gap: 0 4px;
+    padding: 0 8px 2px;
+  }
+  .pl-center, .pl-controls, .pl-right { display: contents; }
+  .pl-seek { order: 0; flex: 1 0 100%; height: 22px; }
+  .pl-now { order: 1; flex: 1 1 0; min-width: 0; }
+  #btnPrev { order: 2; }
+  .play-btn { order: 3; margin: 0 4px; }
+  #btnNext { order: 4; }
+  /* the line break between the second and the third row */
+  .player::after { content: ''; order: 5; flex: 0 0 100%; height: 4px; }
+  #btnShuffle, #btnSubPrev, #btnSubNext, #btnRepeat, #btnFav, #btnEngine, #btnMute { order: 6; margin: 0 auto; }
+  #btnShuffle, #btnRepeat { display: grid; }
+  .bar-vu, #volumeBar { display: none; }
+}
 
 /* Mini player — any window shorter than ~240px */
 @media (max-height: 240px) {

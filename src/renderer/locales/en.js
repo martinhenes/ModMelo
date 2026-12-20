@@ -703,6 +703,7 @@ I18N.add('en', {
   'st.r3m': '3 months',
   'ar.errNoMusic': 'The package contains no music the player can play',
   'ar.errTooLarge': 'The file is too large',
+  'ar.errMissing': "The archive no longer has this file",
   'ar.cat.tophits': 'Most downloaded',
   'ar.cat.topscore': 'Top rated',
   'ar.cat.featured': 'Featured',

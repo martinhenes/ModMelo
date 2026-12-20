@@ -699,6 +699,7 @@ I18N.add('it', {
   'st.r3m': '3 mesi',
   'ar.errNoMusic': 'Il pacchetto non contiene musica riproducibile',
   'ar.errTooLarge': 'Il file è troppo grande',
+  'ar.errMissing': "L’archivio non ha più questo file",
   'ar.cat.tophits': 'Più scaricati',
   'ar.cat.topscore': 'Più votati',
   'ar.cat.featured': 'In evidenza',

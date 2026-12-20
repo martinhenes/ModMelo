@@ -12,6 +12,25 @@
 - **Ratings in the archive lists.** A song that listeners have rated shows its score next to it: Remix64 for
   Amiga Remix and KWED, The Mod Archive and ZX-Art. A score is asked for only once its row is on screen, and kept
   for a few hours.
+- **Plugins on and off from the mini player.** A right click on the mini player or the thin bar opens a menu of
+  the system's own with the master switch of the built-in plugins (and the chain that plays), followed by the
+  song's menu.
+
+### Changed
+
+- **The player bar on phones** has three rows: the position; the song with previous, play and next; and shuffle,
+  subsongs, repeat, favourite, the player's settings and mute along the bottom. The song's title no longer gets
+  squeezed away, and shuffle and repeat are back.
+
+### Fixed
+
+- **A song from an archive that kept failing to play.** When an archive answers with a web page instead of the
+  file (Remix.Kwed.Org does so for a file it no longer has), the page was saved as the song and failed with
+  “The format is not supported” every time the list came to it. Such an answer is now turned down with
+  “The archive no longer has this file”, and a page saved by an earlier version is removed and the file
+  downloaded again.
+- **Songs played from an archive did not go on to the next one when the playlist was empty.**
+- An error is no longer shown twice at the same time.
 
 ## 1.7.0 – 19 December 2026
 

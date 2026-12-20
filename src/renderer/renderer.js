@@ -873,7 +873,12 @@ async function ask(msg) {
   }
 }
 
+let lastToast = { msg: '', at: 0 };
 function toast(msg, kind = '') {
+  // the same message twice at once (a failed start is reported by play() and by the element)
+  const now = Date.now();
+  if (msg === lastToast.msg && now - lastToast.at < 2000) return;
+  lastToast = { msg, at: now };
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.textContent = msg;
@@ -3548,7 +3553,7 @@ function resolveRemote(track) {
   const job = (async () => {
     const res = await api.archiveGet(track.archiveId, { url: track.url, name: track.title, fileName: track.fileName });
     if (!res || !res.ok || !res.tracks || !res.tracks.length) {
-      const key = { 'no-music': 'ar.errNoMusic', unsupported: 'ar.unsupported', 'too-large': 'ar.errTooLarge' }[res && res.error];
+      const key = { 'no-music': 'ar.errNoMusic', unsupported: 'ar.unsupported', 'too-large': 'ar.errTooLarge', missing: 'ar.errMissing' }[res && res.error];
       throw new Error(key ? T(key) : (res && res.error) || '?');
     }
     const got = res.tracks[0];
@@ -3899,15 +3904,14 @@ function shuffleAhead() {
 }
 
 function next(auto = false) {
-  const ids = state.playlist.map((t) => t.id);
-  if (!ids.length) return;
   if (auto && state.repeat === 'one' && state.currentId) {
     media.currentTime = 0;
     media.play();
     return;
   }
+  // a song played from an archive: the next one of its list, not the playlist (also when
+  // the playlist is empty)
   if (isLoose() && looseQueue && (!auto || state.settings.arAutoNext)) {
-    // a song played from an archive: the next one of its list, not the playlist
     looseAdvance(1).then((ok) => ok || updatePlayButton());
     return;
   }
@@ -3915,6 +3919,8 @@ function next(auto = false) {
     updatePlayButton(); // a song played from an archive ends there, the playlist does not start
     return;
   }
+  const ids = state.playlist.map((t) => t.id);
+  if (!ids.length) return;
   let nextId;
   if (state.shuffle && ids.length > 1) {
     // Each song once per round: only those not played yet in this one
@@ -4516,13 +4522,31 @@ const songMenu = {
       const sel = window.getSelection && window.getSelection();
       if (sel && !sel.isCollapsed && sel.toString().trim() && e.target instanceof Node && sel.containsNode(e.target, true)) return;
       const at = songAt(e.target);
-      if (!at || !at.song || !(at.song.title || at.song.artist)) return;
+      const hasSong = !!(at && at.song && (at.song.title || at.song.artist));
+      // the mini player and the thin bar: the system's menu, with the plugins' master switch
+      const mini = api.nativeMenu && matchMedia('(max-height: 240px)').matches && e.target instanceof Element && e.target.closest('#player');
+      if (!hasSong && !mini) return;
       e.preventDefault();
-      this.show(at, e.clientX, e.clientY);
+      if (mini) this.showNative(hasSong ? at : null);
+      else this.show(at, e.clientX, e.clientY);
     });
   },
 
-  show({ song, track }, x, y) {
+  showNative(at) {
+    const on = FX.masterOn();
+    const chain = FX.describe();
+    const acts = [{ label: chain && on ? `${T('fx.title')}: ${chain}` : T('fx.title'), check: on, run: () => FX.setMaster(!on) }];
+    if (at) acts.push('sep', ...this.actions(at));
+    api.nativeMenu(acts).catch(() => {});
+  },
+
+  show(at, x, y) {
+    const acts = this.actions(at);
+    this.render(acts, x, y);
+  },
+
+  // What the menu offers for a song
+  actions({ song, track }) {
     const acts = [
       { label: T('song.copy'), hint: songText(song), run: () => copyText(songText(song)) },
       song.title && song.artist ? { label: T('song.copyTitle'), run: () => copyText(song.title) } : null,
@@ -4542,6 +4566,10 @@ const songMenu = {
     if (track && track.path && api.platform !== 'web' && api.platform !== 'android' && !String(track.path).startsWith('web-file:')) {
       acts.push('sep', { label: T('song.showFile'), run: () => api.showItem(track.path) });
     }
+    return acts.filter(Boolean);
+  },
+
+  render(acts, x, y) {
     this.acts = [];
     this.el.innerHTML = acts
       .filter(Boolean)
@@ -10025,7 +10053,7 @@ const archivesView = {
       if (ctrl.signal.aborted || (res && res.error === 'cancelled')) return [];
       if (this.playJob && this.playJob.ctrl === ctrl) this.playJob = null; // done: its own playTrack must not cancel it
       if (!res || !res.ok) {
-        const key = { 'no-music': 'ar.errNoMusic', unsupported: 'ar.unsupported', 'too-large': 'ar.errTooLarge' }[res && res.error];
+        const key = { 'no-music': 'ar.errNoMusic', unsupported: 'ar.unsupported', 'too-large': 'ar.errTooLarge', missing: 'ar.errMissing' }[res && res.error];
         toast(key ? T(key) : T('ar.error', { error: (res && res.error) || '?' }), 'error');
         return [];
       }

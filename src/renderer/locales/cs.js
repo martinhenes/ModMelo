@@ -683,6 +683,7 @@ I18N.add('cs', {
   'st.r3m': '3 měsíce',
   'ar.errNoMusic': 'V balíčku není žádná hudba, kterou umím přehrát',
   'ar.errTooLarge': 'Soubor je moc velký',
+  'ar.errMissing': "Archiv už tento soubor nemá",
   'ar.cat.tophits': 'Nejstahovanější',
   'ar.cat.topscore': 'Nejlépe hodnocené',
   'ar.cat.featured': 'Doporučené',

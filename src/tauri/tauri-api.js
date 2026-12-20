@@ -7,6 +7,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize, LogicalPosition, availableMonitors } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { Menu, MenuItem, CheckMenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
 import { configDir, audioDir, homeDir } from '@tauri-apps/api/path';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { fetch as tfetch } from '@tauri-apps/plugin-http';
@@ -513,6 +514,7 @@ async function fetchSampleFile(url, dir, songName, signal) {
 // archiveGet(id, entry, { signal }): with an AbortSignal the download (native, streamed to
 // disk) and the unpacking stop when it is aborted; the result is then { ok: false, error: 'cancelled' }
 let downloadSeq = 0;
+const looksLikePage = (h) => /^\s*(<!doctype html|<html|<head|<body|non-existant file|not found)/i.test(new TextDecoder().decode(h.slice(0, 64)));
 async function archiveGet(id, entry, { signal } = {}) {
   const stopped = () => signal && signal.aborted;
   try {
@@ -529,6 +531,12 @@ async function archiveGet(id, entry, { signal } = {}) {
     const file = join(dir, name);
     const unpacked = join(dir, 'files');
     if (await exists(unpacked).catch(() => false)) return { ok: true, tracks: await scanPaths([unpacked]) };
+    // A web page an earlier version saved in place of the file (the archive did not have it):
+    // away with it, and ask again
+    if (await exists(file).catch(() => false)) {
+      const h = await readHead(file, 64).catch(() => null);
+      if (h && looksLikePage(h)) await remove(file).catch(() => {});
+    }
     if (!(await exists(file).catch(() => false))) {
       // Rust downloads it straight to disk (a big archive through the page would freeze it)
       const dl = `dl${++downloadSeq}`;
@@ -1121,7 +1129,25 @@ const google = {
 // ---------------------------------------------------------------------------
 // window.api
 // ---------------------------------------------------------------------------
+// A menu of the system's own at the pointer: the mini player and the thin bar are too small
+// for the page's menu. items: [{ label, check?: bool, run }] or 'sep'
+async function nativeMenu(items) {
+  const list = items.filter((it, i, a) => it !== 'sep' || (i > 0 && i < a.length - 1 && a[i - 1] !== 'sep'));
+  const built = await Promise.all(
+    list.map((it) =>
+      it === 'sep'
+        ? PredefinedMenuItem.new({ item: 'Separator' })
+        : typeof it.check === 'boolean'
+          ? CheckMenuItem.new({ text: it.label, checked: it.check, action: () => it.run() })
+          : MenuItem.new({ text: it.label, action: () => it.run() })
+    )
+  );
+  const menu = await Menu.new({ items: built });
+  await menu.popup();
+}
+
 window.api = {
+  nativeMenu,
   platform: PLATFORM,
   // A window opened by window.open (vizPop in renderer.js): the page's close() leaves the
   // native window open, so it goes by its title

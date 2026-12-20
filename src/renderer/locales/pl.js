@@ -699,6 +699,7 @@ I18N.add('pl', {
   'st.r3m': '3 miesiące',
   'ar.errNoMusic': 'Paczka nie zawiera muzyki do odtworzenia',
   'ar.errTooLarge': 'Plik jest za duży',
+  'ar.errMissing': "Archiwum nie ma już tego pliku",
   'ar.cat.tophits': 'Najczęściej pobierane',
   'ar.cat.topscore': 'Najwyżej oceniane',
   'ar.cat.featured': 'Polecane',

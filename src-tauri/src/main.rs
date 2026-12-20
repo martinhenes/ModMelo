@@ -396,6 +396,12 @@ async fn download_file(id: String, url: String, path: String, max: u64) -> Resul
         if resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok()).map_or(false, |n| n > max) {
             return Err("too-large".into());
         }
+        // A web page instead of the file: the archive does not have it (Remix.Kwed.Org answers a
+        // missing file with 200 and "Non-existant file"). Saved, it would stay in the cache as a
+        // song that never plays.
+        if resp.content_type().eq_ignore_ascii_case("text/html") {
+            return Err("missing".into());
+        }
         let part = format!("{path}.part");
         if let Some(dir) = Path::new(&path).parent() {
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;

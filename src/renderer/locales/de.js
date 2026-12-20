@@ -680,6 +680,7 @@ I18N.add('de', {
   'st.r3m': '3 Monate',
   'ar.errNoMusic': 'Das Paket enthält keine abspielbare Musik',
   'ar.errTooLarge': 'Die Datei ist zu groß',
+  'ar.errMissing': "Das Archiv hat diese Datei nicht mehr",
   'ar.cat.tophits': 'Meistgeladen',
   'ar.cat.topscore': 'Am besten bewertet',
   'ar.cat.featured': 'Empfohlen',

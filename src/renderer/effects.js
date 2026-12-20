@@ -1615,6 +1615,14 @@ const FX = (() => {
     appliesNow,
     describe,
     hasActive: () => enabledIds().length > 0,
+    masterOn,
+    // the master switch from elsewhere (the mini player's menu)
+    setMaster(on) {
+      state.settings.fxOn = !!on;
+      $('#fxOn').checked = masterOn();
+      $('#fxList').classList.toggle('master-off', !masterOn());
+      changed();
+    },
     useFor,
     show: () => drawEq(), // the EQ curve needs its size, which it has only on screen
     init() {

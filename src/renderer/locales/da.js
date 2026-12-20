@@ -702,6 +702,7 @@ I18N.add('da', {
   'st.r3m': '3 måneder',
   'ar.errNoMusic': 'Pakken indeholder ingen musik, som afspilleren kan afspille',
   'ar.errTooLarge': 'Filen er for stor',
+  'ar.errMissing': "Arkivet har ikke længere denne fil",
   'ar.cat.tophits': 'Mest hentede',
   'ar.cat.topscore': 'Bedst bedømte',
   'ar.cat.featured': 'Udvalgte',

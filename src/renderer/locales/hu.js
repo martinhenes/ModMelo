@@ -699,6 +699,7 @@ I18N.add('hu', {
   'st.r3m': '3 hónap',
   'ar.errNoMusic': 'A csomagban nincs lejátszható zene',
   'ar.errTooLarge': 'A fájl túl nagy',
+  'ar.errMissing': "Az archívumban már nincs meg ez a fájl",
   'ar.cat.tophits': 'Legtöbbet letöltött',
   'ar.cat.topscore': 'Legjobbra értékelt',
   'ar.cat.featured': 'Kiemelt',

@@ -702,6 +702,7 @@ I18N.add('sv', {
   'st.r3m': '3 månader',
   'ar.errNoMusic': 'Paketet innehåller ingen musik som spelaren kan spela',
   'ar.errTooLarge': 'Filen är för stor',
+  'ar.errMissing': "Arkivet har inte längre den här filen",
   'ar.cat.tophits': 'Mest nedladdade',
   'ar.cat.topscore': 'Högst betyg',
   'ar.cat.featured': 'Utvalda',

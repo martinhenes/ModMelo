@@ -702,6 +702,7 @@ I18N.add('nb', {
   'st.r3m': '3 måneder',
   'ar.errNoMusic': 'Pakken inneholder ingen musikk spilleren kan spille av',
   'ar.errTooLarge': 'Filen er for stor',
+  'ar.errMissing': "Arkivet har ikke lenger denne filen",
   'ar.cat.tophits': 'Mest nedlastet',
   'ar.cat.topscore': 'Best vurdert',
   'ar.cat.featured': 'Utvalgt',
