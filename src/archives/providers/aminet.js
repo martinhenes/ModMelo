@@ -46,10 +46,12 @@ module.exports = {
   },
 
   canSearch: true,
+  // the dice (index.js random): a sample of the whole index, through search
+  randomFromIndex: true,
   canComposer: true,
   // Matches the package name, its section (mods/<artist or style>) and its description;
   // by composer only the section, which is the artist's own for most musicians
-  search(ctx, query, page = 1, { composer = false } = {}) {
+  search(ctx, query, page = 1, { composer = false, random = 0, wanted = null } = {}) {
     return searchIndex(ctx, INDEX, query, page, (line) => {
       const m = ROW.exec(line);
       if (!m) return null;
@@ -59,7 +61,9 @@ module.exports = {
       base: BASE,
       dirs: true,
       dirPath: (d) => (d.startsWith('mods/') ? d : null),
-      field: composer ? (rec) => rec.path.split('/')[1] : null
+      field: composer ? (rec) => rec.path.split('/')[1] : null,
+      random,
+      wanted
     });
   }
 };

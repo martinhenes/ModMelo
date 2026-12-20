@@ -47,7 +47,7 @@ compiled to WebAssembly (see [native/](native/)).
 
 | Family | Extensions | Player |
 | --- | --- | --- |
-| Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm digi symmod mt2 (+ XPK-packed) | libopenmpt 0.8.10 (pattern view) |
+| Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm digi symmod mt2 (+ XPK-packed) | libopenmpt 0.8.11 (pattern view) |
 | ProRunner | prorunner | libxmp 4.7.4 |
 | Tracker modules (optional) | mod xm s3m it 669 mtm okt stm ult far med umx dbm gdm imf amf stx … | libxmp 4.7.4 (Paula A500 mixer) or libmikmod 3.3.16 – chosen per format with the button next to the ♥ |
 | ProTracker MOD (optional) | mod | pt2-clone 1.94 by 8bitbubsy: ProTracker 2.3D replay, Paula (BLEP) and Amiga 500/1200 filters |
@@ -200,7 +200,7 @@ schemes such as `tauri://`).
 ### Tracker modules
 
 Modules are played by `src/renderer/tracker.worklet.js` – an AudioWorklet that loads libopenmpt
-(`node_modules/chiptune3/libopenmpt.worklet.js`, pinned to 0.8.10) and ~60 times a second sends the
+(`node_modules/chiptune3/libopenmpt.worklet.js`, pinned to 0.8.11) and ~60 times a second sends the
 position (order/pattern/row), speed/tempo and per-channel VU. The pattern text is formatted by libopenmpt itself,
 including which character is a note, instrument, volume or effect. The module length is filled in on first playback.
 That is why the CSP allows `'wasm-unsafe-eval'` (WebAssembly compilation only, not JavaScript `eval`).

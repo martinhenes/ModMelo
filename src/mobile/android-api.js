@@ -408,6 +408,7 @@ window.api = {
   radioList: async () => radios.list(),
   archiveList: async () => archives.list(),
   archiveRating: (id, url, opts) => archives.rating(id, url, opts),
+  archiveRandom: (id, n) => archives.random(id, n),
   archiveRatable: (id, url) => archives.ratable(id, url),
   archiveBrowse: (id, path, page) => archives.browse(id, path, page),
   archiveSearch: (id, query, page, opts) => archives.search(id, query, page, opts || {}),

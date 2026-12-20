@@ -28,6 +28,10 @@ const { ratingFor, brief } = require('./ratings');
 const { cleanYears } = require('./years');
 
 const CACHE_MS = 5 * 60 * 1000;
+// The dice: how long one archive may take to choose its songs (an index downloaded the first
+// time takes longest), and how many songs one stop of a walk through the folders gives
+const RANDOM_MS = 60 * 1000;
+const WALK_TAKE = 4;
 const PACKAGES = new Set(['lha', 'lzh', 'zip']);
 const CACHE_MAX = 200;
 // Ratings change slowly and the lists ask for one a song: kept longer, apart from the listings
@@ -80,6 +84,53 @@ function createArchives(ctx) {
     return data;
   }
 
+  const shuffled = (a) => {
+    const out = [...a];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+
+  // A walk through an archive's folders at random: from the top, a random folder (and a
+  // random page of a long one) until a page with songs, of which a few are taken; again until
+  // there are `n`. The listings come from the same cache as browsing.
+  async function walk(p, n, started) {
+    const out = [];
+    const seen = new Set();
+    const page = async (path, pg) => clean(await cached(`${p.id}|${path}|${pg}`, () => p.list(ctx, path, pg)), p);
+    for (let tries = 0; out.length < n && tries < n * 2 && Date.now() - started < RANDOM_MS; tries++) {
+      let path = '';
+      for (let depth = 0; depth < 8; depth++) {
+        let res;
+        try {
+          res = await page(path, 1);
+          if (res.pages > 1) {
+            const pg = 1 + Math.floor(Math.random() * res.pages);
+            if (pg > 1) res = await page(path, pg);
+          }
+        } catch (err) {
+          // a folder that does not answer: another way next time; nothing answers at all: give up
+          if (!path) throw err;
+          break;
+        }
+        const files = res.entries.filter((e) => e.kind === 'file' && e.playable && !seen.has(e.url));
+        const dirs = res.entries.filter((e) => e.kind === 'dir');
+        if (files.length && (!dirs.length || Math.random() * (files.length + dirs.length) < files.length)) {
+          for (const f of shuffled(files).slice(0, WALK_TAKE)) {
+            seen.add(f.url);
+            out.push(f);
+          }
+          break;
+        }
+        if (!dirs.length) break;
+        path = dirs[Math.floor(Math.random() * dirs.length)].path;
+      }
+    }
+    return out;
+  }
+
   const clean = (res, p) => ({
     ok: true,
     archiveId: p.id,
@@ -115,6 +166,31 @@ function createArchives(ctx) {
         canComposer: typeof p.search === 'function' && !!p.canComposer,
         canYear: typeof p.search === 'function' && !!p.canYear
       }));
+    },
+
+    // The dice: `n` playable songs of this archive at random, { ok, archiveId, entries }.
+    // An archive with a full file list samples all of it; The Mod Archive asks the site; any
+    // other walks its folders at random (a random page of each, a few songs per stop).
+    async random(id, n = 30) {
+      const p = byId(id);
+      if (!p || p.hidden) return { ok: false, error: 'unknown archive' };
+      const wanted = (name) => PACKAGES.has(formats.extOf(name)) || !!playableName(name);
+      const started = Date.now();
+      try {
+        let entries;
+        if (p.randomFromIndex && typeof ctx.indexText === 'function') entries = (await p.search(ctx, '', 1, { random: n * 2, wanted })).entries;
+        else if (typeof p.random === 'function') {
+          entries = (await p.random(ctx, n * 2).catch(() => ({ entries: [] }))).entries;
+          // the site gave fewer than asked: the rest from a walk through its folders
+          if (entries.length < n) entries = [...entries, ...(await walk(p, n - entries.length, started))];
+        }
+        else entries = await walk(p, n, started);
+        const seen = new Set();
+        const files = clean({ entries }, p).entries.filter((e) => e.kind === 'file' && e.playable && !seen.has(e.url) && seen.add(e.url));
+        return { ok: true, archiveId: id, entries: shuffled(files).slice(0, n).map((e) => ({ ...e, archiveId: id })) };
+      } catch (err) {
+        return { ok: false, archiveId: id, error: String((err && err.message) || err) };
+      }
     },
 
     // Listeners' rating and reviews of a song of this archive (ratings.js); null when the

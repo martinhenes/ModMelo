@@ -1153,6 +1153,10 @@ window.api = {
   // A window opened by window.open (vizPop in renderer.js): the page's close() leaves the
   // native window open, so it goes by its title
   closeView: (title) => invoke('close_view', { title }).catch(() => {}),
+  // [x, y, width, height] in screen pixels of such a window, or null; showView shows it (opened
+  // hidden), at bounds when they are still on a screen: false while it has not got its title
+  viewBounds: (title) => invoke('view_bounds', { title }).catch(() => null),
+  showView: (title, bounds, below = false) => invoke('show_view', { title, bounds: bounds || null, below }).catch(() => false),
   // …and keeps it on top of other windows; false while no window has that title (yet)
   setViewOnTop: (title, on) => invoke('set_view_on_top', { title, on: !!on }).catch(() => false),
   // …and is moved by its own bar (it has the player's kind of title bar on macOS)
@@ -1209,6 +1213,7 @@ window.api = {
   radioInfo: (radioId, channelId) => radios.info(radioId, channelId || ''),
   archiveList: async () => archives.list(),
   archiveRating: (id, url, opts) => archives.rating(id, url, opts),
+  archiveRandom: (id, n) => archives.random(id, n),
   archiveRatable: (id, url) => archives.ratable(id, url),
   archiveBrowse: (id, path, page) => archives.browse(id, path || '', Number(page) || 1),
   archiveSearch: (id, query, page, opts) => archives.search(id, query || '', Number(page) || 1, opts || {}),

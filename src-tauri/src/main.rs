@@ -14,7 +14,7 @@ use percent_encoding::percent_decode_str;
 use std::cmp::Ordering;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -217,17 +217,63 @@ fn serve(mut s: TcpStream, token: &str) -> io::Result<()> {
     write!(s, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 }
 
+// ---------------------------------------------------------------------------
+// Connecting to a server with several addresses (IPv6 and IPv4): ureq tries them one after
+// the other and waits half its connect timeout on each. Where IPv6 is there but goes nowhere
+// (many home networks) every connection of a stream waited 5 s before IPv4, and a radio
+// stream that redirects once or twice took 10-20 s to start. Here all the addresses are tried
+// at once and the one that answers first goes first (as browsers do, "Happy Eyeballs").
+// ---------------------------------------------------------------------------
+struct FastestFirst;
+
+impl ureq::Resolver for FastestFirst {
+    fn resolve(&self, netloc: &str) -> io::Result<Vec<SocketAddr>> {
+        let mut addrs: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();
+        if addrs.len() < 2 {
+            return Ok(addrs);
+        }
+        Ok(match race_connect(&addrs, Duration::from_secs(5)) {
+            Some(first) => {
+                addrs.retain(|a| *a != first);
+                addrs.insert(0, first);
+                addrs
+            }
+            None => addrs,
+        })
+    }
+}
+
+// The address that accepts a TCP connection first (the trial connections are closed)
+fn race_connect(addrs: &[SocketAddr], wait: Duration) -> Option<SocketAddr> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    for a in addrs.iter().copied() {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            if TcpStream::connect_timeout(&a, wait).is_ok() {
+                let _ = tx.send(a);
+            }
+        });
+    }
+    drop(tx);
+    rx.recv_timeout(wait).ok()
+}
+
+fn http_agent(connect_secs: u64, read_secs: u64) -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .resolver(FastestFirst)
+        .timeout_connect(Duration::from_secs(connect_secs))
+        .timeout_read(Duration::from_secs(read_secs))
+        .redirects(8)
+        .build()
+}
+
 fn proxy_stream(s: &mut TcpStream, query: &str, range: Option<&str>) -> io::Result<()> {
     let url = query_param(query, "url").unwrap_or_default();
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         write!(s, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
         return Ok(());
     }
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(30))
-        .redirects(8)
-        .build();
+    let agent = http_agent(10, 30);
     let mut req = agent.get(&url).set("User-Agent", USER_AGENT);
     if let Some(r) = range {
         req = req.set("Range", r);
@@ -383,11 +429,7 @@ async fn download_file(id: String, url: String, path: String, max: u64) -> Resul
     downloads().lock().unwrap().insert(id.clone(), cancel.clone());
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
         use std::sync::atomic::Ordering::Relaxed;
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(Duration::from_secs(60))
-            .redirects(8)
-            .build();
+        let agent = http_agent(15, 60);
         let resp = match agent.get(&url).set("User-Agent", USER_AGENT).call() {
             Ok(r) => r,
             Err(ureq::Error::Status(code, _)) => return Err(format!("HTTP {code}")),
@@ -684,6 +726,71 @@ fn set_view_on_top(app: tauri::AppHandle, title: String, on: bool) -> bool {
     found
 }
 
+fn view_by_title(app: &tauri::AppHandle, title: &str) -> Option<tauri::WebviewWindow> {
+    app.webview_windows()
+        .into_iter()
+        .find(|(label, w)| label.starts_with("view-") && w.title().map(|t| t == title).unwrap_or(false))
+        .map(|(_, w)| w)
+}
+
+// Where such a window is and how big (screen pixels: its outer position, its inner size), to
+// open it there next time. None while no window has that title.
+#[tauri::command]
+fn view_bounds(app: tauri::AppHandle, title: String) -> Option<[i32; 4]> {
+    let w = view_by_title(&app, &title)?;
+    let p = w.outer_position().ok()?;
+    let s = w.inner_size().ok()?;
+    Some([p.x, p.y, s.width as i32, s.height as i32])
+}
+
+// Shows a window that opened hidden, where it was last time when `bounds` is given and still
+// on a screen (enough of it on one of them, no bigger than that screen); else it stays where
+// place_view put it. False while no window has that title yet.
+// `below`: right under the player's window (above it when the screen has no room below), at
+// the size in bounds; for a window that belongs with the mini player (its settings)
+#[tauri::command]
+fn show_view(app: tauri::AppHandle, title: String, bounds: Option<[i32; 4]>, below: Option<bool>) -> bool {
+    let Some(w) = view_by_title(&app, &title) else { return false };
+    if below.unwrap_or(false) {
+        if let (Some([_, _, bw, bh]), Some(main)) = (bounds, app.get_webview_window("main")) {
+            if let (Ok(p), Ok(s), Ok(Some(mon))) = (main.outer_position(), main.outer_size(), main.current_monitor()) {
+                let a = mon.work_area();
+                let (ax, ay, aw, ah) = (a.position.x as i64, a.position.y as i64, a.size.width as i64, a.size.height as i64);
+                let (bw, bh) = ((bw as i64).min(aw), (bh as i64).min(ah));
+                let gap = (8.0 * mon.scale_factor()) as i64;
+                let x = (p.x as i64).clamp(ax, ax + aw - bw);
+                let under = p.y as i64 + s.height as i64 + gap;
+                let y = if under + bh <= ay + ah { under } else { (p.y as i64 - gap - bh).max(ay) };
+                let _ = w.set_size(tauri::PhysicalSize::new(bw as u32, bh as u32));
+                let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+                let _ = w.show();
+                let _ = w.set_focus();
+                return true;
+            }
+        }
+    }
+    if let Some([x, y, bw, bh]) = bounds {
+        let (x, y, bw, bh) = (x as i64, y as i64, (bw as i64).max(200), (bh as i64).max(120));
+        let monitors = w.available_monitors().unwrap_or_default();
+        let fits = monitors.iter().find(|m| {
+            let a = m.work_area();
+            let (ax, ay, aw, ah) = (a.position.x as i64, a.position.y as i64, a.size.width as i64, a.size.height as i64);
+            let ox = (x + bw).min(ax + aw) - x.max(ax);
+            let oy = (y + 40).min(ay + ah) - y.max(ay); // its top edge (the title bar) on that screen
+            ox >= 120 && oy >= 30
+        });
+        if let Some(m) = fits {
+            let a = m.work_area();
+            let (aw, ah) = (a.size.width as i64, a.size.height as i64);
+            let _ = w.set_size(tauri::PhysicalSize::new(bw.min(aw) as u32, bh.min(ah) as u32));
+            let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+        }
+    }
+    let _ = w.show();
+    let _ = w.set_focus();
+    true
+}
+
 // A window opened by window.open goes over the middle of the player's window, all of it on
 // the screen the player is on: the position the page asks for is in the page's coordinates,
 // which do not always match the system's (it landed off screen)
@@ -731,6 +838,9 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
             )
             .window_features(features)
             .title("ModMelo")
+            // shown by the page once it is where it was last time (show_view); by itself a
+            // moment later if the page never asks
+            .visible(false)
             .background_color(tauri::window::Color(13, 14, 18, 255))
             .on_document_title_changed(|w, title| {
                 let _ = w.set_title(&title);
@@ -745,6 +855,13 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
             match built.build() {
                 Ok(window) => {
                     place_view(&handle, &window);
+                    let later = window.clone();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(1500));
+                        if !later.is_visible().unwrap_or(true) {
+                            let _ = later.show();
+                        }
+                    });
                     tauri::webview::NewWindowResponse::Create { window }
                 }
                 Err(e) => {
@@ -886,6 +1003,8 @@ fn main() {
             list_dir,
             set_window_buttons,
             close_view,
+            view_bounds,
+            show_view,
             set_view_on_top,
             drag_view,
             download_file,

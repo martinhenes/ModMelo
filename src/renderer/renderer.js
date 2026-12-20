@@ -48,6 +48,7 @@ const state = {
     arYear: '', // archive search only music of these years: '2026' or '1985-1990' ('' any year)
     arHist: [], // the last archive searches, newest first (AR_HIST_MAX)
     vizPopTop: {}, // { spec, scope }: the Analyzer's view in a window of its own stays on top
+    vizPopBounds: {}, // { spec, scope }: [x, y, width, height] of that window last time (screen pixels)
     arHintSeen: false, // the archive's left / right click hint was dismissed
     npHintSeen: false, // the Now Playing hint for the song menu (right click) was dismissed
     arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
@@ -59,6 +60,7 @@ const state = {
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
+    upNextCollapsed: false, // Now Playing: the Up next list is folded away
     techOpen: false, // Now Playing: all the details of the song are shown (More), not only the format line
     modStereo: 100,
     fxOn: true, // built-in plugins: master switch (each plugin is also switched in fx)
@@ -915,6 +917,13 @@ function setBg(el, url) {
   }
 }
 
+// Now Playing: the Up next list folded away or open (remembered on this device)
+function applyUpNextFold() {
+  const folded = !!state.settings.upNextCollapsed;
+  $('#upNextBox').classList.toggle('collapsed', folded);
+  $('#upNextToggle').setAttribute('aria-expanded', String(!folded));
+}
+
 function currentTrack() {
   return state.playlist.find((t) => t.id === state.currentId) || (isLoose() ? looseTrack : null);
 }
@@ -1122,6 +1131,87 @@ function playlistDirty() {
 // refreshed each time it is opened, so it also works offline. It cannot be overwritten or
 // deleted: saving it makes a local copy.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// The dice (Archives): a playlist of songs picked at random from one archive, or from all of
+// them (the dice at the top), in place of the playlist on screen, and played. It is not saved
+// (settings.randomMix names it); the dice again makes a new one. Songs download when they play.
+// ---------------------------------------------------------------------------
+const RANDOM_SONGS = 30;
+const RANDOM_WAIT_MS = 70 * 1000;
+
+const randomMix = {
+  busy: null, // the archive id (or 'all') whose dice is rolling
+
+  async make(id) {
+    if (this.busy) return;
+    const list = archivesView.list || [];
+    const all = id === 'all';
+    const one = all ? null : list.find((a) => a.id === id);
+    if (!all && !one) return;
+    // a list of the user's own that is not saved is not thrown away unasked (a random one is)
+    const ours = !state.activePlaylist && state.settings.randomMix;
+    if (!ours && playlistDirty() && !(await ask(T('pls.confirmDiscard')))) return;
+    this.busy = id;
+    this.render();
+    toast(T('ar.diceBusy'));
+    try {
+      let entries = [];
+      if (all) {
+        // a share of each archive (a slow or silent one does not hold up the others for long)
+        const per = Math.ceil(RANDOM_SONGS / Math.max(1, list.length)) + 1;
+        const got = await Promise.all(list.map((a) => Promise.race([
+          api.archiveRandom(a.id, per).catch(() => null),
+          new Promise((r) => setTimeout(() => r(null), RANDOM_WAIT_MS))
+        ])));
+        const pools = got.filter((r) => r && r.ok).map((r) => r.entries);
+        // taken in turns, so every archive that answered is in it
+        for (let i = 0; entries.length < RANDOM_SONGS && pools.some((p) => i < p.length); i++) {
+          for (const p of pools) if (p[i] && entries.length < RANDOM_SONGS) entries.push(p[i]);
+        }
+        for (let i = entries.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [entries[i], entries[j]] = [entries[j], entries[i]];
+        }
+      } else {
+        const res = await api.archiveRandom(id, RANDOM_SONGS);
+        if (!res || !res.ok) throw new Error((res && res.error) || '?');
+        entries = res.entries;
+      }
+      if (!entries.length) {
+        toast(T('ar.diceNone'), 'error');
+        return;
+      }
+      const name = all ? T('ar.diceNameAll') : T('ar.diceName', { name: one.name });
+      const tracks = entries.map((e) => remoteTrack(e));
+      if (!currentStation && !isLoose()) stopPlayback();
+      looseTrack = null;
+      state.playlist = tracks;
+      state.activePlaylist = null;
+      state.settings.randomMix = { id, name };
+      state.currentId = tracks[0].id;
+      state.shuffleDone.clear();
+      state.history = [];
+      state.selected.clear();
+      renderPlaylist();
+      renderPlaylistPicker();
+      scheduleSave();
+      toast(T('pls.loaded', { name: `🎲 ${name}` }), 'ok');
+      playTrack(tracks[0].id);
+    } catch (err) {
+      toast(T('ar.error', { error: (err && err.message) || String(err) }), 'error');
+    } finally {
+      this.busy = null;
+      this.render();
+    }
+  },
+
+  // the dice that rolls spins
+  render() {
+    for (const b of $$('[data-dice]')) b.classList.toggle('busy', b.dataset.dice === this.busy);
+    for (const b of $$('[data-dice]')) b.disabled = !!this.busy && b.dataset.dice !== this.busy;
+  }
+};
+
 const ONLINE_PREFIX = 'online:';
 const isOnlineId = (id) => typeof id === 'string' && id.startsWith(ONLINE_PREFIX);
 const online = { lists: [], loaded: false, loading: null };
@@ -1175,7 +1265,8 @@ function renderPlaylistPicker() {
   const dirty = playlistDirty();
   const opt = (id, label) => `<option value="${esc(id)}">${esc(label)}</option>`;
   const mine = [];
-  if (!active) mine.push(opt('', T('pls.unsaved')));
+  const mix = state.settings.randomMix;
+  if (!active) mine.push(opt('', mix && mix.name && state.playlist.length ? `🎲 ${mix.name}` : T('pls.unsaved')));
   const favMark = state.activePlaylist === PL_FAV && dirty ? ' •' : '';
   mine.push(opt(PL_FAV, `♥ ${T('fav.name')}${favMark} (${T('pls.count', { n: state.favorites.length })})`));
   const byName = (a, b) => a.name.localeCompare(b.name, I18N.lang, { sensitivity: 'base' });
@@ -1295,6 +1386,7 @@ async function loadSavedPlaylist(id) {
   // Fresh ids so the loaded copy never shares identity with the saved one
   state.playlist = target ? trackSnapshot(target.tracks).map((t) => ({ ...t, id: uid() })) : [];
   state.activePlaylist = target ? target.id : null;
+  state.settings.randomMix = null;
   if (!loose) state.currentId = state.playlist.length ? state.playlist[0].id : null;
   state.shuffleDone.clear();
   state.history = [];
@@ -3003,7 +3095,7 @@ const ONOFF = [[false, 'opt.off'], [true, 'opt.on']];
 const MOD_ENGINES = {
   openmpt: {
     name: 'libopenmpt',
-    lib: 'libopenmpt 0.8.10',
+    lib: 'libopenmpt 0.8.11',
     desc: 'eng.openmpt',
     formats: null, // every module format…
     skip: [...TRK_ONLY_XMP, ...TRK_ONLY_SOUNDMON], // …but these
@@ -3378,7 +3470,7 @@ const enginePop = {
     this.el.addEventListener('change', (e) => this.onInput(e.target, true));
     this.el.addEventListener('input', (e) => this.onInput(e.target, false));
     document.addEventListener('pointerdown', (e) => {
-      if (this.open && !this.el.contains(e.target) && !this.btn.contains(e.target)) this.close();
+      if (this.open && !this.inWindow() && !this.el.contains(e.target) && !this.btn.contains(e.target)) this.close();
     });
     document.addEventListener('keydown', (e) => {
       if (this.open && e.key === 'Escape') {
@@ -3391,6 +3483,8 @@ const enginePop = {
   },
 
   show() {
+    // the mini player has no room for it: a window of its own there
+    if (matchMedia('(max-height: 240px)').matches && !this.openWindow()) return;
     this.open = true;
     this.el.classList.remove('hidden');
     this.btn.classList.add('on');
@@ -3400,17 +3494,115 @@ const enginePop = {
 
   close() {
     this.open = false;
+    if (this.inWindow()) {
+      const w = this.win;
+      this.win = null;
+      this.home();
+      w.close();
+      if (api.closeView) api.closeView(this.winTitle);
+    }
     this.el.classList.add('hidden');
     this.btn.classList.remove('on');
     this.btn.setAttribute('aria-expanded', 'false');
+  },
+
+  // ---- the window of its own (mini player): the same element, moved into that window's page ----
+  win: null,
+  winTitle: '',
+
+  inWindow() {
+    return !!(this.win && !this.win.closed);
+  },
+
+  // The element back in the player's page (the window closed)
+  home() {
+    if (this.el.ownerDocument !== document) document.body.appendChild(document.adoptNode(this.el));
+  },
+
+  openWindow() {
+    if (this.inWindow()) {
+      this.win.focus();
+      return false;
+    }
+    this.winTitle = `${T('tip.engine')} · ModMelo`;
+    this.winPlaced = false;
+    const w = window.open('', 'modmelo-engine', 'popup,width=360,height=420');
+    if (!w) return true; // no window: the popup as it is
+    this.win = w;
+    const bar = api.platform === 'darwin' && !!api.dragView;
+    const d = w.document;
+    d.open();
+    d.write(`<!DOCTYPE html><html class="${esc(document.documentElement.className)}" lang="${esc(document.documentElement.lang || 'en')}"><head><meta charset="utf-8"><title>${esc(this.winTitle)}</title>
+      <link rel="stylesheet" href="${esc(new URL('styles.css', location.href).href)}">
+      <style>
+        html, body { height: auto; min-height: 100%; overflow: auto; background: var(--panel-2); }
+        body { margin: 0; display: block; -webkit-user-select: none; user-select: none; }
+        .engine-pop { position: static; width: auto; max-width: none; max-height: none !important; border: 0; border-radius: 0; box-shadow: none; padding: 12px 14px 10px; }
+        .top { height: var(--tb-h, 36px); display: flex; align-items: center; padding: 0 12px 0 78px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 13px; font-weight: 650; color: var(--text); cursor: default; }
+      </style></head><body class="${esc(document.body.className)}">${bar ? `<header class="top">${esc(T('tip.engine'))}</header>` : ''}</body></html>`);
+    d.close();
+    const head = d.querySelector('.top');
+    if (head) head.addEventListener('mousedown', (e) => e.button === 0 && e.detail < 2 && api.dragView(this.winTitle));
+    d.addEventListener('keydown', (e) => e.key === 'Escape' && this.close());
+    d.body.appendChild(d.adoptNode(this.el));
+    // closed by the system: the element comes home
+    w.addEventListener('pagehide', () => setTimeout(() => {
+      if (this.win === w && w.closed) {
+        this.win = null;
+        this.home();
+        this.close();
+      }
+    }, 0));
+    const watch = setInterval(() => {
+      if (this.win === w && !w.closed) return;
+      clearInterval(watch);
+      if (this.win === w) {
+        this.win = null;
+        this.home();
+        this.close();
+      }
+    }, 500);
+    return true;
+  },
+
+  // The window as tall as what it shows (the desktop app opens it hidden: shown here)
+  async fitWindow() {
+    const w = this.win;
+    if (!this.inWindow()) return;
+    const need = Math.ceil(w.document.documentElement.scrollHeight);
+    if (api.viewBounds && api.showView) {
+      for (let i = 0; i < 12 && this.win === w; i++) {
+        const b = await api.viewBounds(this.winTitle);
+        if (b) {
+          const dpr = w.devicePixelRatio || 1;
+          const avail = (w.screen.availHeight || 900) * dpr - 40;
+          // under the mini player when it opens (not over it); later only its height follows
+          await api.showView(this.winTitle, [b[0], b[1], b[2], Math.min(avail, Math.round(need * dpr))], !this.winPlaced);
+          this.winPlaced = true;
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    } else {
+      try {
+        w.resizeBy(0, need - w.innerHeight);
+      } catch {
+        /* the browser keeps its size */
+      }
+    }
   },
 
   refresh() {
     if (this.open) this.render();
   },
 
-  // Above the button, kept inside the window
+  // Above the button, kept inside the window (in a window of its own: that window fits it)
   place() {
+    if (this.inWindow()) {
+      this.el.style.left = this.el.style.bottom = this.el.style.maxHeight = '';
+      this.fitWindow();
+      return;
+    }
     const r = this.btn.getBoundingClientRect();
     const w = this.el.offsetWidth;
     this.el.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
@@ -3419,6 +3611,13 @@ const enginePop = {
   },
 
   onInput(el, committed) {
+    if (el.dataset && el.dataset.fxMaster !== undefined) {
+      if (committed) {
+        FX.setMaster(el.checked);
+        this.render();
+      }
+      return;
+    }
     const ctx = this.ctx;
     if (!ctx || !el.dataset) return;
     if (el.dataset.engineSelect !== undefined) {
@@ -3464,6 +3663,16 @@ const enginePop = {
     return x.startsWith('=') ? x.slice(1) : T(x);
   },
 
+  // At the bottom: the built-in plugins on or off (the master switch), with what is on
+  fxHtml() {
+    const on = FX.masterOn();
+    const chain = FX.describe();
+    const what = on ? chain || T('ep.fxNone') : T('ep.fxOff');
+    return `<div class="ep-sec">${esc(T('fx.title'))}</div>
+      <label class="ep-row ep-fx"><span class="ep-lab">${esc(T('ep.fxOn'))}<span class="ep-hint">${esc(what)}</span></span>
+      <span class="ep-ctl"><span class="switch"><input type="checkbox" data-fx-master${on ? ' checked' : ''} aria-label="${esc(T('fx.title'))}" /><span></span></span></span></label>`;
+  },
+
   render() {
     const ctx = (this.ctx = this.context());
     const t = ctx.track;
@@ -3471,7 +3680,7 @@ const enginePop = {
     if (ctx.kind === 'other') {
       const lib = t.type === 'chip' ? ENGINE_LIBS[t.engine] || t.engine : T('ep.webview');
       html = `<div class="ep-engine-pick"><select class="select" disabled aria-label="${esc(T('ep.title', { fmt: codecName(t) }))}"><option>${esc(lib)}</option></select></div>
-        <div class="ep-note">${esc(T('ep.only'))}</div>`;
+        <div class="ep-note">${esc(T('ep.only'))}</div>${this.fxHtml()}`;
       this.el.innerHTML = html;
       this.place();
       return;
@@ -3523,6 +3732,7 @@ const enginePop = {
     }
     html += '</div>';
     html += `<div class="ep-foot"><button type="button" class="link-btn" data-reset>${esc(T('ep.reset'))}</button></div>`;
+    html += this.fxHtml();
     this.el.innerHTML = html;
     this.el.querySelectorAll('input[type="range"]').forEach(setRangeFill);
     this.place();
@@ -4775,10 +4985,21 @@ function renderNowHint() {
   el.classList.remove('hidden');
 }
 
+// Settings → General at the search places (the song menu's "Edit search places…"): Settings
+// opens on the tab used last, so General is chosen first; the mini player goes back to the full window
 function openSearchSettings() {
+  if (state.mini) api.setMini(false);
   showView('settings');
+  const tab = $('#settingsTabs .tab[data-tab="general"]');
+  if (tab && !tab.classList.contains('active')) tab.click();
   const row = $('#searchSitesRow');
-  if (row) row.scrollIntoView({ block: 'center' });
+  if (!row) return;
+  requestAnimationFrame(() => {
+    row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    row.classList.remove('flash');
+    void row.offsetWidth;
+    row.classList.add('flash');
+  });
 }
 
 // Settings → General: the search places (name + URL with {q}, {t} or {a}); empty or broken rows are left
@@ -4786,7 +5007,7 @@ function openSearchSettings() {
 const searchSitesView = {
   init() {
     const box = $('#searchSites');
-    box.addEventListener('change', () => this.save());
+    box.addEventListener('change', () => this.save(true));
     box.addEventListener('click', (e) => {
       const rm = e.target.closest('[data-rm]');
       if (!rm) return;
@@ -4804,11 +5025,21 @@ const searchSitesView = {
     this.render();
   },
 
+  // What is wrong with a row: null when it is fine (or still empty), else the message and the field
+  problem(name, url) {
+    if (!name && url === 'https://') return null;
+    if (!name) return { field: 'name', msg: T('song.siteErrName') };
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) return { field: 'url', msg: T('song.siteErrUrl') };
+    if (!/\{[qta]\}/.test(url)) return { field: 'url', msg: T('song.siteErrSlot') };
+    return null;
+  },
+
   row(s) {
     return `<div class="ss-row">
       <input class="ss-name" type="text" value="${esc(s.name)}" placeholder="${esc(T('song.siteName'))}" spellcheck="false">
       <input class="ss-url mono" type="url" value="${esc(s.url)}" placeholder="https://…?q={q}" spellcheck="false">
       <button type="button" class="icon-btn danger" data-rm title="${esc(T('song.siteRemove'))}" aria-label="${esc(T('song.siteRemove'))}"><svg><use href="#i-x"/></svg></button>
+      <div class="ss-tip" role="alert"></div>
     </div>`;
   },
 
@@ -4816,13 +5047,25 @@ const searchSitesView = {
     $('#searchSites').innerHTML = searchSites().map((s) => this.row(s)).join('');
   },
 
-  save() {
+  save(fresh = false) {
     const rows = [...$$('#searchSites .ss-row')].map((r) => ({
       name: r.querySelector('.ss-name').value.trim(),
       url: r.querySelector('.ss-url').value.trim(),
       el: r
     }));
-    for (const r of rows) r.el.classList.toggle('bad', !!(r.name || r.url !== 'https://') && !(r.name && validSearchUrl(r.url)));
+    // a row that is not right says why in a bubble under the field: right after a change, and
+    // again while the pointer or the focus is on it
+    for (const r of rows) {
+      const p = this.problem(r.name, r.url);
+      const tip = r.el.querySelector('.ss-tip');
+      r.el.classList.toggle('bad', !!p);
+      r.el.classList.toggle('bad-name', !!p && p.field === 'name');
+      for (const inp of r.el.querySelectorAll('input')) inp.title = p ? p.msg : '';
+      tip.textContent = p ? p.msg : '';
+      clearTimeout(r.el.tipTimer);
+      r.el.classList.toggle('tip-now', !!(p && fresh));
+      if (p && fresh) r.el.tipTimer = setTimeout(() => r.el.classList.toggle('tip-now', false), 4000);
+    }
     const keep = rows.filter((r) => r.name && validSearchUrl(r.url)).map(({ name, url }) => ({ name, url }));
     state.settings.searchSites = keep;
     scheduleSave();
@@ -6607,9 +6850,16 @@ const vizPop = {
     const sx = screen.availLeft || 0;
     const sy = screen.availTop || 0;
     const fit = (v, lo, span, size) => Math.round(Math.min(Math.max(v, lo), lo + Math.max(0, span - size)));
-    const left = fit(window.screenX + (window.outerWidth - width) / 2, sx, screen.availWidth, width);
-    const top = fit(window.screenY + (window.outerHeight - height) / 2, sy, screen.availHeight, height);
-    const w = window.open('', `modmelo-${kind}`, `popup,width=${width},height=${height},left=${left},top=${top}`);
+    let left = fit(window.screenX + (window.outerWidth - width) / 2, sx, screen.availWidth, width);
+    let top = fit(window.screenY + (window.outerHeight - height) / 2, sy, screen.availHeight, height);
+    // where it was last time: the browser takes it as asked (the desktop app: showView below)
+    const was = this.savedBounds(kind);
+    let size = `width=${width},height=${height}`;
+    if (was && !api.showView) {
+      [left, top] = was;
+      size = `width=${was[2]},height=${was[3]}`;
+    }
+    const w = window.open('', `modmelo-${kind}`, `popup,${size},left=${left},top=${top}`);
     if (!w) {
       toast(T('an.popFail'), 'error');
       return;
@@ -6665,15 +6915,66 @@ const vizPop = {
     this.label(this.wins[kind]);
     // pinned last time: on top again (the window gets its title a moment after it opens)
     if (this.pinned(kind)) this.applyPin(kind, true);
+    this.reveal(kind, was);
+    this.watchBounds();
     this.panel(kind).classList.add('popped');
     $(`[data-popped="${kind}"]`).classList.remove('hidden');
     this.restart();
     w.focus();
   },
 
+  // ---- where each window was: settings.vizPopBounds = { kind: [x, y, width, height] } ----
+  savedBounds(kind) {
+    const b = (state.settings.vizPopBounds || {})[kind];
+    return Array.isArray(b) && b.length === 4 && b.every((n) => Number.isFinite(n)) ? b : null;
+  },
+
+  // The desktop app opens the window hidden: shown once it is where it was (or in the middle
+  // of the player); it gets the title that finds it a moment after it opens
+  async reveal(kind, was) {
+    if (!api.showView) return;
+    for (let i = 0; i < 12; i++) {
+      if (!this.wins[kind]) return;
+      if (await api.showView(this.title(kind), was)) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  },
+
+  async boundsNow(p) {
+    if (!p || !p.w || p.w.closed) return null;
+    if (api.viewBounds) return api.viewBounds(this.title(p.kind));
+    const w = p.w;
+    return [w.screenX, w.screenY, w.innerWidth, w.innerHeight];
+  },
+
+  // Kept while the windows are open (a window closed by the system or the player quitting
+  // gives no word first), and once more as one closes by its own button
+  async keepBounds(kind) {
+    const b = await this.boundsNow(this.wins[kind]);
+    if (!b || b.some((n) => !Number.isFinite(n)) || b[2] < 100 || b[3] < 60) return;
+    const old = this.savedBounds(kind);
+    if (old && old.every((n, i) => n === b[i])) return;
+    state.settings.vizPopBounds = { ...(state.settings.vizPopBounds || {}), [kind]: b.map(Math.round) };
+    scheduleSave();
+  },
+
+  watchBounds() {
+    if (this.boundsTimer) return;
+    this.boundsTimer = setInterval(() => {
+      const kinds = Object.keys(this.wins);
+      if (!kinds.length) {
+        clearInterval(this.boundsTimer);
+        this.boundsTimer = 0;
+        return;
+      }
+      for (const k of kinds) this.keepBounds(k);
+    }, 1000);
+  },
+
   // The window's own button: close it, the view is back in the Analyzer
-  back(kind) {
+  async back(kind) {
     const p = this.wins[kind];
+    await this.keepBounds(kind);
     this.shut(kind, p);
     this.closed(kind);
     window.focus();
@@ -9923,6 +10224,17 @@ const archivesView = {
 
   // The last few searches, offered under the search field (the system's own form history
   // is off there: it kept every search ever made and grew past the window)
+  // The search field: the query of the level shown, else what was typed or searched last
+  // (Settings keeps the last searches: after a restart the newest one is there)
+  keepQuery(q = '') {
+    const el = $('#arQuery');
+    if (q) el.value = q;
+    else if (!el.value.trim()) {
+      const hist = Array.isArray(state.settings.arHist) ? state.settings.arHist : [];
+      el.value = typeof hist[0] === 'string' ? hist[0] : '';
+    }
+  },
+
   remember(q) {
     const old = Array.isArray(state.settings.arHist) ? state.settings.arHist : [];
     const k = q.toLowerCase();
@@ -9952,17 +10264,19 @@ const archivesView = {
     this.sel = id;
     this.stack = [];
     this.cur = { path: '', page: 1, query: '', label: '' };
-    $('#arQuery').value = '';
+    // the text searched last stays in the field, to look for it in this archive too
+    this.keepQuery();
     this.renderList();
     this.load();
   },
 
   renderList() {
+    const diceTip = esc(T('ar.diceTip'));
     $('#arList').innerHTML = (this.list || [])
-      .map((a) => `<button class="rl-item${a.id === this.sel ? ' active' : ''}" data-archive="${esc(a.id)}">
+      .map((a) => `<div class="rl-row"><button class="rl-item${a.id === this.sel ? ' active' : ''}" data-archive="${esc(a.id)}">
         <span class="rl-logo txt" style="background:${esc(a.color)};color:#fff">${esc(a.mark)}</span>
         <span class="rl-text"><span class="rl-name">${esc(a.name)}</span><span class="rl-line">${esc(trOr(`ar.tag.${a.id}`, a.tagline))}</span></span>
-      </button>`)
+      </button><button type="button" class="icon-btn rl-dice${randomMix.busy === a.id ? ' busy' : ''}" data-dice="${esc(a.id)}" title="${diceTip}" aria-label="${diceTip}"><svg><use href="#i-dice"/></svg></button></div>`)
       .join('');
     const a = this.archive();
     if (!a) return;
@@ -9977,7 +10291,27 @@ const archivesView = {
     this.renderScope();
   },
 
+  // The archive whose results are at the top of a search in several archives (its heading
+  // at or above the top of the list); null at the very top
+  groupAtTop() {
+    if (!this.data || !this.data.multi) return null;
+    const box = $('#arEntries');
+    if (box.scrollTop < 4) return null;
+    const top = box.getBoundingClientRect().top + 8;
+    let id = null;
+    for (const h of box.querySelectorAll('.ar-group[data-group]')) {
+      if (h.getBoundingClientRect().top <= top) id = h.dataset.group;
+      else break;
+    }
+    return id;
+  },
+
   go(next, push = true) {
+    // A new search in several archives from such a list keeps the archive that was in view
+    if (next.multi && !next.anchor && this.cur.multi) {
+      const at = this.groupAtTop();
+      if (at) next = { ...next, anchor: at };
+    }
     // The level we leave keeps exactly where the list was (also if its scroll event is pending)
     if (push && !this.restoring && this.data && this.data.ok) this.cur.scroll = $('#arEntries').scrollTop;
     if (push) this.stack.push(this.cur);
@@ -9988,7 +10322,7 @@ const archivesView = {
   back() {
     if (!this.stack.length) return;
     this.cur = this.stack.pop();
-    $('#arQuery').value = this.cur.query || '';
+    this.keepQuery(this.cur.query);
     this.load();
   },
 
@@ -10028,12 +10362,31 @@ const archivesView = {
     $('#arAddAll').classList.add('hidden');
     this.renderBar();
     const groups = multi.map((id) => ({ id, res: null }));
+    // the archive that was in view before this search: its results are scrolled to as soon as
+    // they come (the next archive that found something, if it found nothing) and kept at the top
+    // while the archives above it still answer; until the user scrolls
+    const anchor = this.cur.anchor && !this.cur.scroll ? multi.indexOf(this.cur.anchor) : -1;
+    const since = Date.now();
+    const toAnchor = () => {
+      if (anchor < 0 || this.userScrollAt > since || !groups[anchor].res) return;
+      const box = $('#arEntries');
+      const done = (id) => groups[multi.indexOf(id)].res;
+      const ids = multi.slice(anchor);
+      const head = ids.map((id) => done(id) && box.querySelector(`.ar-group[data-group="${CSS.escape(id)}"]`)).find(Boolean);
+      if (!head) return;
+      // a sticky heading shows where it sticks: its place in the list is that of its first row
+      const at = head.nextElementSibling || head;
+      const y = at.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (at === head ? 0 : head.offsetHeight);
+      this.cur.scroll = Math.max(0, Math.round(y));
+      box.scrollTop = this.cur.scroll;
+    };
     const publish = () => {
       if (token !== this.loadToken) return;
       const entries = [];
       for (const g of groups) if (g.res && g.res.ok) for (const e of g.res.entries) entries.push({ ...e, archiveId: g.id });
       this.data = { ok: true, multi: true, groups, entries, page: 1, pages: 1 };
       this.renderEntries();
+      toAnchor();
     };
     this.restoring = true;
     publish();
@@ -10077,7 +10430,7 @@ const archivesView = {
     if (!(level >= 0 && level < this.stack.length)) return;
     this.cur = this.stack[level];
     this.stack = this.stack.slice(0, level);
-    $('#arQuery').value = this.cur.query || '';
+    this.keepQuery(this.cur.query);
     this.load();
   },
 
@@ -10134,7 +10487,7 @@ const archivesView = {
         const files = r && r.ok ? r.entries.filter((e) => e.kind === 'file').length : 0;
         const count = !r ? T('ar.loading') : !r.ok ? '' : r.pages > 1 ? T('ar.countMore', { n: files }) : T('ar.count', { n: files });
         const more = r && r.ok && r.pages > 1 ? `<button class="link-btn" data-open="${esc(g.id)}">${esc(T('ar.openAll'))} ›</button>` : '';
-        const head = `<li class="ar-group"><span class="rl-logo txt" style="background:${esc(a.color)};color:#fff">${esc(a.mark)}</span>${esc(a.name)}<span class="ar-group-n">${esc(count)}</span>${more}</li>`;
+        const head = `<li class="ar-group" data-group="${esc(g.id)}"><span class="rl-logo txt" style="background:${esc(a.color)};color:#fff">${esc(a.mark)}</span>${esc(a.name)}<span class="ar-group-n">${esc(count)}</span>${more}</li>`;
         let body = '';
         if (r && !r.ok) body = `<li class="ar-group-msg">${esc(T('ar.error', { error: r.error || '?' }))}</li>`;
         else if (r) body = r.entries.map(() => this.rowHtml(res.entries[i], i++)).join('');
@@ -10243,7 +10596,10 @@ const archivesView = {
   },
 
   bind() {
+    $('#arDiceAll').addEventListener('click', () => randomMix.make('all'));
     $('#arList').addEventListener('click', (ev) => {
+      const dice = ev.target.closest('[data-dice]');
+      if (dice) return randomMix.make(dice.dataset.dice);
       const b = ev.target.closest('[data-archive]');
       if (b) this.select(b.dataset.archive);
     });
@@ -10283,6 +10639,10 @@ const archivesView = {
       this.renderHint();
     });
     $('#arBack').addEventListener('click', () => this.back());
+    // the user's own scrolling (wheel, touch, keys, the scroll bar): no list moves it afterwards
+    for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+      $('#arEntries').addEventListener(type, () => (this.userScrollAt = Date.now()), { passive: true });
+    }
     $('#arEntries').addEventListener('scroll', () => {
       if (!this.restoring && state.view === 'archives') this.cur.scroll = $('#arEntries').scrollTop;
     }, { passive: true });
@@ -11233,6 +11593,10 @@ function bindEvents() {
   $('#npTechMore').addEventListener('click', () => setSetting('techOpen', !state.settings.techOpen));
   $('#tagToggle').addEventListener('click', () => tagView.toggle());
   $('#rateToggle').addEventListener('click', () => rateView.toggle());
+  $('#upNextToggle').addEventListener('click', () => {
+    setSetting('upNextCollapsed', !state.settings.upNextCollapsed);
+    applyUpNextFold();
+  });
   songMenu.init();
   searchSitesView.init();
   $('#rCopy').addEventListener('click', () => {
@@ -11249,6 +11613,7 @@ function bindEvents() {
     if (s && s.title) copyText(songText(s));
   });
   $('#rateBox').classList.toggle('collapsed', !!state.settings.ratingCollapsed);
+  applyUpNextFold();
   $('#tagBox').classList.toggle('collapsed', !!state.settings.tagsCollapsed);
   $('#npPatternLink').addEventListener('click', () => showView('pattern'));
   patternView.bind();

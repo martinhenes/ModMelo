@@ -504,8 +504,8 @@ symbol .f { fill: currentColor; stroke: none; }
 #view-now { overflow-y: auto; }
 .now-grid {
   display: grid;
-  grid-template-columns: minmax(170px, 290px) minmax(240px, 1fr) minmax(200px, 250px);
-  grid-template-areas: "art info next";
+  grid-template-columns: minmax(170px, 290px) minmax(240px, 1fr);
+  grid-template-areas: "art info";
   gap: calc(var(--gap) + 8px);
   padding: calc(var(--gap) + 4px) calc(var(--gap) + 6px);
   align-items: start;
@@ -635,6 +635,9 @@ symbol .f { fill: currentColor; stroke: none; }
 .ctx-menu .ellip { max-width: 100%; }
 .ctx-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .set-row.set-col { flex-direction: column; align-items: stretch; gap: 10px; }
+/* a row opened from elsewhere (the song menu's Edit search places…) lights up for a moment */
+.set-row.flash { animation: row-flash 1.6s ease-out; border-radius: 8px; }
+@keyframes row-flash { 0%, 30% { background: color-mix(in srgb, var(--accent) 18%, transparent); } 100% { background: transparent; } }
 .search-sites { display: flex; flex-direction: column; gap: 6px; }
 .ss-row { display: grid; grid-template-columns: minmax(90px, 26%) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .ss-row input {
@@ -647,7 +650,31 @@ symbol .f { fill: currentColor; stroke: none; }
   font-size: 12.5px;
 }
 .ss-row input:focus { border-color: var(--accent); outline: none; }
-.ss-row.bad input { border-color: var(--danger, #e5484d); }
+.ss-row { position: relative; }
+.ss-row.bad.bad-name .ss-name, .ss-row.bad:not(.bad-name) .ss-url { border-color: var(--danger, #e5484d); }
+/* the bubble that says what is wrong, under the field (searchSitesView.save) */
+.ss-tip {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: calc(26% + 6px);
+  z-index: 5;
+  max-width: min(420px, 90%);
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--danger, #e5484d);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity .15s, transform .15s;
+  visibility: hidden;
+}
+.ss-tip::before { content: ''; position: absolute; top: -5px; left: 16px; border: 5px solid transparent; border-top: 0; border-bottom-color: var(--danger, #e5484d); }
+.ss-row.bad-name .ss-tip { left: 0; }
+.ss-row.bad.tip-now .ss-tip, .ss-row.bad:hover .ss-tip, .ss-row.bad:focus-within .ss-tip { opacity: 1; transform: none; visibility: visible; }
 .ss-actions { display: flex; align-items: center; gap: 12px; }
 /* Now Playing: listeners' rating and reviews of an archive song (rateView) */
 .signal.collapsed .rate-body { display: none; }
@@ -707,9 +734,18 @@ symbol .f { fill: currentColor; stroke: none; }
 .signal-path .sp-desc { font-size: 11.5px; color: var(--text-2); }
 .signal-path .sp-sub { font-size: 11px; color: var(--text-3); }
 
-.upnext { grid-area: next; min-width: 0; }
-.upnext-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+/* Up next: under the cover and the oscilloscope; it folds up and opens down */
+.upnext { min-width: 0; margin-top: 8px; }
+.upnext-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .upnext-head h3 { font-size: 15px; font-weight: 750; }
+.upnext-toggle { display: flex; align-items: center; gap: 6px; padding: 2px 0; color: inherit; }
+.upnext-toggle .chev { width: 15px; height: 15px; color: var(--text-3); transition: transform .15s; align-self: center; }
+.upnext .upnext-toggle .chev { transform: rotate(180deg); }
+.upnext.collapsed .upnext-toggle .chev { transform: none; }
+.upnext-list { max-height: 2400px; overflow: hidden; transition: max-height .25s ease, opacity .2s; }
+.upnext.collapsed .upnext-list { max-height: 0; opacity: 0; }
+.upnext-head { transition: margin-bottom .25s; }
+.upnext.collapsed .upnext-head { margin-bottom: 0; }
 .upnext-list { list-style: none; margin: 0; padding: 0; }
 .upnext-list li {
   display: grid;
@@ -760,19 +796,22 @@ symbol .f { fill: currentColor; stroke: none; }
 @container main (max-width: 900px) {
   .now-grid {
     grid-template-columns: minmax(150px, 230px) minmax(0, 1fr);
-    grid-template-areas: "art info" "next next";
+    grid-template-areas: "art info";
   }
 }
 @container main (max-width: 560px) {
   .now-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "art" "info" "next";
-    gap: 16px;
+    /* a phone: cover and oscilloscope side by side, the song, then Up next */
+    grid-template-columns: 104px minmax(0, 1fr);
+    grid-template-areas: "cover scope" "info info" "next next";
+    gap: 16px 12px;
     padding: 14px;
   }
-  .now-art-col { flex-direction: row; align-items: stretch; }
-  .now-art-col .art { width: 104px; height: 104px; flex: none; }
-  .now-art-col .scope-panel { flex: 1; height: auto; }
+  .now-art-col { display: contents; }
+  .now-art-col .art { grid-area: cover; width: 104px; height: 104px; }
+  .now-art-col .scope-panel { grid-area: scope; height: auto; align-self: stretch; }
+  .now-art-col .upnext { grid-area: next; margin-top: 0; }
   .tech { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1260,6 +1299,16 @@ body.paused .eq i { animation-play-state: paused; }
   flex: none;
 }
 .rl-item:hover { background: var(--hover); }
+/* an archive and its dice (a random playlist of it) */
+.rl-row { display: flex; align-items: center; gap: 2px; min-width: 0; flex: none; }
+.rl-row .rl-item { flex: 1; }
+.rl-dice { flex: none; color: var(--text-3); opacity: .7; }
+.rl-row:hover .rl-dice, .rl-dice:focus-visible { opacity: 1; }
+.rl-dice:hover { color: var(--accent-2); }
+.rl-dice.busy, .ar-dice-all.busy { color: var(--accent-2); opacity: 1; }
+.rl-dice.busy svg, .ar-dice-all.busy svg { animation: dice-roll .7s linear infinite; }
+@keyframes dice-roll { to { transform: rotate(360deg); } }
+.ar-dice-all { margin-left: auto; }
 .rl-item.active { background: var(--accent-soft); border-color: rgba(255, 255, 255, 0.04); }
 .rl-logo {
   width: 34px;
@@ -1951,7 +2000,8 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
   .bar-vu { display: block; margin-right: 2px; }
   .no-bar-vu .bar-vu { display: none; }
   .mini-exit { display: grid; }
-  .engine-btn, .engine-pop { display: none; }
+  /* the player's settings open in a window of their own here (enginePop.openWindow) */
+  .engine-pop { display: none; }
   /* room for the subsong buttons next to the window buttons (380 px wide) */
   .pl-controls { gap: 0; }
   .pl-controls .icon-btn, .pl-right .icon-btn { width: 28px; height: 28px; }

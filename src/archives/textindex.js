@@ -93,9 +93,12 @@ const prettyPath = (p) => p.replace(/_/g, ' ').split('/').filter(Boolean).join('
                        artist folder when searching by composer
     opts.filter(rec) -> false to leave a record out (e.g. not of the years searched); with a
                        filter the query may be empty
+    opts.random -> n: instead of searching, n files picked at random from the whole index
+                   (the archive's dice: one pass, an even sample, only n kept in memory)
 */
 async function searchIndex(ctx, spec, query, page, parse, opts) {
   if (typeof ctx.indexText !== 'function') throw new Error('search is not available here');
+  if (opts.random) return randomFromIndex(ctx, spec, parse, opts);
   const m = matcher(query);
   // opts.filter(rec): only records it accepts; with one, an empty query lists them all
   if (!m.words.length && !opts.filter) return { entries: [], page: 1, pages: 1 };
@@ -163,6 +166,38 @@ async function searchIndex(ctx, spec, query, page, parse, opts) {
     pages,
     total
   };
+}
+
+// opts.random files of the index at random (reservoir sampling), in the entry format above
+async function randomFromIndex(ctx, spec, parse, opts) {
+  const n = opts.random;
+  const pick = [];
+  let seen = 0;
+  for await (const line of lines(ctx.indexText(spec))) {
+    const rec = parse(line);
+    if (!rec || !rec.path) continue;
+    if (opts.filter && !opts.filter(rec)) continue;
+    const slash = rec.path.lastIndexOf('/');
+    const name = rec.path.slice(slash + 1);
+    if (opts.keep && !opts.keep(name)) continue;
+    if (opts.wanted && !opts.wanted(name)) continue;
+    const entry = {
+      kind: 'file',
+      name,
+      url: opts.base + encPath(rec.path),
+      size: rec.size != null ? rec.size : null,
+      info: rec.info != null ? rec.info : prettyPath(slash > 0 ? rec.path.slice(0, slash) : '')
+    };
+    // attach may fill the entry in from the lines that follow (HVSC lengths)
+    if (rec.attach) rec.attach(entry);
+    seen++;
+    if (pick.length < n) pick.push(entry);
+    else {
+      const j = Math.floor(Math.random() * seen);
+      if (j < n) pick[j] = entry;
+    }
+  }
+  return { entries: pick, page: 1, pages: 1, total: seen };
 }
 
 module.exports = { zipEntryRange, lines, matcher, searchIndex, PAGE_SIZE };

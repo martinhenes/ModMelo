@@ -38,11 +38,13 @@ module.exports = {
   },
 
   canSearch: true,
+  // the dice (index.js random): a sample of the whole index, through search
+  randomFromIndex: true,
   canComposer: true,
   // By year: the tune's "date" (the year it was written)
   canYear: true,
   // Title, author and path; by composer only the author field
-  search(ctx, query, page = 1, { composer = false, year = null } = {}) {
+  search(ctx, query, page = 1, { composer = false, year = null, random = 0, wanted = null } = {}) {
     return searchIndex(ctx, INDEX, query, page, (line) => {
       const i = line.indexOf('{"filePath"');
       if (i < 0 || i > 3) return null;
@@ -70,6 +72,6 @@ module.exports = {
           if (author && author !== '?') entry.artist = author;
         }
       };
-    }, { base: BASE, field: composer ? (rec) => rec.author : null, filter: year ? (rec) => inYears(rec.year, year) : null });
+    }, { base: BASE, field: composer ? (rec) => rec.author : null, filter: year ? (rec) => inYears(rec.year, year) : null, random, wanted });
   }
 };

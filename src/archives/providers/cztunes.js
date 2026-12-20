@@ -18,14 +18,16 @@ module.exports = {
   ...dirIndex({ bases: [BASE] }),
 
   canSearch: true,
+  // the dice (index.js random): a sample of the whole index, through search
+  randomFromIndex: true,
   canComposer: true,
   // Folders are "<artist>/[<collection>/]<file>"; by composer only the artist folder counts
-  search(ctx, query, page = 1, { composer = false } = {}) {
+  search(ctx, query, page = 1, { composer = false, random = 0, wanted = null } = {}) {
     return searchIndex(ctx, INDEX, query, page, (line) => {
       const tab = line.indexOf('\t');
       if (tab < 1) return null;
       const size = parseInt(line.slice(0, tab), 10);
       return { path: line.slice(tab + 1), size: Number.isFinite(size) ? size : null };
-    }, { base: BASE, dirs: true, field: composer ? (rec) => rec.path.split('/')[0] : null });
+    }, { base: BASE, dirs: true, field: composer ? (rec) => rec.path.split('/')[0] : null, random, wanted });
   }
 };

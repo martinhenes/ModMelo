@@ -75,6 +75,25 @@ module.exports = {
     return { entries: modules(html), page, pages: Math.max(maxPage(html, /[?&;]page=(\d+)/g), maxPage(html, /<option value="(\d+)"/g)) };
   },
 
+  // The dice: a search that finds nothing offers ten random modules ("Or perhaps enjoy some
+  // of these..."); a few such pages give `n` (one request for ten, not one for each)
+  async random(ctx, n) {
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < Math.ceil(n / 10) + 2 && out.length < n; i++) {
+      const nothing = `zq${Math.random().toString(36).slice(2, 10)}`;
+      const html = await ctx.fetchText(`${SITE}request=search&query=${nothing}&submit=Find&search_type=filename_or_songtitle`);
+      const at = html.search(/<h1>\s*Or perhaps enjoy/i);
+      if (at < 0) break;
+      for (const e of modules(html.slice(at))) {
+        if (seen.has(e.url)) continue;
+        seen.add(e.url);
+        out.push(e);
+      }
+    }
+    return { entries: out };
+  },
+
   // By composer: the artists whose name matches, then the modules credited to them
   // (up to MAX_ARTISTS artists; page N is page N of each artist's list)
   async searchArtists(ctx, query, page) {

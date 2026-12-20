@@ -4,11 +4,49 @@
 
 ### New
 
+- **The dice: a random playlist from an archive.** Every archive in Archives has a dice: it makes a playlist of
+  30 songs picked at random from that archive and plays it; the dice again makes a new one. "Random from all" at
+  the top takes a few songs from every archive. The list takes the place of the playlist on screen (a list of
+  your own that is not saved is not thrown away unasked) and can be saved like any other. Archives with a full
+  file list (Modland, HVSC, Aminet, ASMA, CZ tunes) pick from all of it; The Mod Archive from its own random
+  modules; the others from random folders and pages.
 - **Sync through a folder of your own.** Settings → Account can keep favorites, saved playlists and settings in
   step through a folder that a NAS, Syncthing, Nextcloud or Dropbox copies between your computers and phone,
   beside Google sync or instead of it. Every device keeps one file of its own there and reads the others', so the
   program that copies the folder never meets two versions of one file. Works on Android too (the folder is
   picked once with the system's file picker).
+- **Up next on Now Playing sits under the cover and the oscilloscope and folds away.** The arrow by its title
+  folds the list up and opens it down again, and the player remembers which it was; the song's details get the
+  rest of the width. On a phone it comes after the song.
+- **The spectrum and oscilloscope windows open where you left them**, at the same size. A place that is no longer
+  on any screen (a monitor unplugged) opens over the middle of the player as before.
+- **Follow in the pattern view** sits right after Smooth / Rows / Pages, before Mixer and Export.
+- **The archive search field keeps the text searched last** when you open another archive or go back, so the
+  same search in the next archive is one Enter away; after a restart it holds the newest search.
+- **A new search in several archives stays at the archive you were looking at** (HVSC, say) instead of going back
+  to the top: its results come into view as soon as they are there (the next archive's, if it found nothing) and
+  stay there while the archives above still answer, until you scroll yourself.
+- **The player's settings in the mini player.** The sliders button is back in the mini player; its settings open in
+  a small window of their own under the mini player (the mini player is too small for them).
+- **Plugins on and off from the player's settings.** The bottom of the player's settings (the sliders button) has
+  the master switch of the built-in plugins, with the ones that play.
+
+### Changed
+
+- **libopenmpt 0.8.11** (the library of OpenMPT 1.32.13.00): security fixes for malformed MO3, OXM, MED and MPTM
+  files and the Echo plugins, better volume column portamento when seeking, and fixes for IT, XM, AMS, STK, UNIC
+  and MDL files.
+
+### Fixed
+
+- **Radio streams that took 10–20 seconds to start** (and slow archive downloads) on networks where IPv6 is set
+  up but goes nowhere. Each connection waited 5 s for IPv6 before trying IPv4, once more for every redirect of
+  the stream; now all of a server's addresses are tried at once and the first to answer is used, as browsers do.
+- **“Edit search places…” in the song menu** opened Settings on the tab used last (Account, Appearance…) and so
+  never showed the search places. It now opens General at the search places, which light up for a moment; from
+  the mini player it goes back to the full window first.
+- **A search place that is not right says why.** A bubble under the field tells what is missing (a name,
+  `https://`, or `{q}`, `{t}` or `{a}` in the address) instead of the row only turning red and being left out.
 
 ## 1.7.1 – 20 December 2026
 
