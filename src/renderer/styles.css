@@ -1586,6 +1586,9 @@ body.paused .eq i { animation-play-state: paused; }
 .sync-state .who { display: flex; flex-direction: column; min-width: 0; }
 .sync-state .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-state .muted { font-size: 11.5px; }
+.fsync { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.sync-state .avatar.folder { background: color-mix(in srgb, #e0b44c 22%, transparent); color: #e0b44c; }
+.sync-state .avatar.folder svg { width: 16px; height: 16px; }
 .sync-state .err { color: var(--danger); font-size: 12px; }
 .sync-state .spinner { position: relative; inset: auto; width: 16px; height: 16px; flex: none; }
 .sync-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

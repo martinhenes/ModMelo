@@ -688,6 +688,15 @@
                 <li><span data-i18n="sync.noteLocal">Files from your disk are remembered by their path, so they play only where that file exists. Radios, streams and archive tracks play everywhere.</span></li>
               </ul>
             </div>
+            <div class="sync fsync hidden" id="fsync">
+              <h3 class="sync-title"><span data-i18n="fsync.title">Sync through a folder</span></h3>
+              <p class="set-hint sync-what"><span data-i18n="fsync.what">Instead of Google, or beside it: a folder that your NAS, Syncthing, Nextcloud or Dropbox keeps the same on your computers and phone. Choose that folder on every device.</span></p>
+              <div class="sync-state" id="fsyncState"></div>
+              <div class="sync-actions" id="fsyncActions"></div>
+              <ul class="sync-notes">
+                <li><span data-i18n="fsync.noteFiles">Each device keeps its own file there (modmelo-sync-….json) and reads the others', so two devices never write the same file.</span></li>
+              </ul>
+            </div>
           </div>
           <div class="tab-page" data-page="about">
             <div class="about">

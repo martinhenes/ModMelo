@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Sync through a folder of your own.** Settings → Account can keep favorites, saved playlists and settings in
+  step through a folder that a NAS, Syncthing, Nextcloud or Dropbox copies between your computers and phone,
+  beside Google sync or instead of it. Every device keeps one file of its own there and reads the others', so the
+  program that copies the folder never meets two versions of one file. Works on Android too (the folder is
+  picked once with the system's file picker).
+
 ## 1.7.1 – 20 December 2026
 
 ### New

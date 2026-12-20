@@ -65,3 +65,13 @@ passes them to the build.
   are kept, a removal wins over an older add; each saved playlist is the newer copy; the newer set
   of settings wins. Window layout and similar per-computer settings are not synced.
 - **Android**: not yet (needs Google sign-in through the Android system and its own OAuth client).
+  Android can sync through a folder instead (below).
+
+## Sync through a folder
+
+Beside Google (or instead of it), Settings → Account can sync through a folder the user picks: one
+that a NAS, Syncthing, Nextcloud or Dropbox keeps the same on every device. Each device writes only
+`modmelo-sync-<platform>-<id>.json` and reads every `modmelo-sync-*.json` there, merged with the same
+rules (`folderSync` in renderer.js). Desktop: a path (the Mac App Store build keeps a read-write
+security-scoped bookmark, `sync-folder-bookmark.txt`); Android: a Storage Access Framework tree with
+a lasting read-write grant (`syncPick` … in SamplPlugin.java).

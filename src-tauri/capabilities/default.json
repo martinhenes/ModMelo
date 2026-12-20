@@ -38,6 +38,7 @@
     "fs:allow-rename",
     "fs:allow-remove",
     "fs:allow-exists",
+    "fs:allow-read-dir",
     {
       "identifier": "fs:scope",
       "allow": [{ "path": "**" }, { "path": "/**" }]

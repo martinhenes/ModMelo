@@ -11,7 +11,7 @@ import { Menu, MenuItem, CheckMenuItem, PredefinedMenuItem } from '@tauri-apps/a
 import { configDir, audioDir, homeDir } from '@tauri-apps/api/path';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { fetch as tfetch } from '@tauri-apps/plugin-http';
-import { readTextFile, writeTextFile, writeFile, mkdir, rename, remove, exists } from '@tauri-apps/plugin-fs';
+import { readTextFile, writeTextFile, writeFile, mkdir, rename, remove, exists, readDir } from '@tauri-apps/plugin-fs';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { parseBuffer, selectCover } from 'music-metadata';
 import formats from '../shared/formats.js';
@@ -613,6 +613,7 @@ async function resolveStream(url, { tap } = {}) {
 const STR = {
   'dlg.importData': 'The data folder of ModMelo from the website',
   'dlg.allowFolder': 'Allow ModMelo to read this folder',
+  'dlg.syncFolder': 'Folder to sync with',
   'dlg.addFiles': 'Add tracks',
   'dlg.addFolder': 'Add a music folder',
   'dlg.exportFolder': 'Choose where to save the tracks',
@@ -1166,6 +1167,29 @@ window.api = {
   },
   readMeta,
   readTags,
+  // Sync through a folder of the user's own (a NAS, Syncthing, Nextcloud…): see syncFolder in
+  // renderer.js. dir: the folder's path
+  syncFolder: {
+    merge: syncMerge,
+    same: syncSame,
+    async pick() {
+      const dir = await openDialog({ title: STR['dlg.syncFolder'] || 'Folder to sync with', directory: true, multiple: false });
+      if (!dir || typeof dir !== 'string') return null;
+      if (SANDBOXED && !(await invoke('keep_sync_folder', { path: dir }).catch(() => false))) throw new Error('no access');
+      return { id: dir, name: dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir };
+    },
+    async list(dir) {
+      return (await readDir(dir)).filter((e) => e.isFile && /^modmelo-sync-.*\.json$/i.test(e.name)).map((e) => e.name);
+    },
+    read: (dir, name) => readTextFile(join(dir, name)),
+    // written beside it first, so a sync program never takes a half-written file
+    async write(dir, name, text) {
+      const tmp = join(dir, `${name}.tmp`);
+      await writeTextFile(tmp, text);
+      await rename(tmp, join(dir, name));
+    },
+    remove: (dir, name) => remove(join(dir, name))
+  },
   google: {
     configured: google.configured,
     account: () => google.account(),

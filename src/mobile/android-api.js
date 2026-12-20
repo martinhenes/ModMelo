@@ -12,6 +12,7 @@ import createRegistry from '../radio/index.js';
 import { createWebIndexStore } from './indexstore-web.js';
 import createArchives from '../archives/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
+import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 
 const Sampl = registerPlugin('Sampl');
 const UA = 'ModMelo/1.7.1 (Android)';
@@ -366,6 +367,19 @@ async function mediaUpdate(s) {
 // window.api
 // ---------------------------------------------------------------------------
 window.api = {
+  // Sync through a folder of the user's own (see syncFolder in renderer.js); dir: its tree URI
+  syncFolder: {
+    merge: syncMerge,
+    same: syncSame,
+    async pick() {
+      const r = await Sampl.syncPick();
+      return r && r.id ? { id: r.id, name: r.name || r.id } : null;
+    },
+    list: async (dir) => ((await Sampl.syncList({ id: dir })).names || []).filter((n) => /^modmelo-sync-.*\.json$/i.test(n)),
+    read: async (dir, name) => (await Sampl.syncRead({ id: dir, name })).text,
+    write: (dir, name, text) => Sampl.syncWrite({ id: dir, name, text }),
+    remove: (dir, name) => Sampl.syncRemove({ id: dir, name })
+  },
   platform: 'android',
   mobile: true,
   openFiles: async () => tracksUnpacking((await Sampl.pickFiles({ exts: [...AUDIO_EXTS, ...formats.PACKAGE_EXTS] })).files),

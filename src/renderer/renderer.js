@@ -1318,6 +1318,160 @@ async function loadSavedPlaylist(id) {
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx', 'fxProf'];
 
+// ---------------------------------------------------------------------------
+// Sync through a folder of the user's own (Settings → Account), beside or instead of Google:
+// a NAS share, Syncthing, Nextcloud, Dropbox… Every device keeps one file of its own in it,
+// modmelo-sync-<platform>-<id>.json, and reads the others' (merged as with Google, see
+// src/shared/sync-merge.js). Each file has one writer, so the program that copies the folder
+// between devices never has two versions of one file to choose from.
+// settings.syncFolder = { id (path / Android tree URI), name }, settings.syncDevice = its file id
+// ---------------------------------------------------------------------------
+const folderSync = {
+  f: (window.api && api.syncFolder) || null,
+  busy: false,
+  again: false,
+  lastAt: 0,
+  error: '',
+  timer: 0,
+  others: 0, // other devices' files read at the last sync
+
+  folder() {
+    const f = state.settings.syncFolder;
+    return this.f && f && typeof f.id === 'string' && f.id ? f : null;
+  },
+
+  myName() {
+    let d = state.settings.syncDevice;
+    if (typeof d !== 'string' || !/^[a-z0-9-]{4,40}$/.test(d)) {
+      d = `${String(api.platform || 'pc').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pc'}-${Math.random().toString(36).slice(2, 8)}`;
+      state.settings.syncDevice = d;
+      scheduleSave();
+    }
+    return `modmelo-sync-${d}.json`;
+  },
+
+  changed() {
+    if (!this.folder()) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.now(), 8000);
+  },
+
+  async now() {
+    const folder = this.folder();
+    if (!folder) return;
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
+    clearTimeout(this.timer);
+    this.busy = true;
+    this.error = '';
+    this.render();
+    const { merge, same } = this.f;
+    try {
+      const mine = this.myName();
+      const names = await this.f.list(folder.id);
+      const local = syncView.localDoc();
+      let merged = local;
+      let own = null;
+      this.others = 0;
+      for (const name of names) {
+        let doc = null;
+        try {
+          doc = JSON.parse(await this.f.read(folder.id, name));
+        } catch {
+          continue; // half copied or not ours: the next sync reads it again
+        }
+        if (!doc || typeof doc !== 'object') continue;
+        if (name === mine) own = doc;
+        else this.others++;
+        merged = merge(merged, doc);
+      }
+      if (!same(merged, merge(local, null))) syncView.apply(merged);
+      if (!own || !same(merge(own, null), merged)) {
+        const doc = { ...merged, savedAt: Date.now(), app: `ModMelo ${appInfo && appInfo.version ? appInfo.version : ''}`.trim(), device: api.platform || '' };
+        await this.f.write(folder.id, mine, JSON.stringify(doc));
+      }
+      this.lastAt = Date.now();
+    } catch (err) {
+      this.error = (err && err.message) || String(err);
+    } finally {
+      this.busy = false;
+      this.render();
+      if (this.again) {
+        this.again = false;
+        this.now();
+      }
+    }
+  },
+
+  async pick() {
+    try {
+      const f = await this.f.pick();
+      if (!f) return;
+      state.settings.syncFolder = f;
+      scheduleSave();
+      this.lastAt = 0;
+      await this.now();
+      if (!this.error) toast(T('fsync.started', { name: f.name }), 'ok');
+    } catch (err) {
+      this.error = (err && err.message) || String(err);
+      this.render();
+    }
+  },
+
+  async stop() {
+    if (!(await ask(T('fsync.confirmStop')))) return;
+    state.settings.syncFolder = null;
+    scheduleSave();
+    this.error = '';
+    this.lastAt = 0;
+    this.render();
+  },
+
+  render() {
+    const box = $('#fsync');
+    if (!box) return;
+    box.classList.toggle('hidden', !this.f);
+    if (!this.f) return;
+    const f = this.folder();
+    const err = this.error ? `<div class="err">${esc(T('sync.error', { error: this.error }))}</div>` : '';
+    if (!f) {
+      $('#fsyncState').innerHTML = err;
+      $('#fsyncActions').innerHTML = `<button class="btn primary" data-fsync="pick">${esc(T('fsync.pick'))}</button>`;
+      return;
+    }
+    const when = this.busy ? T('sync.syncing') : this.lastAt ? T('sync.last', { time: new Date(this.lastAt).toLocaleTimeString(I18N.lang, { hour: '2-digit', minute: '2-digit' }) }) : '';
+    const others = this.lastAt && !this.busy ? T('fsync.others', { n: this.others }) : '';
+    $('#fsyncState').innerHTML = `<span class="avatar folder"><svg><use href="#i-folder"/></svg></span>
+      <span class="who"><b title="${esc(f.id)}">${esc(f.name)}</b><span class="muted">${esc([when, others].filter(Boolean).join(' · '))}</span>${err}</span>`;
+    $('#fsyncActions').innerHTML = `<button class="btn" data-fsync="now"${this.busy ? ' disabled' : ''}>${esc(T('sync.now'))}</button>
+      <button class="btn" data-fsync="pick">${esc(T('fsync.change'))}</button>
+      <button class="link-btn" data-fsync="stop">${esc(T('fsync.stop'))}</button>`;
+  },
+
+  init() {
+    this.render();
+    if (!this.f) return;
+    $('#fsyncActions').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-fsync]');
+      if (!b) return;
+      const a = b.dataset.fsync;
+      if (a === 'pick') this.pick();
+      else if (a === 'now') this.now();
+      else if (a === 'stop') this.stop();
+    });
+    if (this.folder()) this.now();
+    // the other devices' changes come in through the folder: look again now and then
+    setInterval(() => this.now(), 5 * 60 * 1000);
+    const back = () => {
+      if (this.folder() && Date.now() - this.lastAt > 60 * 1000) this.now();
+    };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && back());
+  }
+};
+
 const syncView = {
   g: (window.api && api.google) || null,
   account: null,
@@ -1387,6 +1541,7 @@ const syncView = {
 
   // A local change: sync a little later, so several changes go in one write
   changed() {
+    folderSync.changed();
     if (!this.account) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.now(), 8000);
@@ -10617,7 +10772,7 @@ function fillLanguageSelect() {
   sel.value = I18N.lang;
 }
 
-const MAIN_STRING_KEYS = ['dlg.vst3', 'dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
+const MAIN_STRING_KEYS = ['dlg.vst3', 'dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'dlg.syncFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
 
 // Re-render everything that was built from translated strings
 function applyLanguage() {
@@ -11372,6 +11527,7 @@ async function init() {
     renderAbout();
   });
   syncView.init();
+  folderSync.init();
   clockWatch.start();
   clockWatch.resume();
   // Mac App Store build, after an import: ask for the folders of its local songs

@@ -197,6 +197,130 @@ public class SamplPlugin extends Plugin {
         }
     }
 
+    // ------------------------------------------------------------------ sync folder
+    // A folder of the user's own to sync with (a NAS share, Syncthing, Nextcloud…): picked once,
+    // with lasting permission to read and write it. Each device keeps one file there
+    // (modmelo-sync-<device>.json); see syncFolder in renderer.js.
+
+    @PluginMethod
+    public void syncPick(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, i, "onSyncPick");
+    }
+
+    @ActivityCallback
+    private void onSyncPick(PluginCall call, ActivityResult result) {
+        Intent data = result.getData();
+        JSObject ret = new JSObject();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            call.resolve(ret);
+            return;
+        }
+        Uri tree = data.getData();
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception e) {
+            call.reject("No permission for this folder: " + e.getMessage());
+            return;
+        }
+        String name = null;
+        try (Cursor c = getContext().getContentResolver().query(
+                DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
+                new String[] { DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception ignored) {}
+        ret.put("id", tree.toString());
+        ret.put("name", name != null ? name : tree.getLastPathSegment());
+        call.resolve(ret);
+    }
+
+    /** The files directly in the sync folder: { name: document uri } */
+    private java.util.Map<String, Uri> syncFiles(Uri tree) {
+        java.util.Map<String, Uri> out = new java.util.HashMap<>();
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE };
+        try (Cursor c = getContext().getContentResolver().query(children, cols, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2)) || c.getString(1) == null) continue;
+                out.put(c.getString(1), DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)));
+            }
+        }
+        return out;
+    }
+
+    @PluginMethod
+    public void syncList(PluginCall call) {
+        new Thread(() -> {
+            try {
+                JSArray names = new JSArray();
+                for (String n : syncFiles(Uri.parse(call.getString("id"))).keySet()) names.put(n);
+                JSObject ret = new JSObject();
+                ret.put("names", names);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("The sync folder cannot be read: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void syncRead(PluginCall call) {
+        new Thread(() -> {
+            try {
+                Uri doc = syncFiles(Uri.parse(call.getString("id"))).get(call.getString("name"));
+                if (doc == null) throw new Exception("not found");
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                try (InputStream in = getContext().getContentResolver().openInputStream(doc)) {
+                    byte[] b = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(b)) > 0) buf.write(b, 0, n);
+                }
+                JSObject ret = new JSObject();
+                ret.put("text", buf.toString("UTF-8"));
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("The sync file cannot be read: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void syncWrite(PluginCall call) {
+        new Thread(() -> {
+            try {
+                Uri tree = Uri.parse(call.getString("id"));
+                String name = call.getString("name");
+                ContentResolver cr = getContext().getContentResolver();
+                Uri doc = syncFiles(tree).get(name);
+                if (doc == null) {
+                    Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                    doc = DocumentsContract.createDocument(cr, parent, "application/octet-stream", name);
+                    if (doc == null) throw new Exception("cannot create " + name);
+                }
+                try (OutputStream out = cr.openOutputStream(doc, "wt")) {
+                    out.write(call.getString("text", "").getBytes("UTF-8"));
+                }
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("The sync file cannot be written: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void syncRemove(PluginCall call) {
+        new Thread(() -> {
+            try {
+                Uri doc = syncFiles(Uri.parse(call.getString("id"))).get(call.getString("name"));
+                if (doc != null) DocumentsContract.deleteDocument(getContext().getContentResolver(), doc);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("The sync file cannot be deleted: " + e.getMessage());
+            }
+        }).start();
+    }
+
     // ------------------------------------------------------------------ files
 
     /** Returns the first `length` bytes of a content:// file (base64) and its total size. */

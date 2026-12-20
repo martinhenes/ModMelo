@@ -895,6 +895,7 @@ fn main() {
             vsthost::vst_host,
             vsthost::vst_pick,
             sandbox::keep_access,
+            sandbox::keep_sync_folder,
             sandbox::access_state
         ])
         .run(tauri::generate_context!())

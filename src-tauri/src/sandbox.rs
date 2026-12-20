@@ -60,10 +60,15 @@ mod mac {
     use objc2::runtime::Bool;
     use objc2_foundation::{NSData, NSString, NSURLBookmarkCreationOptions, NSURLBookmarkResolutionOptions, NSURL};
 
-    /// A read-only security-scoped bookmark of a file or folder the app has access to now
-    pub fn make(path: &str) -> Option<Vec<u8>> {
+    /// A security-scoped bookmark of a file or folder the app has access to now: read-only, or
+    /// with `write` also for writing (the sync folder)
+    pub fn make(path: &str, write: bool) -> Option<Vec<u8>> {
         let url = NSURL::fileURLWithPath(&NSString::from_str(path));
-        let opts = NSURLBookmarkCreationOptions::WithSecurityScope | NSURLBookmarkCreationOptions::SecurityScopeAllowOnlyReadAccess;
+        let opts = if write {
+            NSURLBookmarkCreationOptions::WithSecurityScope
+        } else {
+            NSURLBookmarkCreationOptions::WithSecurityScope | NSURLBookmarkCreationOptions::SecurityScopeAllowOnlyReadAccess
+        };
         let data = url.bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(opts, None, None).ok()?;
         Some(data.to_vec())
     }
@@ -86,7 +91,7 @@ mod mac {
 
 #[cfg(not(target_os = "macos"))]
 mod mac {
-    pub fn make(_: &str) -> Option<Vec<u8>> {
+    pub fn make(_: &str, _: bool) -> Option<Vec<u8>> {
         None
     }
     pub fn open(_: &[u8]) -> Option<(String, bool)> {
@@ -105,13 +110,38 @@ pub fn restore() {
     for mark in s.marks.values() {
         let Some(bytes) = unhex(mark) else { continue };
         let Some((path, stale)) = mac::open(&bytes) else { continue };
-        let mark = if stale { mac::make(&path).map(|b| hex(&b)).unwrap_or_else(|| mark.clone()) } else { mark.clone() };
+        let mark = if stale { mac::make(&path, false).map(|b| hex(&b)).unwrap_or_else(|| mark.clone()) } else { mark.clone() };
         kept.insert(path, mark);
     }
     if kept != s.marks {
         s.marks = kept;
         save(&s);
     }
+    drop(s);
+    // the sync folder (read and write)
+    let file = sync_mark_file();
+    if let Some(bytes) = fs::read_to_string(&file).ok().and_then(|h| unhex(h.trim())) {
+        if let Some((path, true)) = mac::open(&bytes) {
+            if let Some(b) = mac::make(&path, true) {
+                let _ = fs::write(&file, hex(&b));
+            }
+        }
+    }
+}
+
+fn sync_mark_file() -> PathBuf {
+    store().lock().unwrap().file.with_file_name("sync-folder-bookmark.txt")
+}
+
+/// The folder to sync with (Settings → Account): kept for reading and writing across restarts.
+/// One at a time: a new one replaces the old.
+#[tauri::command]
+pub fn keep_sync_folder(path: String) -> bool {
+    if !sandboxed() {
+        return true;
+    }
+    let Some(bytes) = mac::make(&path, true) else { return false };
+    fs::write(sync_mark_file(), hex(&bytes)).is_ok()
 }
 
 /// Keeps access to files and folders the user just picked or dropped. A path inside a folder
@@ -131,7 +161,7 @@ pub fn keep_access(paths: Vec<String>) {
         if covered {
             continue;
         }
-        let Some(bytes) = mac::make(&p) else { continue };
+        let Some(bytes) = mac::make(&p, false) else { continue };
         if path.is_dir() {
             s.marks.retain(|k, _| !Path::new(k).starts_with(path));
         }
