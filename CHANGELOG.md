@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Plugin profiles for a song or a kind of player.** Settings → Plugins can save the whole plugin chain (which
+  plugins are on, their order and settings) for the song that plays, or for every song of its kind: tracker
+  modules, SID, AY, Atari ST, Atari 8-bit, GME, AdLib, TFMX, audio files or radio. A song's profile wins over its
+  kind's, which wins over the global settings; changes go to the one that applies. VST3 plug-ins keep their own
+  state and are switched on or off per profile.
+
 ## 1.7.0 – 19 December 2026
 
 ### New

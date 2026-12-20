@@ -63,6 +63,7 @@ const state = {
     modStereo: 100,
     fxOn: true, // built-in plugins: master switch (each plugin is also switched in fx)
     fx: null, // built-in plugins: { order, on, p } (effects.js fills it in)
+    fxProf: null, // built-in plugins saved for one song or one kind of player (effects.js, Profiles)
     modEngine: 'openmpt', // .mod files (kept for older versions; trackerEngines.mod wins)
     trackerEngines: {}, // module format -> engine: 'openmpt' | 'pt2' | 'xmp' | 'mikmod' (MOD_ENGINES)
     engineOpts: {}, // engine -> its options changed from the defaults
@@ -1310,7 +1311,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx', 'fxProf'];
 
 const syncView = {
   g: (window.api && api.google) || null,
@@ -3510,6 +3511,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
   turrican.toggle(trackIsTurrican(track));
   prefetchRemote();
   upgradeTrack(track);
+  FX.useFor(track); // its plugin profile, before it sounds
   if (track.type === 'module') await loadModule(track);
   else if (track.type === 'chip') await loadChip(track);
   else if (pcmDecoded(track)) await loadChip(track, undefined, 'decoders');
@@ -3650,6 +3652,7 @@ async function looseAdvance(step) {
 async function playStation(station) {
   streamRetryTake();
   currentStation = station;
+  FX.useFor(null, station);
   looseTrack = null;
   playCount = null;
   state.currentId = null;
@@ -11219,6 +11222,7 @@ async function init() {
   await loadState();
   fillLanguageSelect();
   FX.init(); // before the engines get their volume: it takes over the <audio> volume in Chromium
+  FX.useFor(currentTrack());
   bindEvents();
   applySettings();
   applyLanguage();

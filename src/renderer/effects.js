@@ -19,7 +19,8 @@
   convolution use Web Audio nodes. An effect that is switched off is taken apart, so it
   costs nothing.
 
-  Settings: fxOn (master switch) and fx = { order: [id], on: { id: bool }, p: { id: params } }.
+  Settings: fxOn (master switch) and fx = { order: [id], on: { id: bool }, p: { id: params } };
+  fxProf: the same for one song or one kind of player (see Profiles).
   A custom impulse response for Convolution stays on this device (IndexedDB).
 */
 
@@ -198,20 +199,31 @@ const FX = (() => {
   // VST3 plug-ins of the user's own (vst.js) are in the same order list as "vst:<key>"
   const isVst = (id) => typeof id === 'string' && id.startsWith('vst:');
   const vstKey = (id) => id.slice(4);
-  const vstEntry = (id) => cfg().vst.find((v) => `vst:${v.key}` === id) || null;
+  const vstEntry = (id) => globalFx().vst.find((v) => `vst:${v.key}` === id) || null;
 
-  function cfg() {
+  // The global fx settings (the VST3 list is always theirs)
+  function globalFx() {
     const s = state.settings;
-    let fx = s.fx;
-    if (!fx || typeof fx !== 'object') fx = s.fx = {};
+    if (!s.fx || typeof s.fx !== 'object') s.fx = {};
+    const fx = s.fx;
     fx.vst = Array.isArray(fx.vst) ? fx.vst.filter((v) => v && typeof v.key === 'string' && typeof v.path === 'string') : [];
-    const vstIds = new Set(fx.vst.map((v) => `vst:${v.key}`));
+    return fx;
+  }
+
+  // The fx settings that apply now: a profile (see Profiles) or the global ones
+  function cfg() {
+    const g = globalFx();
+    const a = activeProf();
+    const fx = a ? a.fx : g;
+    if (fx !== g) Object.defineProperty(fx, 'vst', { value: g.vst, enumerable: false, configurable: true, writable: true });
+    const vstIds = new Set(g.vst.map((v) => `vst:${v.key}`));
     const order = Array.isArray(fx.order) ? fx.order.filter((id, i, a) => (DEF[id] || vstIds.has(id)) && a.indexOf(id) === i) : [];
     for (const id of IDS) if (!order.includes(id)) order.splice(Math.min(IDS.indexOf(id), order.length), 0, id);
     for (const id of vstIds) if (!order.includes(id)) order.push(id);
     fx.order = order;
     if (!fx.on || typeof fx.on !== 'object') fx.on = {};
     if (!fx.p || typeof fx.p !== 'object') fx.p = {};
+    for (const id of Object.keys(fx.on)) if (isVst(id) && !vstIds.has(id)) delete fx.on[id];
     for (const id of vstIds) fx.on[id] = !!fx.on[id];
     for (const id of IDS) {
       fx.on[id] = !!fx.on[id];
@@ -220,6 +232,125 @@ const FX = (() => {
       fx.p[id] = p;
     }
     return fx;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Profiles: the whole chain (order, on, parameters) saved for one song or for one kind of
+  // player. settings.fxProf = { s: { songKey: { t: title, g: group, order, on, p } },
+  // e: { group: { order, on, p } } }. What plays takes its song's profile, else its
+  // player's, else the global settings; changes on the page go to the one that applies.
+  // VST3 plug-ins: their list and their own state stay global, a profile switches them on
+  // or off and has them in its order.
+  // ---------------------------------------------------------------------------
+  const GROUP_OF_ENGINE = { sidplayfp: 'sid', pt3: 'ay', ayreg: 'ay', stsound: 'ym', psgplay: 'ym', asap: 'sap', gme: 'gme', adplug: 'opl', tfmx: 'tfmx', hively: 'tracker' };
+  const GROUP_NAMES = { tracker: 'Tracker (MOD, XM, S3M, IT…)', sid: 'SID (C64)', ay: 'AY (ZX Spectrum, CPC)', ym: 'Atari ST (YM, SNDH)', sap: 'Atari 8-bit (SAP)', gme: 'GME (NES, SNES, Game Boy…)', opl: 'AdLib (OPL)', tfmx: 'TFMX (Amiga)' };
+  const groupName = (g) => (g === 'audio' || g === 'radio' ? T(`fx.prof.${g}`) : GROUP_NAMES[g] || (typeof CHIP_ENGINES !== 'undefined' && CHIP_ENGINES[g] && CHIP_ENGINES[g].name) || g);
+  let here = { song: null, title: '', group: null }; // what plays (or is chosen) now
+  let activeId = 'g';
+
+  function profs() {
+    const s = state.settings;
+    let P = s.fxProf;
+    if (!P || typeof P !== 'object') P = s.fxProf = {};
+    if (!P.s || typeof P.s !== 'object') P.s = {};
+    if (!P.e || typeof P.e !== 'object') P.e = {};
+    return P;
+  }
+
+  function activeProf() {
+    const P = profs();
+    if (here.song && P.s[here.song]) return { kind: 's', key: here.song, fx: P.s[here.song] };
+    if (here.group && P.e[here.group]) return { kind: 'e', key: here.group, fx: P.e[here.group] };
+    return null;
+  }
+  const idOf = (a) => (a ? `${a.kind}:${a.key}` : 'g');
+
+  function groupOf(t) {
+    if (!t) return null;
+    if (t.type === 'stream') return 'radio';
+    if (t.type === 'module') return 'tracker';
+    if (t.type === 'chip' && t.engine) return GROUP_OF_ENGINE[t.engine] || t.engine;
+    return 'audio';
+  }
+
+  // A song (or radio station) starts: its profile applies before the sound does
+  function useFor(t, station = null) {
+    if (station) here = { song: `radio:${station.url || station.id || station.name}`, title: station.name || '', group: 'radio' };
+    else if (t) here = { song: `${trackKey(t)}${t.cueStart != null ? `#${t.cueStart}` : ''}`, title: t.title || fileNameOf(t), group: groupOf(t) };
+    else here = { song: null, title: '', group: null };
+    profChanged(false);
+  }
+
+  // The settings that apply may have changed: the chain follows them
+  function profChanged(force) {
+    const id = idOf(activeProf());
+    if (!force && id === activeId) return renderProf();
+    activeId = id;
+    const c = cfg();
+    if (inNode) for (const k of Object.keys(nodes)) if (!isVst(k)) nodes[k].set(c.p[k]);
+    if (VST.available) for (const e of c.vst) if (c.on[`vst:${e.key}`] && !VST.get(e.key)) loadVst(e);
+    render();
+    if (inNode) rewire();
+    renderSignalPath();
+  }
+
+  const plain = (fx) => JSON.parse(JSON.stringify({ order: fx.order, on: fx.on, p: fx.p }));
+
+  function saveProf(kind) {
+    const P = profs();
+    const copy = plain(cfg());
+    let name;
+    if (kind === 's') {
+      if (!here.song) return;
+      P.s[here.song] = { t: here.title, g: here.group, ...copy };
+      name = here.title;
+    } else {
+      if (!here.group) return;
+      P.e[here.group] = copy;
+      name = groupName(here.group);
+    }
+    scheduleSave();
+    profChanged(true);
+    toast(T('fx.prof.savedToast', { name }), 'ok');
+  }
+
+  function deleteProf(kind, key) {
+    const P = profs();
+    const bag = kind === 's' ? P.s : P.e;
+    if (!bag[key]) return;
+    const name = kind === 's' ? bag[key].t || key : groupName(key);
+    delete bag[key];
+    scheduleSave();
+    profChanged(true);
+    toast(T('fx.prof.deletedToast', { name }), 'ok');
+  }
+
+  function renderProf() {
+    const box = $('#fxProf');
+    if (!box) return;
+    const P = profs();
+    const a = activeProf();
+    const now = !a ? T('fx.prof.global') : a.kind === 's' ? T('fx.prof.song', { name: P.s[a.key].t || '?' }) : T('fx.prof.group', { name: groupName(a.key) });
+    const btns = [];
+    if (here.song && !P.s[here.song]) btns.push(`<button type="button" class="btn" data-prof="saveSong" title="${esc(here.title)}">${esc(T('fx.prof.saveSong'))}</button>`);
+    if (here.group && !P.e[here.group]) btns.push(`<button type="button" class="btn" data-prof="saveGroup">${esc(T('fx.prof.saveGroup', { name: groupName(here.group) }))}</button>`);
+    if (a) btns.push(`<button type="button" class="btn" data-prof="del" data-kind="${a.kind}" data-key="${esc(a.key)}">${esc(T('fx.prof.del'))}</button>`);
+    const saved = [
+      ...Object.keys(P.e).map((k) => ({ kind: 'e', key: k, name: groupName(k) })),
+      ...Object.keys(P.s).map((k) => ({ kind: 's', key: k, name: P.s[k].t || k, sub: P.s[k].g ? groupName(P.s[k].g) : '' }))
+    ];
+    const chips = saved
+      .map((x) => {
+        const on = a && a.kind === x.kind && a.key === x.key;
+        const del = T('fx.prof.delOne', { name: x.name });
+        return `<span class="fx-prof-chip${on ? ' on' : ''}${x.kind === 's' ? ' song' : ''}" title="${esc(x.sub ? `${x.name} · ${x.sub}` : x.name)}"><span class="fx-prof-name">${esc(x.name)}</span><button type="button" class="fx-prof-x" data-prof="del" data-kind="${x.kind}" data-key="${esc(x.key)}" title="${esc(del)}" aria-label="${esc(del)}">×</button></span>`;
+      })
+      .join('');
+    box.innerHTML = `<div class="set-row">
+        <div><div class="set-label">${esc(T('fx.prof.title'))}: <span class="fx-prof-now${a ? ' on' : ''}">${esc(now)}</span></div><div class="set-hint">${esc(T('fx.prof.hint'))}</div></div>
+        <div class="fx-prof-btns">${btns.join('')}</div>
+      </div>
+      ${saved.length ? `<div class="fx-prof-list"><span class="fx-prof-lbl">${esc(T('fx.prof.saved'))}</span>${chips}</div>` : ''}`;
   }
 
   const masterOn = () => state.settings.fxOn !== false;
@@ -944,6 +1075,7 @@ const FX = (() => {
     $('#fxNote').classList.toggle('hidden', !NO_CAPTURE);
     $('#vstRow').classList.toggle('hidden', !VST.available);
     $('#vstHint').textContent = T('vst.hint', { ms: VST.latencyMs });
+    renderProf();
     drawEq();
   }
 
@@ -1015,7 +1147,8 @@ const FX = (() => {
   async function removeVst(id) {
     const c = cfg();
     const key = vstKey(id);
-    c.vst = c.vst.filter((v) => v.key !== key);
+    const g = globalFx();
+    g.vst = g.vst.filter((v) => v.key !== key);
     c.order = c.order.filter((x) => x !== id);
     delete c.on[id];
     open.delete(id);
@@ -1314,6 +1447,13 @@ const FX = (() => {
       vstParamShown,
       editorState
     );
+    $('#fxProf').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-prof]');
+      if (!b) return;
+      if (b.dataset.prof === 'saveSong') saveProf('s');
+      else if (b.dataset.prof === 'saveGroup') saveProf('e');
+      else if (b.dataset.prof === 'del') deleteProf(b.dataset.kind, b.dataset.key);
+    });
     $('#vstImport').addEventListener('click', async () => addVst(await VST.pick()));
     $('#vstScan').addEventListener('click', () => showFound());
     $('#vstFound').addEventListener('click', (ev) => {
@@ -1475,6 +1615,7 @@ const FX = (() => {
     appliesNow,
     describe,
     hasActive: () => enabledIds().length > 0,
+    useFor,
     show: () => drawEq(), // the EQ curve needs its size, which it has only on screen
     init() {
       cfg();
@@ -1489,6 +1630,7 @@ const FX = (() => {
     },
     // settings came from elsewhere (sync) or the language changed
     refresh() {
+      activeId = idOf(activeProf());
       render();
       if (VST.available) {
         const c = cfg();

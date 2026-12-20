@@ -2486,6 +2486,18 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .fx-gr-bar i { display: block; height: 100%; width: 0; background: var(--warn, #f59e2b); transition: width .08s linear; }
 .fx-gr .ep-val { min-width: 62px; }
 .fx-foot { display: flex; justify-content: flex-end; padding: 12px 2px; }
+/* plugin profiles: for one song or one kind of player */
+.fx-prof-now { font-weight: 600; color: var(--text-2); }
+.fx-prof-now.on { color: var(--accent-2); }
+.fx-prof-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: none; max-width: 55%; }
+.fx-prof-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
+.fx-prof-lbl { font-size: 11.5px; color: var(--text-3); margin-right: 2px; }
+.fx-prof-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 260px; padding: 2px 2px 2px 9px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 11.5px; background: var(--panel-2); }
+.fx-prof-chip.song { border-style: dashed; }
+.fx-prof-chip.on { border-color: var(--accent); color: var(--accent-2); border-style: solid; }
+.fx-prof-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-prof-x { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: var(--text-3); font-size: 13px; line-height: 1; }
+.fx-prof-x:hover { background: var(--line); color: var(--text); }
 /* VST3 plug-ins of the user's own (vst.js) */
 .vst-btns { display: flex; gap: 8px; flex: none; }
 .vst-found { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); }
