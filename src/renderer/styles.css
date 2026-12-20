@@ -2193,6 +2193,11 @@ dialog input:focus { border-color: var(--accent); }
 .ar-row.dir .ar-name { font-weight: 600; }
 .ar-info { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ar-size { font-size: 11px; color: var(--text-3); font-family: var(--mono); }
+.ar-end { display: flex; align-items: center; gap: 10px; }
+.ar-rate:empty { display: none; }
+.ar-score { font-size: 11px; font-weight: 650; font-family: var(--mono); white-space: nowrap; padding: 1px 6px; border-radius: 5px; color: #e0b44c; background: color-mix(in srgb, #e0b44c 14%, transparent); }
+.ar-score.hi { color: #f5c542; background: color-mix(in srgb, #f5c542 20%, transparent); }
+.ar-score.lo { color: var(--text-3); background: color-mix(in srgb, var(--text-3) 12%, transparent); }
 .ar-pack { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 1px 5px; border-radius: 4px; background: #3b2a10; color: #f0b45a; margin-left: 6px; vertical-align: 1px; }
 .ar-add { opacity: 0; }
 .ar-row:hover .ar-add, .ar-row.busy .ar-add { opacity: 1; }

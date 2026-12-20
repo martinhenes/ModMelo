@@ -31,7 +31,7 @@ const short = (s) => (s.length > REVIEW_CHARS ? `${s.slice(0, REVIEW_CHARS).repl
     /voting/gb/box/?id=…    rating %, votes, all-time rank, verdict, the track page's path
     /track/<act>/<title>/   the listeners' reviews
 */
-async function remix64(ctx, boxId) {
+async function remix64(ctx, boxId, quick = false) {
   const box = `${R64}/voting/gb/box/?id=${boxId}`;
   const html = await ctx.fetchText(box);
   if (/<title>\s*Not found/i.test(html)) return null;
@@ -52,7 +52,7 @@ async function remix64(ctx, boxId) {
     url: box,
     reviewsUrl: track ? `${R64}/${track[1].replace(/\\\//g, '/')}` : ''
   };
-  if (out.reviewsUrl) {
+  if (out.reviewsUrl && !quick) {
     try {
       const page = await ctx.fetchText(out.reviewsUrl);
       const at = page.indexOf('id="review_box"');
@@ -132,15 +132,19 @@ async function zxArt(ctx, tuneId) {
   };
 }
 
-// The rating source of a song, from its archive and file URL
-function ratingFor(archiveId, url) {
+// The rating source of a song, from its archive and file URL; quick: the score alone (the
+// archive lists, one request a song), without the reviews
+function ratingFor(archiveId, url, quick = false) {
   const u = String(url || '');
   let m;
-  if (archiveId === 'kwed' && (m = /remix\.kwed\.org\/download\.php\/(\d+)\//.exec(u))) return (ctx) => remix64(ctx, Number(m[1]) * 100);
-  if (archiveId === 'amigaremix' && (m = /amigaremix\.com\/(?:listen|download|remix)\/(\d+)/.exec(u))) return (ctx) => remix64(ctx, Number(m[1]) * 100 + 1);
+  if (archiveId === 'kwed' && (m = /remix\.kwed\.org\/download\.php\/(\d+)\//.exec(u))) return (ctx) => remix64(ctx, Number(m[1]) * 100, quick);
+  if (archiveId === 'amigaremix' && (m = /amigaremix\.com\/(?:listen|download|remix)\/(\d+)/.exec(u))) return (ctx) => remix64(ctx, Number(m[1]) * 100 + 1, quick);
   if (archiveId === 'modarchive' && (m = /[?&]moduleid=(\d+)/.exec(u))) return (ctx) => modArchive(ctx, m[1]);
   if (archiveId === 'zxart' && (m = /zxart\.ee\/(?:file\/id:|music\/)(\d+)/.exec(u))) return (ctx) => zxArt(ctx, m[1]);
   return null;
 }
 
-module.exports = { ratingFor, remix64, decode };
+// The score as the archive lists show it: { source, score, scoreMax, scoreText, votes }
+const brief = (r) => (r && r.score != null ? { source: r.source, score: r.score, scoreMax: r.scoreMax, scoreText: r.scoreText, votes: r.votes || 0 } : null);
+
+module.exports = { ratingFor, brief, remix64, decode };

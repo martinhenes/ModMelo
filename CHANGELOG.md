@@ -9,6 +9,9 @@
   modules, SID, AY, Atari ST, Atari 8-bit, GME, AdLib, TFMX, audio files or radio. A song's profile wins over its
   kind's, which wins over the global settings; changes go to the one that applies. VST3 plug-ins keep their own
   state and are switched on or off per profile.
+- **Ratings in the archive lists.** A song that listeners have rated shows its score next to it: Remix64 for
+  Amiga Remix and KWED, The Mod Archive and ZX-Art. A score is asked for only once its row is on screen, and kept
+  for a few hours.
 
 ## 1.7.0 – 19 December 2026
 

@@ -24,12 +24,15 @@ const PROVIDERS = [
 const formats = require('../shared/formats');
 const { playableName } = require('./unpack');
 const { matcher } = require('./textindex');
-const { ratingFor } = require('./ratings');
+const { ratingFor, brief } = require('./ratings');
 const { cleanYears } = require('./years');
 
 const CACHE_MS = 5 * 60 * 1000;
 const PACKAGES = new Set(['lha', 'lzh', 'zip']);
 const CACHE_MAX = 200;
+// Ratings change slowly and the lists ask for one a song: kept longer, apart from the listings
+const RATE_MS = 6 * 60 * 60 * 1000;
+const RATE_MAX = 3000;
 
 // A search text as archives can take it. Song titles carry separators ("Double Dragon II -
 // Atmosphere") and sites read some characters as operators: a dash before a word excludes it
@@ -66,6 +69,7 @@ function createArchives(ctx) {
     }
   };
   const cache = new Map();
+  const rates = new Map(); // `${quick}|${id}|${url}` -> { at, data }
 
   async function cached(key, fn) {
     const hit = cache.get(key);
@@ -115,15 +119,26 @@ function createArchives(ctx) {
 
     // Listeners' rating and reviews of a song of this archive (ratings.js); null when the
     // archive has none for it
-    async rating(id, url) {
-      const fn = ratingFor(id, url);
+    // quick: only the score (see ratings.js brief), for the rows of the archive lists
+    async rating(id, url, { quick = false } = {}) {
+      const fn = ratingFor(id, url, quick);
       if (!fn) return null;
+      const hit = (q) => {
+        const h = rates.get(`${q}|${id}|${url}`);
+        return h && Date.now() - h.at < RATE_MS ? h : null;
+      };
+      const have = hit(quick) || (quick && hit(false));
+      if (have) return quick ? brief(have.data) : have.data;
       try {
-        return await cached(`rating:${id}:${url}`, () => fn(ctx));
+        const data = await fn(ctx);
+        rates.set(`${quick}|${id}|${url}`, { at: Date.now(), data });
+        if (rates.size > RATE_MAX) rates.delete(rates.keys().next().value);
+        return quick ? brief(data) : data;
       } catch {
         return null;
       }
     },
+    ratable: (id, url) => !!ratingFor(id, url),
 
     async browse(id, path = '', page = 1) {
       const p = byId(id);

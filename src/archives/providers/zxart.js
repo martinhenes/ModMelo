@@ -94,6 +94,8 @@ function tuneEntry(t) {
     fileName,
     title: t.title || '',
     artist,
+    // the listeners' average vote (0: none yet), shown in the list without asking again
+    rating: Number(t.rating) > 0 ? { source: 'ZX-Art', score: Number(t.rating), scoreMax: 5, scoreText: `${Number(t.rating)} / 5`, votes: 0 } : null,
     info: [type && (ext ? type : `${type} → OGG`), t.year, t.time && t.time.replace(/\.\d+$/, ''), t.compo && t.partyPlace ? `${t.partyPlace}. ${t.compo}` : ''].filter(Boolean).join(' · ')
   };
 }

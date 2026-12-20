@@ -9608,7 +9608,95 @@ const archivesView = {
     res.entries.forEach((e, i) => {
       if (e.url !== url) return;
       const row = $(`#arEntries [data-i="${i}"]`);
-      if (row) row.outerHTML = this.rowHtml(e, i);
+      if (!row) return;
+      row.outerHTML = this.rowHtml(e, i);
+      this.rateObserve($(`#arEntries [data-i="${i}"]`));
+    });
+  },
+
+  // Listeners' ratings on the rows (src/archives/ratings.js): ZX-Art lists them; for the
+  // archives that keep them on a page of their own, a song's score is asked for only once its
+  // row is on screen, two at a time, and kept for the session
+  rates: new Map(), // `${archiveId} ${url}` -> { source, score, scoreMax, scoreText, votes } | null
+  ratePending: new Set(),
+  rateQueue: [],
+  rateRunning: 0,
+  rateObs: null,
+
+  rateKey(e) {
+    const id = e && e.kind === 'file' && (e.archiveId || this.cur.archiveId || this.sel);
+    return id ? `${id} ${e.url}` : null;
+  },
+
+  rateHtml(e) {
+    const r = e.rating || this.rates.get(this.rateKey(e));
+    if (!r || r.score == null) return '';
+    const f = r.scoreMax ? Math.max(0, Math.min(1, r.score / r.scoreMax)) : 0;
+    const txt = r.scoreMax === 100 ? `${r.score}%` : `${r.score}/${r.scoreMax}`;
+    const tip = [`${r.source}: ${r.scoreText || txt}`, r.votes ? T('rate.votes', { n: r.votes }) : ''].filter(Boolean).join(' · ');
+    return `<span class="ar-score${f >= 0.8 ? ' hi' : f < 0.5 ? ' lo' : ''}" title="${esc(tip)}">★ ${esc(txt)}</span>`;
+  },
+
+  // A new list on screen: its rows that may have a rating wait until they are seen
+  rateWatch() {
+    if (!api.archiveRating || !api.archiveRatable || typeof IntersectionObserver === 'undefined') return;
+    const box = $('#arEntries');
+    if (!this.rateObs) {
+      this.rateObs = new IntersectionObserver((seen) => {
+        for (const it of seen) {
+          if (!it.isIntersecting) continue;
+          this.rateObs.unobserve(it.target);
+          this.rateAsk(this.data && this.data.entries[Number(it.target.dataset.i)]);
+        }
+      }, { root: box, rootMargin: '150px 0px' });
+    }
+    this.rateObs.disconnect();
+    for (const q of this.rateQueue) this.ratePending.delete(q.k); // the old list's, not asked yet
+    this.rateQueue = [];
+    box.querySelectorAll('.ar-row.file[data-i]').forEach((row) => this.rateObserve(row));
+  },
+
+  rateObserve(row) {
+    if (!row || !this.rateObs || !this.data || !this.data.entries) return;
+    const e = this.data.entries[Number(row.dataset.i)];
+    const k = this.rateKey(e);
+    if (!k || e.rating || this.rates.has(k) || this.ratePending.has(k)) return;
+    if (!api.archiveRatable(k.slice(0, k.indexOf(' ')), e.url)) return;
+    this.rateObs.observe(row);
+  },
+
+  rateAsk(e) {
+    const k = this.rateKey(e);
+    if (!k || this.rates.has(k) || this.ratePending.has(k)) return;
+    this.ratePending.add(k);
+    this.rateQueue.push({ k, id: k.slice(0, k.indexOf(' ')), url: e.url });
+    this.rateNext();
+  },
+
+  rateNext() {
+    while (this.rateRunning < 2 && this.rateQueue.length) {
+      const { k, id, url } = this.rateQueue.shift();
+      this.rateRunning++;
+      api.archiveRating(id, url, { quick: true })
+        .then((r) => this.rates.set(k, r && r.score != null ? r : null))
+        .catch(() => this.rates.set(k, null))
+        .finally(() => {
+          this.rateRunning--;
+          this.ratePending.delete(k);
+          this.ratePaint(k);
+          this.rateNext();
+        });
+    }
+  },
+
+  // The score arrived: into the rows of that song, if they are still on screen
+  ratePaint(k) {
+    const res = this.data;
+    if (!res || !res.entries) return;
+    res.entries.forEach((e, i) => {
+      if (this.rateKey(e) !== k) return;
+      const slot = $(`#arEntries [data-i="${i}"] .ar-rate`);
+      if (slot) slot.innerHTML = this.rateHtml(e);
     });
   },
 
@@ -9818,6 +9906,7 @@ const archivesView = {
     const keep = box.scrollTop;
     box.innerHTML = res.entries.map((e, i) => this.rowHtml(e, i)).join('');
     box.scrollTop = keep;
+    this.rateWatch();
     this.renderHint();
     const many = res.pages > 1;
     $('#arPager').classList.toggle('hidden', !many);
@@ -9871,6 +9960,7 @@ const archivesView = {
       .join('');
     box.innerHTML = html || (res.groups.every((g) => g.res) ? `<li class="ar-group-msg">${esc(T('ar.empty'))}</li>` : '');
     box.scrollTop = keep;
+    this.rateWatch();
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
     this.renderHint();
   },
@@ -9885,7 +9975,7 @@ const archivesView = {
     return `<li class="ar-row file${off ? ' off' : ''}${busy ? ' busy' : ''}" data-i="${i}" title="${esc(off ? T('ar.unsupported') : T('ar.playTip'))}">
       <svg><use href="#${busy ? 'i-repeat' : 'i-music'}"/></svg>
       <span class="ar-text"><span class="ar-name">${esc(e.name)}${e.pack ? `<span class="ar-pack">${esc(e.ext.toUpperCase())}</span>` : ''}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span>
-      <span class="ar-size">${esc(fmtBytes(e.size))}</span>
+      <span class="ar-end"><span class="ar-rate">${this.rateHtml(e)}</span><span class="ar-size">${esc(fmtBytes(e.size))}</span></span>
       ${off ? '<span></span>' : `<button class="icon-btn ar-add" data-add="${i}" title="${esc(T('ar.addTip'))}"><svg><use href="#i-plus"/></svg></button>`}
     </li>`;
   },
