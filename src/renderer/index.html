@@ -722,6 +722,17 @@
                 <div class="support-thanks" data-i18n="about.thanks">Thank you to everyone who supports the project! ♥</div>
               </div>
               <div class="set-hint mono about-info" id="aboutInfo">–</div>
+              <!-- New versions: updater in renderer.js -->
+              <div class="about-upd hidden" id="aboutUpd">
+                <div class="about-upd-state" id="updState" aria-live="polite"></div>
+                <div class="about-upd-bar hidden" id="updBarProgress"><i id="updProgress"></i></div>
+                <div class="about-upd-btns">
+                  <button class="btn" type="button" id="updCheck"><span data-i18n="upd.check">Check for updates</span></button>
+                  <button class="btn primary hidden" type="button" id="updApply"></button>
+                </div>
+                <label class="about-upd-auto" id="updAutoRow"><label class="switch"><input type="checkbox" id="updAuto" /><span></span></label><span id="updAutoLabel" data-i18n="upd.auto">Download and install new versions by themselves</span></label>
+              </div>
+              <a class="about-link" href="https://github.com/martinhenes/ModMelo/blob/main/CHANGELOG.md" target="_blank" rel="noopener"><span data-i18n="upd.changelog">Changelog</span> ↗</a>
             </div>
           </div>
         </div>
@@ -838,6 +849,15 @@
   </dialog>
 
   <div class="toasts" id="toasts"></div>
+  <!-- A new version is ready (updater in renderer.js) -->
+  <div class="upd-note hidden" id="updNote" role="status">
+    <div class="upd-note-text" id="updNoteText"></div>
+    <div class="upd-note-btns">
+      <a class="upd-note-link" href="https://github.com/martinhenes/ModMelo/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="upd.whatsNew">What's new</a>
+      <button class="btn primary" type="button" id="updNoteApply"></button>
+      <button class="icon-btn upd-note-x" type="button" id="updNoteClose" aria-label="Close" data-i18n-title="tip.close" title="Close"><svg><use href="#i-x"/></svg></button>
+    </div>
+  </div>
 
   <script src="vendor/hls.min.js"></script>
   <script src="i18n.js"></script>

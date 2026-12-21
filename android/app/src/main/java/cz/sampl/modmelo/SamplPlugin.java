@@ -62,6 +62,51 @@ public class SamplPlugin extends Plugin {
         p.notifyListeners("media", o, true);
     }
 
+    /** The system installer's answer to updateInstall (see Updater.StatusReceiver). */
+    static void emitUpdate(String state, String message) {
+        SamplPlugin p = instance;
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("state", state);
+        o.put("message", message);
+        p.notifyListeners("updateStatus", o, true);
+    }
+
+    // ------------------------------------------------------------------ updates (see Updater)
+
+    @PluginMethod
+    public void updateDownload(PluginCall call) {
+        String url = call.getString("url");
+        String sha = call.getString("sha256");
+        new Thread(() -> {
+            try {
+                String v = Updater.download(getContext(), url, sha, (done, total) -> {
+                    JSObject o = new JSObject();
+                    o.put("done", done);
+                    o.put("total", total);
+                    notifyListeners("updateProgress", o);
+                });
+                JSObject ret = new JSObject();
+                ret.put("version", v);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void updateInstall(PluginCall call) {
+        new Thread(() -> {
+            try {
+                Updater.install(getContext());
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        }).start();
+    }
+
     // ------------------------------------------------------------------ pickers
 
     @PluginMethod

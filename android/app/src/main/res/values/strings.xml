@@ -9,4 +9,7 @@
     <string name="action_play">Play</string>
     <string name="action_pause">Pause</string>
     <string name="action_next">Next</string>
+    <string name="update_channel">Updates</string>
+    <string name="update_done">ModMelo %1$s is installed</string>
+    <string name="update_open">Tap to open the new version</string>
 </resources>

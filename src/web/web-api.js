@@ -451,6 +451,36 @@ window.api = {
   openExternal: async (url) => {
     if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener');
   },
+  // A newer player on the server (its version.json, written by scripts/build-web.mjs): the page
+  // loads again, with fresh copies of its files. Once per version, so a page that the server
+  // still serves old (a cache on the way) does not load over and over.
+  update: {
+    kind: async () => 'reload',
+    whenIdle: true,
+    check: async () => {
+      if (!VERSION || !/^https?:$/.test(location.protocol)) return null;
+      const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return null;
+      const { version } = await r.json();
+      const parts = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
+      const [a, b] = [parts(version), parts(VERSION)];
+      let newer = false;
+      for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) { newer = (a[i] || 0) > (b[i] || 0); break; }
+      if (!newer || sessionStorage.getItem('modmelo.reloadedFor') === version) return null;
+      return { version, notes: '', date: '' };
+    },
+    download: async () => 'ready',
+    apply: async (version) => {
+      sessionStorage.setItem('modmelo.reloadedFor', version || '');
+      // the browser keeps the player's files for a while: fetch each again first
+      const own = performance
+        .getEntriesByType('resource')
+        .map((e) => e.name)
+        .filter((u) => u.startsWith(location.origin + location.pathname.replace(/[^/]*$/, '')));
+      await Promise.all([location.href, ...own].map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+      location.reload();
+    }
+  },
   appInfo: async () => {
     const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';
     return { version: VERSION, electron: '', chrome, platform: 'Web', arch: '', userData: '' };

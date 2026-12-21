@@ -61,6 +61,7 @@ const state = {
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
     upNextCollapsed: false, // Now Playing: the Up next list is folded away
+    autoUpdate: true, // new versions download and install by themselves (updater)
     techOpen: false, // Now Playing: all the details of the song are shown (More), not only the format line
     modStereo: 100,
     fxOn: true, // built-in plugins: master switch (each plugin is also switched in fx)
@@ -4613,6 +4614,7 @@ function updatePlayButton() {
   $('#iconPause').classList.toggle('hidden', !playing);
   document.body.classList.toggle('paused', !playing);
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  if (!playing) updater.whenIdle();
 }
 
 function updateMuteIcon() {
@@ -11126,6 +11128,213 @@ function renderAbout() {
     : `${i.version ? `v${i.version}\n` : ''}${i.platform} ${i.arch}`.trim();
 }
 
+// ---------------------------------------------------------------------------
+// New versions. Each build's api.update finds and fetches them (desktop: tauri-api.js and
+// src-tauri/src/update.rs; Android: android-api.js and Updater.java; web: web-api.js, a newer
+// player on the server); here: when to look, download and put the new version in place.
+//   kind  auto    downloads and installs (desktop: on Restart or at the next start; Android:
+//                 once nothing plays and the app is in the background)
+//         reload  the web player: loads again once nothing plays and the tab is hidden
+//         manual  only says that a new version is out (portable Windows program)
+//         store   the Mac App Store updates it; dev: a debug build. No checks.
+// ---------------------------------------------------------------------------
+const UPDATE_EVERY = 6 * 3600 * 1000;
+const updater = {
+  kind: '',
+  state: 'idle', // idle | checking | latest | available | downloading | ready | installed | error
+  info: null,
+  progress: 0,
+  error: '',
+  noteClosed: '',
+  applying: false,
+  needsTap: false,
+
+  async init() {
+    const u = api.update;
+    this.kind = u ? await u.kind().catch(() => '') : '';
+    $('#updCheck').addEventListener('click', () => this.check(true));
+    $('#updApply').addEventListener('click', () => this.apply());
+    $('#updNoteApply').addEventListener('click', () => this.apply());
+    $('#updNoteClose').addEventListener('click', () => {
+      this.noteClosed = this.state + (this.info ? this.info.version : '');
+      this.render();
+    });
+    $('#updAuto').addEventListener('change', (e) => {
+      setSetting('autoUpdate', e.target.checked);
+      if (e.target.checked && this.state === 'available' && this.kind !== 'manual') this.download();
+      else this.whenIdle();
+    });
+    if (u && u.onStatus) {
+      u.onStatus((st, msg) => {
+        this.applying = false;
+        // Android wants its install screen, which an app out of sight cannot show: the note
+        // waits for a tap instead of trying again in the background
+        if (st === 'confirm' && document.hidden) this.needsTap = true;
+        if (st === 'failed') {
+          this.error = msg || '';
+          toast(T('upd.failed', { error: msg || '' }), 'error');
+        }
+        this.render();
+      });
+    }
+    // Android and the web: the moment nothing plays and no one looks
+    document.addEventListener('visibilitychange', () => this.whenIdle());
+    this.render();
+    if (!['auto', 'reload', 'manual'].includes(this.kind)) return;
+    setTimeout(() => this.check(false), 15000);
+    setInterval(() => this.check(false), UPDATE_EVERY);
+  },
+
+  playing: () => !media.paused && !media.ended,
+
+  async check(byHand) {
+    if (!['auto', 'reload', 'manual'].includes(this.kind)) return;
+    if (['checking', 'downloading'].includes(this.state) || this.applying) return;
+    if (['ready', 'installed'].includes(this.state)) {
+      if (byHand) this.render();
+      return;
+    }
+    this.state = 'checking';
+    this.error = '';
+    this.render();
+    try {
+      const info = await api.update.check();
+      if (!info) {
+        this.state = 'latest';
+        this.render();
+        return;
+      }
+      this.info = info;
+      this.state = 'available';
+      this.render();
+      if (this.kind !== 'manual' && (state.settings.autoUpdate || byHand)) await this.download();
+    } catch (e) {
+      this.state = 'error';
+      this.error = String((e && e.message) || e || '');
+      this.render();
+      if (byHand) toast(T('upd.checkFailed'), 'error');
+    }
+  },
+
+  async download() {
+    if (this.state === 'downloading') return;
+    this.state = 'downloading';
+    this.progress = 0;
+    this.render();
+    try {
+      const r = await api.update.download((done, total) => {
+        this.progress = total > 0 ? Math.min(1, done / total) : 0;
+        this.renderProgress();
+      });
+      this.state = r === 'none' ? 'latest' : r === 'installed' ? 'installed' : 'ready';
+      this.render();
+      this.whenIdle();
+    } catch (e) {
+      this.state = 'error';
+      this.error = String((e && e.message) || e || '');
+      this.render();
+    }
+  },
+
+  // Android and the web put the new version in place by themselves once nothing plays and
+  // the app is out of sight; the desktop app waits for Restart (or the next start)
+  whenIdle() {
+    if (this.state !== 'ready' || this.applying || !state.settings.autoUpdate) return;
+    if (!['reload', 'auto'].includes(this.kind) || !api.update.whenIdle) return;
+    if (this.playing() || !document.hidden || this.needsTap) return;
+    this.apply();
+  },
+
+  async apply() {
+    if (!['ready', 'installed'].includes(this.state) && !(this.kind === 'manual' && this.info)) return;
+    if (this.kind === 'manual') {
+      if (api.openExternal) api.openExternal('https://sampl.cz/modmelo/');
+      return;
+    }
+    this.applying = true;
+    this.render();
+    try {
+      await api.update.apply(this.info && this.info.version);
+      // Android: the system installer takes it from here (and ends the app); the rest
+      // restart or load again before this line matters
+    } catch (e) {
+      this.applying = false;
+      this.error = String((e && e.message) || e || '');
+      toast(T('upd.failed', { error: this.error }), 'error');
+      this.render();
+    }
+  },
+
+  // The label of the button that puts the new version in place
+  applyLabel() {
+    if (this.kind === 'manual') return T('upd.download');
+    if (this.kind === 'reload') return T('upd.reload');
+    if (api.update && api.update.whenIdle) return T('upd.install');
+    return T('upd.restart');
+  },
+
+  text() {
+    const v = this.info ? this.info.version : '';
+    switch (this.state) {
+      case 'checking':
+        return T('upd.checking');
+      case 'latest':
+        return T('upd.latest');
+      case 'available':
+        return this.kind === 'manual' ? T('upd.availableManual', { version: v }) : T('upd.available', { version: v });
+      case 'downloading':
+        return T('upd.downloading', { version: v, pct: Math.round(this.progress * 100) });
+      case 'ready':
+        if (this.kind === 'reload') return T('upd.available', { version: v });
+        return this.applying ? T('upd.installing', { version: v }) : T('upd.ready', { version: v });
+      case 'installed':
+        return T('upd.installed', { version: v });
+      case 'error':
+        return T('upd.error');
+      default:
+        return '';
+    }
+  },
+
+  renderProgress() {
+    const box = $('#updBarProgress');
+    box.classList.toggle('hidden', this.state !== 'downloading');
+    $('#updProgress').style.width = `${Math.round(this.progress * 100)}%`;
+    $('#updState').textContent = this.text();
+  },
+
+  render() {
+    const k = this.kind;
+    const on = ['auto', 'reload', 'manual'].includes(k);
+    $('#aboutUpd').classList.toggle('hidden', !on && k !== 'store');
+    $('#updCheck').classList.toggle('hidden', !on);
+    $('#updCheck').disabled = ['checking', 'downloading'].includes(this.state) || this.applying;
+    $('#updAutoRow').classList.toggle('hidden', !on || k === 'manual');
+    $('#updAuto').checked = !!state.settings.autoUpdate;
+    $('#updAutoLabel').textContent = T(k === 'reload' ? 'upd.autoWeb' : 'upd.auto');
+    this.renderProgress();
+    if (k === 'store') $('#updState').textContent = T('upd.store');
+    if (this.state === 'error' && this.error) $('#updState').title = this.error;
+    else $('#updState').removeAttribute('title');
+    const canApply = ['ready', 'installed'].includes(this.state) || (k === 'manual' && this.state === 'available');
+    const apply = $('#updApply');
+    apply.classList.toggle('hidden', !canApply);
+    apply.textContent = this.applyLabel();
+    apply.disabled = this.applying;
+    // the note over the player: a version to put in place (until closed)
+    const note = $('#updNote');
+    const key = this.state + (this.info ? this.info.version : '');
+    const show = canApply && this.noteClosed !== key;
+    note.classList.toggle('hidden', !show);
+    if (show) {
+      $('#updNoteText').textContent = this.text();
+      const b = $('#updNoteApply');
+      b.textContent = this.applyLabel();
+      b.disabled = this.applying;
+    }
+  }
+};
+
 function fillLanguageSelect() {
   const sel = $('#setLang');
   sel.innerHTML = I18N.languages.map(([code, name]) => `<option value="${code}">${esc(name)}</option>`).join('');
@@ -11138,6 +11347,7 @@ const MAIN_STRING_KEYS = ['dlg.vst3', 'dlg.addFiles', 'dlg.addFolder', 'dlg.expo
 function applyLanguage() {
   I18N.setLang(state.settings.lang);
   vizPop.relabel();
+  updater.render();
   $('#setLang').value = I18N.lang;
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
   $('#seekBar').setAttribute('aria-label', T('player.position'));
@@ -11891,6 +12101,7 @@ async function init() {
     appInfo = i;
     renderAbout();
   });
+  updater.init();
   syncView.init();
   folderSync.init();
   clockWatch.start();

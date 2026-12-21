@@ -26,3 +26,8 @@ native/engines/sidplayfp/gen/resid/
 # Mac App Store build (scripts/build-mas.sh): packages and the local signing settings
 dist-mas/
 scripts/mas.env
+
+# Update signing key (scripts/make-update.mjs): the desktop apps only install updates signed by it.
+# Never commit it; keep a backup: losing it means no more automatic updates.
+scripts/updater.key
+scripts/updater.key.pub

@@ -41,6 +41,49 @@ async function httpGet(url, responseType) {
   return res.data;
 }
 
+// ---------------------------------------------------------------------------
+// New versions of the APK (Updater.java): the release manifest on sampl.cz names it with its
+// SHA-256; the page's updater (renderer.js) decides when to download and install
+// ---------------------------------------------------------------------------
+// tests point it at this device itself (adb reverse): localStorage modmelo.updateUrl
+const UPDATE_MANIFEST = /^http:\/\/127\.0\.0\.1:\d+\//.test(localStorage.getItem('modmelo.updateUrl') || '')
+  ? localStorage.getItem('modmelo.updateUrl')
+  : 'https://sampl.cz/modmelo/downloads/latest.json';
+const versionParts = (v) => String(v || '').replace(/^v/, '').split(/[.+-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0);
+const newerThan = (a, b) => {
+  const x = versionParts(a);
+  const y = versionParts(b);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+let updateRelease = null;
+const androidUpdate = {
+  kind: async () => 'auto',
+  whenIdle: true,
+  check: async () => {
+    let m = await httpGet(`${UPDATE_MANIFEST}?t=${Date.now()}`, 'json');
+    if (typeof m === 'string') m = JSON.parse(m);
+    const mine = (await Sampl.info().catch(() => ({}))).version || '';
+    if (!m || !m.android || !m.android.url || !newerThan(m.version, mine)) return null;
+    updateRelease = m;
+    return { version: m.version, notes: m.notes || '', date: m.pub_date || '' };
+  },
+  download: async (onProgress) => {
+    if (!updateRelease && !(await androidUpdate.check())) return 'none';
+    const a = updateRelease.android;
+    const sub = await Sampl.addListener('updateProgress', (e) => onProgress && onProgress(e.done, e.total));
+    try {
+      await Sampl.updateDownload({ url: a.url, sha256: a.sha256 });
+      return 'ready';
+    } finally {
+      sub.remove();
+    }
+  },
+  apply: () => Sampl.updateInstall(),
+  // "confirm" (Android shows its install screen), "aborted" or "failed" (with a message)
+  onStatus: (cb) => Sampl.addListener('updateStatus', (e) => cb(e.state, e.message))
+};
+
 const radioCtx = {
   fetchJson: async (url) => {
     const d = await httpGet(url, 'json');
@@ -433,6 +476,7 @@ window.api = {
   openExternal: async (url) => {
     if (/^https?:\/\//i.test(url)) window.open(url, '_blank');
   },
+  update: androidUpdate,
   appInfo: async () => {
     const i = await Sampl.info().catch(() => ({}));
     const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';

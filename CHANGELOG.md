@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **ModMelo updates itself.** Every build looks for a new version after it starts and every 6 hours. The desktop
+  apps download it in the background: on macOS and with the AppImage it is installed at once and runs after a
+  restart, on Windows the installer runs on Restart or when ModMelo quits, the .deb installs on Restart. Android
+  downloads the new APK and installs it once nothing plays and the app is in the background (the first time Android
+  asks to allow installing from ModMelo). The web player loads the new version once nothing plays. Settings →
+  About has Check for updates and a switch to turn automatic updates off; the portable Windows program only says
+  that a new version is out, and the Mac App Store version is updated by the store. Updates of the desktop apps are
+  signed, so the app installs nothing else.
+- **A link to the changelog in Settings → About.**
+
 ## 1.7.2 – 20 December 2026
 
 ### New

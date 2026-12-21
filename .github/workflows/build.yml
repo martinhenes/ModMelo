@@ -82,6 +82,8 @@ jobs:
           B=src-tauri/target/${{ matrix.target }}/release
           mkdir -p out
           for f in $B/bundle/dmg/*.dmg; do [ -f "$f" ] && cp "$f" "out/ModMelo-$V-${{ matrix.arch }}.dmg"; done
+          # The app itself, for the in-app updater (signed later by scripts/make-update.mjs)
+          for a in $B/bundle/macos/*.app; do [ -d "$a" ] && COPYFILE_DISABLE=1 tar -czf "out/ModMelo-$V-${{ matrix.arch }}.app.tar.gz" -C "$(dirname "$a")" "$(basename "$a")"; done
           for f in $B/bundle/nsis/*.exe; do [ -f "$f" ] && cp "$f" "out/ModMelo-Setup-$V.exe"; done
           [ -f "$B/modmelo.exe" ] && cp "$B/modmelo.exe" "out/ModMelo-$V-portable.exe"
           for f in $B/bundle/appimage/*.AppImage; do [ -f "$f" ] && cp "$f" "out/ModMelo-$V-$([ '${{ matrix.arch }}' = x64 ] && echo x86_64 || echo arm64).AppImage"; done

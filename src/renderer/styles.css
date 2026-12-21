@@ -1704,6 +1704,43 @@ kbd {
 .about-tag { font-size: 15px; margin-bottom: 8px; }
 .about-feat { color: var(--text-3); font-size: 13px; }
 .about .about-info { white-space: pre-line; line-height: 1.6; margin-top: 18px; user-select: text; }
+/* New versions (updater in renderer.js) */
+.about-upd { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 18px; width: min(380px, 100%); }
+.about-upd-state { font-size: 13px; color: var(--text-2); min-height: 18px; }
+.about-upd-bar { width: 100%; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.about-upd-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.about-upd-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.about-upd-auto { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-2); text-align: left; cursor: pointer; }
+.about-link { margin-top: 14px; font-size: 13px; color: var(--accent); text-decoration: none; }
+.about-link:hover { text-decoration: underline; }
+.upd-note {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--pl-h) + 12px);
+  z-index: 51;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 9px 10px 9px 14px;
+  border-radius: 11px;
+  background: #23262e;
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--accent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  font-size: 13px;
+  animation: toast-in .18s ease;
+}
+.upd-note-btns { display: flex; align-items: center; gap: 8px; }
+.upd-note-link { color: var(--accent); text-decoration: none; font-size: 12.5px; }
+.upd-note-link:hover { text-decoration: underline; }
+.upd-note .btn { padding-top: 5px; padding-bottom: 5px; }
+.upd-note-x { width: 28px; height: 28px; }
+.upd-note-x svg { width: 14px; height: 14px; }
+@media (max-height: 240px) { .upd-note { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .about-wave i { animation: about-pulse 1.6s ease-in-out infinite alternate; }
 }

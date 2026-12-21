@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod sandbox;
+mod update;
 mod vsthost;
 
 use percent_encoding::percent_decode_str;
@@ -993,6 +994,8 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Pending::default())
         .invoke_handler(tauri::generate_handler![
             local_server,
             oauth_result,
@@ -1015,8 +1018,17 @@ fn main() {
             vsthost::vst_pick,
             sandbox::keep_access,
             sandbox::keep_sync_folder,
-            sandbox::access_state
+            sandbox::access_state,
+            update::update_kind,
+            update::update_check,
+            update::update_download,
+            update::update_apply
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running ModMelo");
+        .build(tauri::generate_context!())
+        .expect("error while running ModMelo")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                update::on_exit(app);
+            }
+        });
 }

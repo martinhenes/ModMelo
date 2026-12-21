@@ -5,6 +5,7 @@
   (media://), proxies radio streams and scans folders; the rest runs here.
 */
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow, LogicalSize, LogicalPosition, availableMonitors } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { Menu, MenuItem, CheckMenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
@@ -1266,6 +1267,20 @@ window.api = {
   },
   openExternal: async (url) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) await openUrl(url).catch(() => {});
+  },
+  // New versions (src-tauri/src/update.rs; the page's updater in renderer.js decides when)
+  update: {
+    kind: () => invoke('update_kind'),
+    check: () => invoke('update_check'),
+    download: async (onProgress) => {
+      const stop = await listen('update-progress', (e) => onProgress && onProgress(e.payload[0], e.payload[1]));
+      try {
+        return await invoke('update_download');
+      } finally {
+        stop();
+      }
+    },
+    apply: () => invoke('update_apply')
   },
   appInfo: async () => ({ version: VERSION, electron: '', chrome: '', platform: PLATFORM, arch: '', userData: await userDir() }),
   companions,
