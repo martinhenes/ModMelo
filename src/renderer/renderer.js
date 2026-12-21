@@ -62,6 +62,7 @@ const state = {
     ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
     upNextCollapsed: false, // Now Playing: the Up next list is folded away
     autoUpdate: true, // new versions download and install by themselves (updater)
+    radioStreams: {}, // "radioId:channelId" -> the stream (quality) last chosen or played there
     techOpen: false, // Now Playing: all the details of the song are shown (More), not only the format line
     modStereo: 100,
     fxOn: true, // built-in plugins: master switch (each plugin is also switched in fx)
@@ -1409,7 +1410,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'fxOn', 'fx', 'fxProf'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
 // Sync through a folder of the user's own (Settings → Account), beside or instead of Google:
@@ -4023,6 +4024,7 @@ async function looseAdvance(step) {
 async function playStation(station) {
   streamRetryTake();
   currentStation = station;
+  keepStream(station.radioId, station.channelId, station.streamId);
   FX.useFor(null, station);
   looseTrack = null;
   playCount = null;
@@ -5710,6 +5712,20 @@ function selectedRadio() {
   return radio && ch ? { radio, ch } : null;
 }
 
+// The stream (quality) last chosen or played on a radio's channel, if it still has it
+function lastStream(radio, ch) {
+  const id = (state.settings.radioStreams || {})[rkey(radio.id, ch.id)];
+  return ch.streams.some((s) => s.id === id) ? id : ch.streams[0] ? ch.streams[0].id : '';
+}
+
+function keepStream(radioId, chId, streamId) {
+  if (!radioId || !chId || !streamId) return;
+  const all = state.settings.radioStreams || (state.settings.radioStreams = {});
+  if (all[rkey(radioId, chId)] === streamId) return;
+  all[rkey(radioId, chId)] = streamId;
+  scheduleSave();
+}
+
 function stationFor(radio, ch, streamId) {
   const stream = ch.streams.find((s) => s.id === streamId) || ch.streams[0];
   if (!stream) return null;
@@ -5973,7 +5989,7 @@ function selectRadio(id, ch) {
   const radio = radioById(id);
   if (!radio) return;
   const c = channelOf(radio, ch);
-  state.settings.radio = { id: radio.id, ch: c.id, stream: c.streams[0] ? c.streams[0].id : '' };
+  state.settings.radio = { id: radio.id, ch: c.id, stream: lastStream(radio, c) };
   scheduleSave();
   renderRadioView();
   refreshRadios();
@@ -5991,7 +6007,7 @@ function toggleRadioFromList(id) {
   }
   const saved = state.settings.radio && state.settings.radio.id === id ? state.settings.radio : null;
   const ch = channelOf(radio, saved ? saved.ch : pr && pr.radioId === id ? pr.channelId : undefined);
-  const stream = saved ? saved.stream : ch.streams[0] ? ch.streams[0].id : '';
+  const stream = saved && saved.ch === ch.id ? saved.stream : lastStream(radio, ch);
   const st = stationFor(radio, ch, stream);
   if (!st) return;
   if (!saved || saved.ch !== ch.id) {
@@ -6040,7 +6056,9 @@ function bindRadio() {
     if (b && sel) selectRadio(sel.radio.id, b.dataset.ch);
   });
   $('#rdStream').addEventListener('change', (e) => {
+    const sel = selectedRadio();
     if (state.settings.radio) state.settings.radio.stream = e.target.value;
+    if (sel) keepStream(sel.radio.id, sel.ch.id, e.target.value);
     scheduleSave();
   });
   $('#rdPlay').addEventListener('click', toggleSelectedRadio);

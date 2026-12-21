@@ -13,6 +13,13 @@
   that a new version is out, and the Mac App Store version is updated by the store. Updates of the desktop apps are
   signed, so the app installs nothing else.
 - **A link to the changelog in Settings → About.**
+- **Every radio remembers its quality.** The stream picked last on a radio (FLAC, MP3 320, …) is the one it plays
+  the next time, from its page and from the play button in the list; each channel of a radio keeps its own.
+
+### Fixed
+
+- **The thin player bar no longer stops half way when made taller by hand** (Windows, Linux): past its one row it
+  turns into the mini player at that player's size, instead of a window that cut the song's title off.
 
 ## 1.7.2 – 20 December 2026
 

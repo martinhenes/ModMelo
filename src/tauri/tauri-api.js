@@ -662,7 +662,10 @@ const DEFAULT_SIZE = { width: 880, height: 560 };
 const MINI_SIZE = { width: 440, height: 148 }; // room for the visualization next to the song
 // The thin bar: one row of the player, the window's own frame away (Windows, Linux)
 const STRIP_SIZE = { width: 640, height: 40 };
-const STRIP_MAX_HEIGHT = 80; // made taller by hand than this, the window leaves the bar
+// The bar's layout (styles.css, max-height: 64px) ends here: made taller by hand, the window
+// leaves the bar at once for the mini player at its own size, never stopping in between
+// (where the mini player's two rows would be cut off)
+const STRIP_MAX_HEIGHT = 64;
 // Each mode keeps its own size: normalBounds (the full window, with its place), miniBounds and
 // stripBounds (the size the user last gave the mini player and the thin bar)
 const winState = { mini: false, strip: false, alwaysOnTop: false, normalBounds: null, miniBounds: null, stripBounds: null };
@@ -786,17 +789,28 @@ async function setStrip(on) {
 
 // The mini player was made big by dragging its edge (not with the mini button): leave the
 // mini state, so the macOS window buttons come back and the next mini toggle shrinks again
+let leavingStrip = false;
 async function leaveMiniIfBig() {
   if (winState.strip) {
-    // the thin bar dragged taller: the mini player, or a normal window
+    // the thin bar dragged taller: the mini player (at its size), or a normal window
+    if (leavingStrip) return;
     const sb = await currentBounds().catch(() => null);
-    if (!sb || sb.height <= STRIP_MAX_HEIGHT) return;
-    winState.strip = false;
-    await stripWindow(false);
-    winState.mini = sb.height <= MINI_MAX_HEIGHT;
-    setButtons(!winState.mini);
-    emitState();
-    saveWindowState();
+    if (!sb || sb.height <= STRIP_MAX_HEIGHT || !winState.strip) return;
+    leavingStrip = true;
+    try {
+      if (sb.height <= MINI_MAX_HEIGHT) {
+        await setStrip(false);
+        return;
+      }
+      winState.strip = false;
+      await stripWindow(false);
+      winState.mini = false;
+      setButtons(true);
+      emitState();
+      saveWindowState();
+    } finally {
+      leavingStrip = false;
+    }
     return;
   }
   if (!winState.mini) return;
