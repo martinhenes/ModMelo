@@ -15,6 +15,15 @@ fs.cpSync(path.join(root, 'src', 'renderer'), www, { recursive: true });
 fs.copyFileSync(path.join(root, 'node_modules/hls.js/dist/hls.min.js'), path.join(www, 'vendor/hls.min.js'));
 fs.copyFileSync(path.join(root, 'node_modules/chiptune3/libopenmpt.worklet.js'), path.join(www, 'vendor/libopenmpt.worklet.js'));
 
+// No mini player on Android: its layout (a window under 240 px high) is taken out, or a phone
+// held sideways would switch to it when the keyboard comes up, hide the search field and close
+// the keyboard again. What stands for "not the mini player" then holds at any height.
+const cssFile = path.join(www, 'styles.css');
+const css = fs.readFileSync(cssFile, 'utf8');
+const androidCss = css.replaceAll('(max-height: 240px)', '(max-height: 0px)').replaceAll('(min-height: 241px)', '(min-height: 0px)');
+if (androidCss === css) throw new Error('styles.css: the mini player queries were not found');
+fs.writeFileSync(cssFile, androidCss);
+
 await build({
   entryPoints: [path.join(root, 'src/mobile/android-api.js')],
   outfile: path.join(www, 'mobile-api.js'),

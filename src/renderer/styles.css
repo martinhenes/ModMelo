@@ -2216,6 +2216,12 @@ dialog input:focus { border-color: var(--accent); }
   height: 100dvh;
   padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
 }
+/* A phone held sideways with the keyboard up (under 200 px left): the player bar steps aside, so
+   the field being typed in stays in sight (Android has no mini player, see MINI_MQ) */
+@media (max-height: 200px) {
+  .platform-android .app, .platform-android .app.rail, .platform-android .app.drawer { --pl-h: 0px; grid-template-rows: var(--tb-h) minmax(0, 1fr) 0; }
+  .platform-android .player { display: none; }
+}
 .platform-android .app.drawer .sidebar {
   top: calc(var(--tb-h) + var(--safe-area-inset-top, 0px));
   bottom: calc(var(--pl-h) + var(--safe-area-inset-bottom, 0px));
@@ -2656,4 +2662,19 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .app.rail .brand { padding-bottom: 6px; }
   .app.rail .nav-section + .nav-item { margin-top: 6px; }
   .spacer { min-height: 4px; }
+}
+
+/* Short screens that are not the mini player: a phone held sideways (about 250–440 px high).
+   The page scrolls as a whole, so its heading, the archive or radio cards and the search bar
+   move up out of the way and the list under them gets the whole height (each list still
+   scrolls on its own; 100cqh is the height of the area between the top bar and the player). */
+@media (min-height: 241px) and (max-height: 440px) {
+  .main { container-type: size; }
+  .view.active { overflow-y: auto; overscroll-behavior-y: contain; }
+  .view.active > * { flex-shrink: 0; }
+  .radio-layout { flex: none; grid-template-rows: auto auto; }
+  .radio-list { max-height: 100cqh; }
+  .radio-detail, .ar-detail { overflow: visible; }
+  .scroll, .list-wrap, .st-list, .ar-entries, .pv-scroll { flex: none; height: 100cqh; min-height: 0; }
+  .view-head { padding-top: 8px; padding-bottom: 6px; }
 }

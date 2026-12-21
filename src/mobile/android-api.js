@@ -477,6 +477,8 @@ window.api = {
     if (/^https?:\/\//i.test(url)) window.open(url, '_blank');
   },
   update: androidUpdate,
+  // no mini player window: its layout never applies (MINI_MQ in renderer.js)
+  noMini: true,
   appInfo: async () => {
     const i = await Sampl.info().catch(() => ({}));
     const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';

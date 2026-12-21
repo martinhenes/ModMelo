@@ -10,6 +10,7 @@ const PROVIDERS = [
   () => require('./providers/scenesat.js'),
   () => require('./providers/nectarine.js'),
   () => require('./providers/cvgm.js'),
+  () => require('./providers/kohina.js'),
   () => require('./providers/arcaderadio.js'),
   () => require('./providers/rainwave.js'),
   () => require('./providers/rpgamers.js'),

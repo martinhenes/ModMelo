@@ -13,11 +13,26 @@
   that a new version is out, and the Mac App Store version is updated by the store. Updates of the desktop apps are
   signed, so the app installs nothing else.
 - **A link to the changelog in Settings → About.**
+- **Kohina radio** (old school game and demo music: SID, Amiga, Atari ST, arcade, consoles) is on the Radio screen,
+  with the song playing, the ones played before and the ones coming next. Streams: AAC and Ogg Vorbis 128 kbps.
+- **Remix64 charts as online playlists:** the C64 and the Amiga remixes voted best of all time (top 100 each) and in
+  the last 30 days, read live from remix64.com whenever they are opened and played from Remix.Kwed.Org and
+  AmigaRemix. They are in the playlist picker with the other online playlists.
+- **Songs per page in the archives** (Settings → General): as the archive gives them (as before: 100 in Modland, HVSC
+  and the other file indexes, what a site's page holds in the others), or 25, 50, 100 or 200. A page is put together
+  from the archive's own pages, in lists, searches and searches in several archives.
 - **Every radio remembers its quality.** The stream picked last on a radio (FLAC, MP3 320, …) is the one it plays
   the next time, from its page and from the play button in the list; each channel of a radio keeps its own.
+  A quality picked while the radio plays takes over at once (paused, the radio comes back in it).
 
 ### Fixed
 
+- **Android held sideways:** every screen scrolls as a whole, so the heading, the archive or radio cards and the
+  search bar move out of the way and the list of songs gets the whole height (before, an archive's results had no
+  room at all and could not be reached).
+- **Typing in a search field with the phone held sideways:** the keyboard no longer closes at once. The screen got
+  so short with the keyboard up that the app took it for the mini player and hid the field; Android has no mini
+  player, so that layout is gone there, and the player bar steps aside while the keyboard is up.
 - **The thin player bar no longer stops half way when made taller by hand** (Windows, Linux): past its one row it
   turns into the mini player at that player's size, instead of a window that cut the song's title off.
 

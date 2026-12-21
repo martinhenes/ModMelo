@@ -4,6 +4,10 @@
 // window.api is provided by src/tauri/tauri-api.js (desktop) or src/mobile/android-api.js
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
+// The mini player's layout: a window under 240 px high. Android has no such window (a phone
+// held sideways with the keyboard up is that short), so there it never applies; its build
+// (scripts/build-android.mjs) takes the same queries out of styles.css.
+const MINI_MQ = window.api && window.api.noMini ? 'not all' : '(max-height: 240px)';
 
 // ---------------------------------------------------------------------------
 // State
@@ -52,6 +56,7 @@ const state = {
     arHintSeen: false, // the archive's left / right click hint was dismissed
     npHintSeen: false, // the Now Playing hint for the song menu (right click) was dismissed
     arAutoNext: true, // a song played from an archive (left click) is followed by the next one of its list
+    arPerPage: 0, // entries on one page of an archive's list: 0 = as the archive gives them, else 25…200
     stRange: '7d', // Statistics chart: 12h | 24h | 7d | 30d | 3m
     stChart: true, // Statistics: the chart is shown (the button next to the bin hides it)
     miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
@@ -1410,7 +1415,7 @@ async function loadSavedPlaylist(id) {
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
 const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
-  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
+  'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'arPerPage', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
 // Sync through a folder of the user's own (Settings → Account), beside or instead of Google:
@@ -3486,7 +3491,7 @@ const enginePop = {
 
   show() {
     // the mini player has no room for it: a window of its own there
-    if (matchMedia('(max-height: 240px)').matches && !this.openWindow()) return;
+    if (matchMedia(MINI_MQ).matches && !this.openWindow()) return;
     this.open = true;
     this.el.classList.remove('hidden');
     this.btn.classList.add('on');
@@ -4893,7 +4898,7 @@ const songMenu = {
       const at = songAt(e.target);
       const hasSong = !!(at && at.song && (at.song.title || at.song.artist));
       // the mini player and the thin bar: the system's menu, with the plugins' master switch
-      const mini = api.nativeMenu && matchMedia('(max-height: 240px)').matches && e.target instanceof Element && e.target.closest('#player');
+      const mini = api.nativeMenu && matchMedia(MINI_MQ).matches && e.target instanceof Element && e.target.closest('#player');
       if (!hasSong && !mini) return;
       e.preventDefault();
       if (mini) this.showNative(hasSong ? at : null);
@@ -6060,6 +6065,18 @@ function bindRadio() {
     if (state.settings.radio) state.settings.radio.stream = e.target.value;
     if (sel) keepStream(sel.radio.id, sel.ch.id, e.target.value);
     scheduleSave();
+    // This radio is the one on: it goes on in the quality just picked (paused, it comes
+    // back in it, as play after a pause connects again)
+    const cs = currentStation;
+    if (sel && cs && cs.radioId === sel.radio.id && cs.channelId === sel.ch.id && cs.streamId !== e.target.value) {
+      const st = stationFor(sel.radio, sel.ch, e.target.value);
+      if (!st) return;
+      if (!media.paused) playStation(st);
+      else {
+        currentStation = st;
+        updateNowPlaying();
+      }
+    }
   });
   $('#rdPlay').addEventListener('click', toggleSelectedRadio);
   $('#rdAdd').addEventListener('click', () => {
@@ -7145,7 +7162,7 @@ function vizEnv(ready, tdR, now) {
 // Mini player and thin bar: a song title longer than its room slides slowly to its end
 // and back, so all of it can be read. Re-measured when the title or the room changes.
 const titleMarquee = {
-  small: window.matchMedia('(max-height: 240px)'),
+  small: window.matchMedia(MINI_MQ),
   init() {
     const el = $('#nowTitle');
     new MutationObserver(() => this.update()).observe(el, { childList: true, characterData: true, subtree: true });
@@ -10052,6 +10069,46 @@ const statsView = {
 };
 
 const AR_HIST_MAX = 5; // searches kept in the archive search history
+// Pages of an archive's list as the user wants them (Settings: songs per page). Archives give
+// pages of their own size (Modland and the other file indexes 100, the web sites what their
+// pages hold); with a size chosen, a page here is put together from the archive's pages that
+// hold it, fetched at once (the archives keep them for a while, so paging back costs nothing).
+// The number of pages is exact once the archive's last page has come, an estimate before.
+const AR_PER_PAGE = [0, 25, 50, 100, 200];
+async function pagedArchive(fetchPage, page, per) {
+  if (!per) return fetchPage(page);
+  const first = await fetchPage(1);
+  if (!first || !first.ok) return first;
+  const pages = Math.max(1, first.pages || 1);
+  const s1 = first.entries.length;
+  if (!s1 || pages === 1) {
+    const all = first.entries;
+    return { ...first, entries: all.slice((page - 1) * per, page * per), page, pages: Math.max(1, Math.ceil(all.length / per)) };
+  }
+  // the first page may differ (folders before the files); the others are of one size
+  const second = await fetchPage(2);
+  if (!second || !second.ok) return second;
+  const s2 = second.entries.length || s1;
+  const pageAt = (i) => (i < s1 ? 1 : 2 + Math.floor((i - s1) / s2)); // the archive page of entry i
+  const offset = (p) => (p === 1 ? 0 : s1 + (p - 2) * s2);
+  const start = (page - 1) * per;
+  const from = Math.min(pages, pageAt(start));
+  const to = Math.min(pages, pageAt(start + per - 1));
+  const got = new Map([[1, first], [2, second]]);
+  const want = [];
+  for (let p = from; p <= to; p++) if (!got.has(p)) want.push(p);
+  if (!got.has(pages)) want.push(pages); // the last page: how many there are in all
+  const answers = await Promise.all(want.map((p) => fetchPage(p).catch((err) => ({ ok: false, error: String(err) }))));
+  answers.forEach((r, i) => got.set(want[i], r));
+  const bad = [...got.values()].find((r) => !r || !r.ok);
+  if (bad) return bad;
+  const entries = [];
+  for (let p = from; p <= to; p++) entries.push(...got.get(p).entries);
+  const skip = start - offset(from);
+  const total = offset(pages) + got.get(pages).entries.length;
+  return { ...first, entries: entries.slice(skip, skip + per), page, pages: Math.max(1, Math.ceil(total / per)) };
+}
+
 const archivesView = {
   list: null, // [{ id, name, tagline, homepage, mark, color, canSearch }]
   sel: null,
@@ -10339,6 +10396,13 @@ const archivesView = {
     this.load();
   },
 
+  // The page size changed (Settings): the list on screen starts again at its first page
+  repage() {
+    if (!this.cur || (!this.cur.path && !this.cur.query && !this.cur.year && !this.cur.multi && !this.data)) return;
+    this.cur = { ...this.cur, page: 1, scroll: 0 };
+    if (this.data) this.load();
+  },
+
   back() {
     if (!this.stack.length) return;
     this.cur = this.stack.pop();
@@ -10358,7 +10422,8 @@ const archivesView = {
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
     this.renderBar();
-    const res = query || year ? await api.archiveSearch(a.id, query || '', page, { composer: !!composer, year }) : await api.archiveBrowse(a.id, path, page);
+    const fetchPage = (p) => (query || year ? api.archiveSearch(a.id, query || '', p, { composer: !!composer, year }) : api.archiveBrowse(a.id, path, p));
+    const res = await pagedArchive(fetchPage, page, state.settings.arPerPage || 0);
     if (token !== this.loadToken) return;
     if (res && res.ok) for (const e of res.entries) e.archiveId ||= a.id;
     this.data = res;
@@ -10412,7 +10477,8 @@ const archivesView = {
     publish();
     await Promise.all(
       groups.map(async (g) => {
-        g.res = (await api.archiveSearch(g.id, query || '', 1, { composer: !!composer, year }).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
+        const fetchPage = (p) => api.archiveSearch(g.id, query || '', p, { composer: !!composer, year });
+        g.res = (await pagedArchive(fetchPage, 1, state.settings.arPerPage || 0).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
         publish();
       })
     );
@@ -11106,6 +11172,7 @@ function applySettings() {
   $$('#chipLenSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.len) === s.chipLength));
   $('#setAutoSub').checked = s.autoSubsong;
   $('#setArAutoNext').checked = s.arAutoNext !== false;
+  $('#setArPerPage').value = String(AR_PER_PAGE.includes(s.arPerPage) ? s.arPerPage : 0);
   $('#setInstDetect').checked = !!s.instDetect;
   $('#setBarVu').checked = s.barVu;
   $('#setMiniViz').checked = s.miniVizOn !== false;
@@ -11908,6 +11975,10 @@ function bindEvents() {
   }));
   $('#setAutoSub').addEventListener('change', (e) => setSetting('autoSubsong', e.target.checked));
   $('#setArAutoNext').addEventListener('change', (e) => setSetting('arAutoNext', e.target.checked));
+  $('#setArPerPage').addEventListener('change', (e) => {
+    setSetting('arPerPage', Number(e.target.value) || 0);
+    archivesView.repage();
+  });
   $('#setInstDetect').addEventListener('change', (e) => {
     setSetting('instDetect', e.target.checked);
     // the tab appears or goes away (and with it, when it was open, all of its work)

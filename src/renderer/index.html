@@ -599,6 +599,16 @@
               <div><div class="set-label"><span data-i18n="set.arAutoNext">Autoplay the next song from the archive</span></div><div class="set-hint"><span data-i18n="set.arAutoNextHint">A song played from an archive (left click) is followed by the next one in the same list; it is downloaded ahead, before the song ends</span></div></div>
               <label class="switch"><input type="checkbox" id="setArAutoNext" /><span></span></label>
             </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.arPerPage">Songs per page in the archives</span></div><div class="set-hint"><span data-i18n="set.arPerPageHint">How many entries one page of an archive's list or search shows</span></div></div>
+              <select class="select" id="setArPerPage">
+                <option value="0" data-i18n="set.arPerPageAuto">As the archive gives them</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="200">200</option>
+              </select>
+            </div>
             <div class="set-row set-col" id="searchSitesRow">
               <div><div class="set-label"><span data-i18n="set.searchSites">Search places</span></div><div class="set-hint"><span data-i18n="set.searchSitesHint">Where a right click on a song can look it up. {q} in the address stands for the song (artist and title).</span></div></div>
               <div class="search-sites" id="searchSites"></div>
