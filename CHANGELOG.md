@@ -20,7 +20,10 @@
   AmigaRemix. They are in the playlist picker with the other online playlists.
 - **Remix64 in Archives**, with the folders of its Music menu: C64 charts, Amiga charts and Album charts, each with
   All time, 30 days and every year back to 2000, 100 songs a page. C64 and Amiga remixes play from Remix.Kwed.Org
-  and AmigaRemix; the album charts' songs are on CDs and digital albums, so they open the album's page instead.
+  and AmigaRemix. A song of the album charts opens its album: the cover and the track list. The albums themselves
+  are sold (Spotify and the like), but many of their songs are on Remix.Kwed.Org or AmigaRemix too, from the same
+  remixer: those play from there (Encore500: 10 of its 21 songs), the others open the album on Spotify. A song
+  played from an album shows the album's cover and name in the player, the playlist and Now Playing.
 - **Songs per page in the archives** (Settings → General): as the archive gives them (as before: 100 in Modland, HVSC
   and the other file indexes, what a site's page holds in the others), or 25, 50, 100 or 200. A page is put together
   from the archive's own pages, in lists, searches and searches in several archives.

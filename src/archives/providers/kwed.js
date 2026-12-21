@@ -55,6 +55,10 @@ module.exports = {
   // By composer: remixes of the composer's tunes, not remixes the composer made
   canComposer: true,
 
+  // A page of the site's list as entries (Remix64 reads the remixes of one remixer with it)
+  parsePage: parse,
+  base: BASE,
+
   async list(ctx, _path = '', page = 1) {
     return parse(await ctx.fetchText(`${BASE}/?page=${page}`), page);
   },

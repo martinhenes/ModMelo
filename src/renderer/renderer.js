@@ -1876,7 +1876,7 @@ function applyMeta(track, m) {
   // Songs from online playlists keep the playlist's title and artist
   if (m.title && !track.curated) track.title = m.title;
   if (m.artist && !track.curated) track.artist = m.artist;
-  if (m.album) track.album = m.album;
+  if (m.album && !track.albumKept) track.album = m.album;
   if (m.duration) track.duration = m.duration;
   track.codec = m.codec || '';
   track.container = m.container || '';
@@ -1895,7 +1895,7 @@ function applyChipMeta(track, meta) {
   const clean = (x) => (typeof x === 'string' ? x.trim() : '');
   if (clean(info.title) && !track.curated) track.title = clean(info.title);
   if (clean(info.artist) && !track.curated) track.artist = clean(info.artist);
-  if (clean(info.album) || clean(info.game)) track.album = clean(info.album) || clean(info.game);
+  if ((clean(info.album) || clean(info.game)) && !track.albumKept) track.album = clean(info.album) || clean(info.game);
   if (meta.known) track.duration = meta.duration;
   if (clean(info.format)) track.codec = clean(info.format);
   if (info.channels) track.channels = info.channels;
@@ -3914,6 +3914,8 @@ function remoteTrack(e, extra = {}) {
     title: e.title || e.name,
     artist: e.artist || '',
     info: e.info || '',
+    ...(e.art ? { art: e.art } : {}),
+    ...(e.album ? { album: e.album } : {}),
     curated: true,
     ...extra
   };
@@ -3930,6 +3932,8 @@ function resolveRemote(track) {
     }
     const got = res.tracks[0];
     const keep = { id: track.id, title: track.title || got.title, artist: track.artist || got.artist, info: track.info, curated: true, remote: { archiveId: track.archiveId, url: track.url, fileName: track.fileName } };
+    if (track.art) keep.art = track.art;
+    if (track.album) Object.assign(keep, { album: track.album, albumKept: true });
     for (const k of Object.keys(track)) delete track[k];
     Object.assign(track, got, keep);
     scheduleSave();
@@ -4519,6 +4523,11 @@ async function loadCover(track) {
     setCover(FLUKE73_ART);
     return;
   }
+  // an album's cover from the archive goes before the file's own
+  if (artOf(track)) {
+    setCover(artOf(track));
+    return;
+  }
   if (track.type !== 'local') {
     if (track.favicon) setCover(track.favicon);
     return;
@@ -4564,8 +4573,12 @@ async function pumpThumbs() {
   }
 }
 
+// A cover named by the archive a song came from (a Remix64 album's): an https image
+const artOf = (t) => (t && typeof t.art === 'string' && /^https:\/\/[^'"()\s]+$/.test(t.art) ? t.art : '');
+
 function thumbHtml(t) {
   if (trackIsFluke73(t)) return `<span class="r-thumb" style="background-image:url('${FLUKE73_ART}')"></span>`;
+  if (artOf(t)) return `<span class="r-thumb" style="background-image:url('${esc(artOf(t))}')"></span>`;
   const th = thumbCache.get(t.id);
   if (th) return `<span class="r-thumb" style="background-image:url('${th}')"></span>`;
   if (t.type === 'stream') {
@@ -4670,7 +4683,7 @@ function nowInfo() {
     info.title = t.title;
     info.artist = t.artist || (t.type === 'module' ? T('info.trackerModule') : t.type === 'chip' ? t.codec || 'Chiptune' : t.type === 'local' ? T('info.unknownArtist') : T('pill.stream'));
     info.album = t.album || '';
-    info.art = trackIsFluke73(t) ? fluke73Art() : t.type === 'stream' ? t.favicon : coverCache.get(t.id) || '';
+    info.art = trackIsFluke73(t) ? fluke73Art() : t.type === 'stream' ? t.favicon : artOf(t) || coverCache.get(t.id) || '';
     info.tech = trackTechShort(t);
   } else if (currentStation) {
     info.title = currentStation.name;
@@ -10588,8 +10601,9 @@ const archivesView = {
   },
 
   rowHtml(e, i) {
+    const art = artOf(e) ? `<span class="ar-art" style="background-image:url('${esc(artOf(e))}')"></span>` : '';
     if (e.kind === 'dir') {
-      return `<li class="ar-row dir" data-i="${i}"><svg><use href="#i-folder"/></svg>
+      return `<li class="ar-row dir" data-i="${i}">${art || '<svg><use href="#i-folder"/></svg>'}
         <span class="ar-text"><span class="ar-name">${esc(trOr(e.key, e.name))}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span><span></span><span></span></li>`;
     }
     // a song with no file to play (an album's song on Remix64): its page opens on the web
@@ -10601,7 +10615,7 @@ const archivesView = {
         /* no host then */
       }
       return `<li class="ar-row file web" data-i="${i}" title="${esc(T('ar.webTip', { host }))}">
-      <svg><use href="#i-link"/></svg>
+      ${art || '<svg><use href="#i-link"/></svg>'}
       <span class="ar-text"><span class="ar-name">${esc(e.name)}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span>
       <span class="ar-end"><span class="ar-web">${esc(host)} ↗</span></span><span></span>
     </li>`;
@@ -10609,7 +10623,7 @@ const archivesView = {
     const off = !e.playable;
     const busy = this.busy.has(e.url);
     return `<li class="ar-row file${off ? ' off' : ''}${busy ? ' busy' : ''}" data-i="${i}" title="${esc(off ? T('ar.unsupported') : T('ar.playTip'))}">
-      <svg><use href="#${busy ? 'i-repeat' : 'i-music'}"/></svg>
+      ${art && !busy ? art : `<svg><use href="#${busy ? 'i-repeat' : 'i-music'}"/></svg>`}
       <span class="ar-text"><span class="ar-name">${esc(e.name)}${e.pack ? `<span class="ar-pack">${esc(e.ext.toUpperCase())}</span>` : ''}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span>
       <span class="ar-end"><span class="ar-rate">${this.rateHtml(e)}</span><span class="ar-size">${esc(fmtBytes(e.size))}</span></span>
       ${off ? '<span></span>' : `<button class="icon-btn ar-add" data-add="${i}" title="${esc(T('ar.addTip'))}"><svg><use href="#i-plus"/></svg></button>`}
@@ -10674,6 +10688,12 @@ const archivesView = {
         // Remix sites know title and artist better than the file name
         if (e.title && tracks.length === 1) t.title = e.title;
         if (e.artist && tracks.length === 1) t.artist = e.artist;
+        // an album's song (Remix64): its cover and album
+        if (artOf(e)) t.art = e.art;
+        if (e.album && tracks.length === 1) {
+          t.album = e.album;
+          t.albumKept = true; // the file's own tags name the site, not the album
+        }
       }
       // left click: played, not added; right click / +: added to the playlist
       if (tracks.length && play) playLoose(tracks[0], queue);
@@ -10720,7 +10740,7 @@ const archivesView = {
           this.sel = e.archiveId;
           this.renderList();
         }
-        this.go({ path: e.path, label: trOr(e.key, e.name) });
+        this.go({ path: e.path, label: e.label || trOr(e.key, e.name) });
       }
       else if (e.web) {
         if (api.openExternal) api.openExternal(e.web);
