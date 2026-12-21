@@ -594,7 +594,9 @@ const LOCAL = window.__MODMELO_LOCAL__ || null;
 const localUrl = (route, params) => `http://127.0.0.1:${LOCAL.port}/${route}/${LOCAL.token}?${new URLSearchParams(params)}`;
 
 // tap: id under which the proxy also hands the bytes to the analyzer (see tapUrl)
-async function resolveStream(url, { tap } = {}) {
+// direct: the stream's own address, not the proxy (a stream the proxy was slow to start; the
+// analyzer then has nothing to read)
+async function resolveStream(url, { tap, direct } = {}) {
   if (typeof url !== 'string') return url;
   let target = url;
   if (/\.(pls|m3u|asx|xspf)$/i.test(url.split(/[?#]/)[0])) {
@@ -604,7 +606,7 @@ async function resolveStream(url, { tap } = {}) {
       /* keep the original URL */
     }
   }
-  if (!/^https?:\/\//i.test(target) || /\.m3u8($|\?)/i.test(target)) return target; // HLS: hls.js fetches itself
+  if (!/^https?:\/\//i.test(target) || /\.m3u8($|\?)/i.test(target) || direct) return target; // HLS: hls.js fetches itself
   return LOCAL ? localUrl('p', tap ? { url: target, tap } : { url: target }) : target;
 }
 

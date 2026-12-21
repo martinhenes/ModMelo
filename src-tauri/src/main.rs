@@ -188,6 +188,10 @@ const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Heade
 
 fn serve(mut s: TcpStream, token: &str) -> io::Result<()> {
     s.set_read_timeout(Some(Duration::from_secs(15)))?;
+    // Every chunk to the player at once: with Nagle's algorithm Windows held a small write
+    // back until the webview acknowledged the one before (which it delays up to 200 ms), and
+    // a radio that sends a burst on connect took ages to fill the player's buffer
+    let _ = s.set_nodelay(true);
     let head = read_head_lines(&mut s)?;
     let mut lines = head.split("\r\n");
     let first = lines.next().unwrap_or("");

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Radio on Windows took very long to start** for most stations at high quality (MP3 192 kbps and the like),
+  while a lower quality or the Android app started at once. The desktop app hands a stream to the player through
+  a small proxy of its own (so the analyzer can read it), and Windows held its small writes back. They now go out
+  at once; and a stream the proxy has not got playing after 6 seconds plays from the station's own address instead
+  (the analyzer then stays empty), as does every later stream of that station until the app is restarted.
+
 ## 1.7.3 – 21 December 2026
 
 ### New

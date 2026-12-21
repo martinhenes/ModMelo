@@ -2006,18 +2006,34 @@ function stopPlayback() {
   updateTime();
 }
 
-async function loadSource(src, isStream, { cors = true } = {}) {
+// A stream the desktop app's proxy has not got playing in this time plays from its own address
+// instead (without the analyzer), and so does every later stream from that host in this run.
+// Seen on Windows, where some radios took very long through the proxy and not on their own.
+const STREAM_DIRECT_MS = 6000;
+const directHosts = new Set();
+const hostOf = (u) => {
+  try {
+    return new URL(u).host;
+  } catch {
+    return '';
+  }
+};
+
+async function loadSource(src, isStream, { cors = true, direct = false } = {}) {
   const token = ++loadToken;
   teardownHls();
   liveOffset = null;
   const el = isStream ? streamAudio : audio;
   if (media !== el) switchEngine(el);
   setLoading(true);
+  const host = isStream && typeof src === 'string' ? hostOf(src) : '';
+  const goDirect = isStream && (direct || (host && directHosts.has(host)));
+  if (goDirect) cors = false; // the station's own server may send no CORS headers
   corsFallback = !cors;
   let url = src;
   if (isStream) {
-    const tap = streamTap.supported && el !== audio ? uid() : null;
-    url = await api.resolveStream(src, tap ? { tap } : undefined);
+    const tap = streamTap.supported && el !== audio && !goDirect ? uid() : null;
+    url = await api.resolveStream(src, goDirect ? { direct: true } : tap ? { tap } : undefined);
     if (token !== loadToken) return false;
     // Only proxied streams have a tap (HLS goes through hls.js)
     if (tap && /\/p\/[^?]*\?.*[?&]tap=/.test(url)) streamTap.start(tap);
@@ -2040,6 +2056,14 @@ async function loadSource(src, isStream, { cors = true } = {}) {
     hls.attachMedia(el);
   } else {
     el.src = url;
+    // through the proxy and still silent after a while: the station's own address
+    if (isStream && !goDirect && host && url !== src) {
+      setTimeout(() => {
+        if (token !== loadToken || el.paused || el.error || el.readyState >= 3) return;
+        directHosts.add(host);
+        loadSource(src, true, { direct: true });
+      }, STREAM_DIRECT_MS);
+    }
   }
   el.volume = state.settings.fade ? 0 : state.volume;
   try {
