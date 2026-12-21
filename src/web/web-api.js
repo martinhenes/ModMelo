@@ -454,6 +454,8 @@ window.api = {
   // A newer player on the server (its version.json, written by scripts/build-web.mjs): the page
   // loads again, with fresh copies of its files. Once per version, so a page that the server
   // still serves old (a cache on the way) does not load over and over.
+  // MP3 radio through Media Source Extensions (see tauri-api.js); here only for tests
+  mseMp3: localStorage.getItem('MODMELO_MSE') === '1',
   update: {
     kind: async () => 'reload',
     whenIdle: true,

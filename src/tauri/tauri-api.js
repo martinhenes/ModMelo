@@ -1167,6 +1167,13 @@ async function nativeMenu(items) {
 window.api = {
   nativeMenu,
   platform: PLATFORM,
+  // MP3 radio through Media Source Extensions (playMp3Mse in renderer.js): WebView2 on Windows
+  // starts an MP3 stream set as src very slowly. MODMELO_MSE in localStorage ('1'/'0') overrides,
+  // for tests on the other systems.
+  mseMp3: (() => {
+    const o = localStorage.getItem('MODMELO_MSE');
+    return o === '1' ? true : o === '0' ? false : PLATFORM === 'win32';
+  })(),
   // A window opened by window.open (vizPop in renderer.js): the page's close() leaves the
   // native window open, so it goes by its title
   closeView: (title) => invoke('close_view', { title }).catch(() => {}),

@@ -4,11 +4,12 @@
 
 ### Fixed
 
-- **Radio on Windows took very long to start** for most stations at high quality (MP3 192 kbps and the like),
-  while a lower quality or the Android app started at once. The desktop app hands a stream to the player through
-  a small proxy of its own (so the analyzer can read it), and Windows held its small writes back. They now go out
-  at once; and a stream the proxy has not got playing after 6 seconds plays from the station's own address instead
-  (the analyzer then stays empty), as does every later stream of that station until the app is restarted.
+- **Radio on Windows took very long to start** with MP3 stations, at any quality (and FLAC took a while), while
+  Ogg and AAC started at once and Android had no trouble. WebView2 hands an MP3 stream to Windows' own media stack,
+  which reads a long way before it plays. MP3 radio on Windows now goes through Media Source Extensions: the app
+  reads the stream itself and feeds it to Chromium's own MP3 parser, which starts in a moment. Besides, the app's
+  stream proxy sends every chunk at once, and a stream that has not started after 6 seconds plays from the
+  station's own address instead.
 
 ## 1.7.3 – 21 December 2026
 

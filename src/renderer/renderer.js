@@ -1967,6 +1967,83 @@ function teardownHls() {
     hls.destroy();
     hls = null;
   }
+  if (mseStream) {
+    mseStream.stop();
+    mseStream = null;
+  }
+}
+
+// MP3 radio on Windows: WebView2 hands an MP3 stream set as the element's src to Windows' own
+// media stack, which takes 10–30 s (and FLAC a while) before it plays; Ogg, which it decodes
+// itself, starts at once. Fed through Media Source Extensions, MP3 goes through Chromium's own
+// parser and starts in a moment. The stream is fetched here and appended as it comes; what
+// was played more than a minute ago is dropped. A stream that ends or breaks counts as lost
+// (the usual reconnect). Only for MP3 (other types keep the element's own loading).
+let mseStream = null;
+const MSE_MP3 = !!(api.mseMp3 && window.MediaSource && MediaSource.isTypeSupported('audio/mpeg'));
+
+function playMp3Mse(el, res, token, ctrl) {
+  const ms = new MediaSource();
+  const blob = URL.createObjectURL(ms);
+  let stopped = false;
+  const lost = () => {
+    if (stopped || token !== loadToken) return;
+    stopped = true;
+    if (!streamLost()) handlePlaybackError(T('err.network'));
+  };
+  ms.addEventListener('sourceopen', async () => {
+    URL.revokeObjectURL(blob);
+    let sb;
+    try {
+      sb = ms.addSourceBuffer('audio/mpeg');
+      sb.mode = 'sequence';
+    } catch {
+      return lost();
+    }
+    const queue = [];
+    const pump = () => {
+      if (stopped || sb.updating || !queue.length || ms.readyState !== 'open') return;
+      // what was played long ago goes first
+      if (sb.buffered.length && el.currentTime - sb.buffered.start(0) > 90) {
+        sb.remove(sb.buffered.start(0), el.currentTime - 30);
+        return;
+      }
+      const chunk = queue.length === 1 ? queue[0] : new Uint8Array(queue.reduce((n, c) => n + c.length, 0));
+      if (queue.length > 1) {
+        let at = 0;
+        for (const c of queue) {
+          chunk.set(c, at);
+          at += c.length;
+        }
+      }
+      queue.length = 0;
+      try {
+        sb.appendBuffer(chunk);
+      } catch {
+        lost();
+      }
+    };
+    sb.addEventListener('updateend', pump);
+    try {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        queue.push(value);
+        pump();
+      }
+    } catch {
+      /* aborted or dropped */
+    }
+    lost();
+  }, { once: true });
+  el.src = blob;
+  return {
+    stop() {
+      stopped = true;
+      ctrl.abort();
+    }
+  };
 }
 
 // Make `next` the active engine and silence the others
@@ -2054,6 +2131,26 @@ async function loadSource(src, isStream, { cors = true, direct = false } = {}) {
     });
     hls.loadSource(url);
     hls.attachMedia(el);
+  } else if (isStream && MSE_MP3 && (await (async () => {
+    // fetched here first: an MP3 goes through Media Source Extensions (see playMp3Mse)
+    const ctrl = new AbortController();
+    try {
+      const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+      if (token !== loadToken) {
+        ctrl.abort();
+        return true;
+      }
+      if (!res.ok || !res.body || !/^audio\/(mpeg|mp3|x-mpeg)/i.test(res.headers.get('content-type') || '')) {
+        ctrl.abort();
+        return false;
+      }
+      mseStream = playMp3Mse(el, res, token, ctrl);
+      return true;
+    } catch {
+      return false; // no CORS (the station's own address) or no answer: the element tries
+    }
+  })())) {
+    if (token !== loadToken) return false;
   } else {
     el.src = url;
     // through the proxy and still silent after a while: the station's own address
