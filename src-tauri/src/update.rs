@@ -64,7 +64,7 @@ pub fn kind() -> &'static str {
     }
     #[cfg(target_os = "linux")]
     {
-        use tauri::utils::platform::{bundle_type, BundleType};
+        use tauri::utils::{config::BundleType, platform::bundle_type};
         match bundle_type() {
             Some(BundleType::AppImage) if std::env::var_os("APPIMAGE").is_some() => {}
             Some(BundleType::Deb) => {}
@@ -77,7 +77,7 @@ pub fn kind() -> &'static str {
 fn deb() -> bool {
     #[cfg(target_os = "linux")]
     {
-        use tauri::utils::platform::{bundle_type, BundleType};
+        use tauri::utils::{config::BundleType, platform::bundle_type};
         return matches!(bundle_type(), Some(BundleType::Deb));
     }
     #[allow(unreachable_code)]
