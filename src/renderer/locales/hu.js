@@ -658,6 +658,7 @@ I18N.add('hu', {
   'ar.error': 'Az archívum nem válaszol: {error}',
   'ar.results': 'Keresés',
   'ar.unsupported': 'A lejátszó nem ismeri ezt a formátumot',
+  'ar.webTip': "Nincs lejátszható fájl: megnyitja az oldalát itt: {host}",
   'ar.playTip': 'Kattintás: lejátszás (nem kerül a listába) · jobb kattintás: hozzáadás a listához',
   'ar.addTip': 'Csak hozzáadás a listához',
   'ar.hintTitle': 'Dalok az archívumban',

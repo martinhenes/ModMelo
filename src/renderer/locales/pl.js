@@ -658,6 +658,7 @@ I18N.add('pl', {
   'ar.error': 'Archiwum nie odpowiada: {error}',
   'ar.results': 'Wyszukiwanie',
   'ar.unsupported': 'Odtwarzacz nie obsługuje tego formatu',
+  'ar.webTip': "Brak pliku do odtworzenia: otwiera jego stronę na {host}",
   'ar.playTip': 'Kliknij, aby odtworzyć (bez dodawania do playlisty) · prawy przycisk dodaje do playlisty',
   'ar.addTip': 'Tylko dodaj do playlisty',
   'ar.hintTitle': 'Utwory w archiwum',

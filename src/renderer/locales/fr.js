@@ -639,6 +639,7 @@ I18N.add('fr', {
   'ar.error': 'L\'archive ne répond pas : {error}',
   'ar.results': 'Recherche',
   'ar.unsupported': 'Le lecteur ne sait pas lire ce format',
+  'ar.webTip': "Pas de fichier à lire : ouvre sa page sur {host}",
   'ar.playTip': 'Cliquer pour écouter (sans ajout à la playlist) · clic droit pour ajouter à la playlist',
   'ar.addTip': 'Ajouter seulement à la playlist',
   'ar.hintTitle': 'Morceaux de l’archive',

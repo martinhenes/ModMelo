@@ -658,6 +658,7 @@ I18N.add('es', {
   'ar.error': 'El archivo no responde: {error}',
   'ar.results': 'Búsqueda',
   'ar.unsupported': 'El reproductor no admite este formato',
+  'ar.webTip': "No hay archivo para reproducir: abre su página en {host}",
   'ar.playTip': 'Clic para reproducir (no se añade a la lista) · clic derecho para añadir a la lista',
   'ar.addTip': 'Solo añadir a la lista',
   'ar.hintTitle': 'Canciones del archivo',

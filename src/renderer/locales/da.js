@@ -661,6 +661,7 @@ I18N.add('da', {
   'ar.error': 'Arkivet svarede ikke: {error}',
   'ar.results': 'Søgning',
   'ar.unsupported': 'Afspilleren kan ikke afspille dette format',
+  'ar.webTip': "Ingen fil at afspille her: åbner siden på {host}",
   'ar.playTip': 'Klik for at afspille (føjes ikke til playlisten) · højreklik for at føje til playlisten',
   'ar.addTip': 'Føj kun til playlisten',
   'ar.hintTitle': 'Numre i arkivet',

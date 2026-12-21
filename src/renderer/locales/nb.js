@@ -661,6 +661,7 @@ I18N.add('nb', {
   'ar.error': 'Arkivet svarte ikke: {error}',
   'ar.results': 'Søk',
   'ar.unsupported': 'Spilleren kan ikke spille av dette formatet',
+  'ar.webTip': "Ingen fil å spille her: åpner siden på {host}",
   'ar.playTip': 'Klikk for å spille av (legges ikke til i spillelisten) · høyreklikk for å legge til i spillelisten',
   'ar.addTip': 'Bare legg til i spillelisten',
   'ar.hintTitle': 'Låter i arkivet',

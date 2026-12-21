@@ -658,6 +658,7 @@ I18N.add('it', {
   'ar.error': 'L’archivio non risponde: {error}',
   'ar.results': 'Ricerca',
   'ar.unsupported': 'Il lettore non supporta questo formato',
+  'ar.webTip': "Nessun file da riprodurre: apre la sua pagina su {host}",
   'ar.playTip': 'Clic per riprodurre (non aggiunto alla playlist) · clic destro per aggiungere alla playlist',
   'ar.addTip': 'Aggiungi solo alla playlist',
   'ar.hintTitle': 'Brani dell’archivio',

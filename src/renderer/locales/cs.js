@@ -642,6 +642,7 @@ I18N.add('cs', {
   'ar.error': 'Archiv neodpověděl: {error}',
   'ar.results': 'Hledání',
   'ar.unsupported': 'Tenhle formát přehrávač neumí',
+  'ar.webTip': "Soubor ke stažení tu není: otevře jeho stránku na {host}",
   'ar.playTip': 'Kliknutím přehrajete (do playlistu se nepřidá) · pravým tlačítkem přidáte do playlistu',
   'ar.addTip': 'Jen přidat do playlistu',
   'ar.hintTitle': 'Skladby v archivu',

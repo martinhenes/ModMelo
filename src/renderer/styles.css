@@ -2235,6 +2235,8 @@ dialog input:focus { border-color: var(--accent); }
 /* ---------------------------------------------------------------- Online archives */
 .ar-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .ar-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ar-row.web .ar-web { font-size: 11.5px; color: var(--accent); white-space: nowrap; }
+.ar-row.web > svg { color: var(--text-3); }
 .ar-bar .icon-btn:disabled { opacity: .35; pointer-events: none; }
 .ar-crumb { flex: 1; min-width: 0; font-size: 12px; color: var(--text-2); display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
 /* Earlier levels shrink first, so the current folder stays readable */

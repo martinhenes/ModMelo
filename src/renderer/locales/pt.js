@@ -658,6 +658,7 @@ I18N.add('pt', {
   'ar.error': 'O arquivo não responde: {error}',
   'ar.results': 'Pesquisa',
   'ar.unsupported': 'O leitor não suporta este formato',
+  'ar.webTip': "Não há ficheiro para tocar: abre a página em {host}",
   'ar.playTip': 'Clique para reproduzir (não é adicionado à playlist) · clique direito para adicionar à playlist',
   'ar.addTip': 'Apenas adicionar à playlist',
   'ar.hintTitle': 'Músicas do arquivo',

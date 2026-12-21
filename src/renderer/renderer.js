@@ -10592,6 +10592,20 @@ const archivesView = {
       return `<li class="ar-row dir" data-i="${i}"><svg><use href="#i-folder"/></svg>
         <span class="ar-text"><span class="ar-name">${esc(trOr(e.key, e.name))}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span><span></span><span></span></li>`;
     }
+    // a song with no file to play (an album's song on Remix64): its page opens on the web
+    if (e.web) {
+      let host = '';
+      try {
+        host = new URL(e.web).hostname.replace(/^www\./, '');
+      } catch {
+        /* no host then */
+      }
+      return `<li class="ar-row file web" data-i="${i}" title="${esc(T('ar.webTip', { host }))}">
+      <svg><use href="#i-link"/></svg>
+      <span class="ar-text"><span class="ar-name">${esc(e.name)}</span>${e.info ? `<span class="ar-info">${esc(e.info)}</span>` : ''}</span>
+      <span class="ar-end"><span class="ar-web">${esc(host)} ↗</span></span><span></span>
+    </li>`;
+    }
     const off = !e.playable;
     const busy = this.busy.has(e.url);
     return `<li class="ar-row file${off ? ' off' : ''}${busy ? ' busy' : ''}" data-i="${i}" title="${esc(off ? T('ar.unsupported') : T('ar.playTip'))}">
@@ -10707,6 +10721,10 @@ const archivesView = {
           this.renderList();
         }
         this.go({ path: e.path, label: trOr(e.key, e.name) });
+      }
+      else if (e.web) {
+        if (api.openExternal) api.openExternal(e.web);
+        else window.open(e.web, '_blank', 'noopener');
       }
       else if (add) this.get(e, false);
       else this.get(e, true, this.queueFrom(e));

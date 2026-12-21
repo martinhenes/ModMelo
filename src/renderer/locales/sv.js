@@ -661,6 +661,7 @@ I18N.add('sv', {
   'ar.error': 'Arkivet svarade inte: {error}',
   'ar.results': 'Sök',
   'ar.unsupported': 'Spelaren kan inte spela det här formatet',
+  'ar.webTip': "Ingen fil att spela här: öppnar sidan på {host}",
   'ar.playTip': 'Klicka för att spela (läggs inte till i spellistan) · högerklicka för att lägga till i spellistan',
   'ar.addTip': 'Lägg bara till i spellistan',
   'ar.hintTitle': 'Låtar i arkivet',

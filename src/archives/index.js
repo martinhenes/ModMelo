@@ -14,6 +14,7 @@ const PROVIDERS = [
   () => require('./providers/sceneorg.js'),
   () => require('./providers/amigaremix.js'),
   () => require('./providers/kwed.js'),
+  () => require('./providers/remix64.js'),
   () => require('./providers/hvsc.js'),
   () => require('./providers/cztunes.js'),
   () => require('./providers/zxart.js'),

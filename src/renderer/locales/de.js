@@ -639,6 +639,7 @@ I18N.add('de', {
   'ar.error': 'Das Archiv antwortet nicht: {error}',
   'ar.results': 'Suche',
   'ar.unsupported': 'Dieses Format kann der Player nicht abspielen',
+  'ar.webTip': "Keine Datei zum Abspielen: öffnet die Seite auf {host}",
   'ar.playTip': 'Klicken zum Abspielen (nicht zur Playlist hinzugefügt) · Rechtsklick fügt zur Playlist hinzu',
   'ar.addTip': 'Nur zur Playlist hinzufügen',
   'ar.hintTitle': 'Songs im Archiv',

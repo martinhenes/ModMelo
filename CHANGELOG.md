@@ -18,6 +18,9 @@
 - **Remix64 charts as online playlists:** the C64 and the Amiga remixes voted best of all time (top 100 each) and in
   the last 30 days, read live from remix64.com whenever they are opened and played from Remix.Kwed.Org and
   AmigaRemix. They are in the playlist picker with the other online playlists.
+- **Remix64 in Archives**, with the folders of its Music menu: C64 charts, Amiga charts and Album charts, each with
+  All time, 30 days and every year back to 2000, 100 songs a page. C64 and Amiga remixes play from Remix.Kwed.Org
+  and AmigaRemix; the album charts' songs are on CDs and digital albums, so they open the album's page instead.
 - **Songs per page in the archives** (Settings → General): as the archive gives them (as before: 100 in Modland, HVSC
   and the other file indexes, what a site's page holds in the others), or 25, 50, 100 or 200. A page is put together
   from the archive's own pages, in lists, searches and searches in several archives.

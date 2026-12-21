@@ -662,6 +662,7 @@ I18N.add('en', {
   'ar.error': 'The archive did not answer: {error}',
   'ar.results': 'Search',
   'ar.unsupported': 'The player cannot play this format',
+  'ar.webTip': "No file to play here: opens its page on {host}",
   'ar.playTip': 'Click to play (not added to the playlist) · right click to add to the playlist',
   'ar.addTip': 'Only add to the playlist',
   'ar.hintTitle': 'Songs in the archive',
