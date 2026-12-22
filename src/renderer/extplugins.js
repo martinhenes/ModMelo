@@ -21,7 +21,7 @@
   plugin's record (version, on/off, its settings) is in state.settings.extPlugins.
 
   A plugin runs in a window of its own (on Android, which has no second window: over the
-  player), inside an iframe with sandbox="allow-scripts": a page of no origin, which can
+  player), or a visualizer in a panel of the Visualizer screen (syncPanels), inside an iframe with sandbox="allow-scripts": a page of no origin, which can
   reach neither the player nor window.api. It talks to the player by postMessage only. A
   visualizer gets the sound that plays as PCM over a MessagePort straight from an audio
   worklet (capture.worklet.js), plays it into an AudioContext of its own and analyses it there
@@ -89,7 +89,7 @@ const extPlugins = {
   list: null, // the entries of the last loaded index
   loading: false,
   error: '',
-  wins: {}, // key ('view:<id>' | 'set:<id>') -> { key, id, mode, w, frame, overlay, tap }
+  wins: {}, // key ('view:<id>' | 'set:<id>' | 'panel:<id>') -> { key, id, mode, w, frame, overlay, panel, tap }
   inputs: [], // the pages of input plugins that play (inputWorker)
   quitting: false,
 
@@ -267,6 +267,11 @@ const extPlugins = {
     });
     this.syncFormats();
     this.applyTheme();
+    // the mini player (a short window) hides the Visualizer screen and its plugin panels
+    window.addEventListener('resize', () => {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = setTimeout(() => this.syncPanels(), 200);
+    });
     // the visualizers that were on: their windows again
     setTimeout(() => {
       for (const [id, r] of Object.entries(this.installed())) if (r.enabled && r.type === 'visualizer') this.openView(id, true);
@@ -500,6 +505,63 @@ const extPlugins = {
     return worker;
   },
 
+  // ------------------------------------------------------------------ panels
+  // The visualizer plugins imported, for the Visualizer screen's panels (vizPanels)
+  visualizers() {
+    return Object.entries(this.installed())
+      .filter(([, r]) => r && r.type === 'visualizer')
+      .map(([id, r]) => ({ id, name: r.name || id }));
+  },
+
+  // A visualizer chosen as a panel (vizPanels in renderer.js: 'ext:<id>') gets its page there,
+  // the same page as in its window. It runs only while the panel is on the screen (the
+  // Visualizer open, the player not mini) and its own window is closed: else the page goes,
+  // so nothing of it runs, and the panel says where it is.
+  syncPanels() {
+    const grid = $('.an-grid');
+    if (!grid) return;
+    const seen = state.view === 'analyzer' && isShown(grid);
+    for (const el of $$('.ext-panel')) {
+      const id = el.dataset.ext;
+      const popped = !!this.wins[`view:${id}`];
+      el.classList.toggle('popped', popped);
+      el.querySelector('.viz-popped').classList.toggle('hidden', !popped);
+      const want = seen && !popped && !el.classList.contains('an-off') && !!this.rec(id);
+      const p = this.wins[`panel:${id}`];
+      if (want && !p) this.mountPanel(el, id);
+      else if (!want && p) this.unmountPanel(p);
+    }
+    // a panel whose plugin went
+    for (const p of Object.values(this.wins)) if (p.panel && !p.el.isConnected) this.unmountPanel(p);
+  },
+
+  async mountPanel(el, id) {
+    const key = `panel:${id}`;
+    const box = el.querySelector('.ext-box');
+    box.textContent = '';
+    box.insertAdjacentHTML('beforeend', this.frameHtml());
+    const p = { key, id, mode: 'view', panel: true, el, w: null, frame: box.querySelector('.frame') };
+    p.listener = (e) => this.onMessage(p, e);
+    window.addEventListener('message', p.listener);
+    this.wins[key] = p;
+    vizEnsure();
+    this.watch();
+    try {
+      const [code, bootJs] = await Promise.all([this.code(id), this.bootText()]);
+      if (this.wins[key] !== p) return; // gone meanwhile
+      p.code = code;
+      p.frame.srcdoc = this.srcdoc('view', bootJs);
+    } catch (err) {
+      this.unmountPanel(p);
+      box.textContent = String((err && err.message) || err);
+    }
+  },
+
+  unmountPanel(p) {
+    this.shut(p);
+    this.closed(p);
+  },
+
   // ------------------------------------------------------------------ windows
   title(id, mode) {
     const r = this.rec(id);
@@ -596,6 +658,7 @@ const extPlugins = {
     }
     this.wins[key] = p;
     this.watch();
+    if (mode === 'view') this.syncPanels(); // its panel shows where it is now
     try {
       const [code, bootJs] = await Promise.all([this.code(id), this.bootText()]);
       if (this.wins[key] !== p) return false; // closed meanwhile
@@ -824,7 +887,9 @@ const extPlugins = {
     if (p.listener) window.removeEventListener('message', p.listener);
     const { [p.key]: _gone, ...rest } = this.wins;
     this.wins = rest;
+    if (p.panel) return;
     if (p.mode === 'view' && !keepOn && !this.quitting) this.off(p.id);
+    if (p.mode === 'view') this.syncPanels();
   },
 
   async close(key, keepOn = false) {
@@ -836,6 +901,7 @@ const extPlugins = {
   },
 
   shut(p) {
+    if (p.panel && p.frame) p.frame.remove();
     if (p.overlay) p.overlay.remove();
     if (p.w && !p.w.closed) p.w.close();
     if (p.w && api.closeView) api.closeView(p.title);

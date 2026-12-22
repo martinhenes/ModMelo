@@ -1432,15 +1432,21 @@ body.paused .eq i { animation-play-state: paused; }
 .c3 { color: var(--accent-2); }
 .c4 { color: #c77dff; }
 
+/* The panels shown and the graphs' order: vizPanels in renderer.js sets the variables */
 .an-grid {
+  --vu-w: 76px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px;
-  grid-template-rows: minmax(160px, 1fr) minmax(110px, .7fr);
-  grid-template-areas: "spec vu" "scope vu";
+  grid-template-columns: var(--an-cols, minmax(0, 1fr) var(--vu-w));
+  grid-template-rows: var(--an-rows, minmax(160px, 1fr) minmax(110px, .7fr));
+  grid-template-areas: var(--an-areas, "spec vu" "scope vu");
   gap: 12px;
   flex: 1;
   min-height: 300px;
 }
+.analyzer .an-off { display: none !important; }
+/* While a border between panels is dragged: nothing selects, a plugin's page takes no events */
+html.viz-resizing, html.viz-resizing * { user-select: none !important; -webkit-user-select: none !important; }
+html.viz-resizing .ext-box .frame { pointer-events: none; }
 .an-panel { display: flex; flex-direction: column; padding: 10px 12px 12px; min-height: 0; min-width: 0; position: relative; }
 /* Spectrum and oscilloscope: a window of their own (vizPop in renderer.js) */
 .viz-pop-btn { position: absolute; right: 16px; bottom: 16px; width: 26px; height: 26px; border-radius: 7px; background: rgba(10, 12, 18, 0.55); opacity: 0.6; transition: opacity 0.15s; }
@@ -1448,6 +1454,12 @@ body.paused .eq i { animation-play-state: paused; }
 .an-panel:hover .viz-pop-btn, .viz-pop-btn:focus-visible { opacity: 1; }
 .an-panel.popped canvas, .an-panel.popped .viz-pop-btn { display: none; }
 .viz-popped { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-3); font-size: 12px; border: 1px dashed var(--line-2); border-radius: 6px; text-align: center; padding: 8px; }
+/* A visualizer plugin as a panel: its page in an iframe (extPlugins.syncPanels) */
+.ext-box { flex: 1; min-height: 0; position: relative; border-radius: 6px; overflow: hidden; background: var(--bg); color: var(--text-3); font-size: 12px; padding: 0; }
+.ext-box .frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.ext-panel.popped .ext-box { display: none; }
+.ext-gear { width: 24px; height: 24px; flex: none; }
+.ext-gear svg { width: 14px; height: 14px; }
 .panel-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; white-space: nowrap; }
 .an-panel canvas { flex: 1; min-height: 0; border-radius: 6px; }
 .spec-panel { grid-area: spec; }
@@ -1463,7 +1475,7 @@ body.paused .eq i { animation-play-state: paused; }
   .stats { display: none; }
 }
 @container main (max-width: 520px) {
-  .an-grid { grid-template-columns: minmax(0, 1fr) 56px; }
+  .an-grid { --vu-w: 56px; }
 }
 @media (max-height: 500px) {
   .stats { display: none; }
@@ -2804,7 +2816,7 @@ body.platform-darwin .am-icons { top: 48px; }
 /* Settings → About: the playback log for reports */
 .about-log { margin: 10px auto 0; display: block; }
 
-/* Hi-Fi mode (hifi.js): the parts of the Analyzer one can leave out, and its settings */
+/* Hi-Fi mode (hifi.js): the parts of the Visualizer left out (vizPanels in renderer.js) */
 html.hifi.hifi-no-vu .hifi-vu,
 html.hifi.hifi-no-lcd body .stats.hifi-lcd,
 html.hifi.hifi-no-spec body .spec-panel,
@@ -2813,7 +2825,13 @@ html.hifi.hifi-no-vu.hifi-no-lcd .hifi-bridge { display: none; }
 html.hifi.hifi-no-spec body .an-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "scope" !important; grid-template-rows: minmax(160px, 1fr) !important; }
 html.hifi.hifi-no-scope body .an-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "spec" !important; grid-template-rows: minmax(160px, 1fr) !important; }
 html.hifi.hifi-no-vu body .hifi-bridge { grid-template-columns: minmax(0, 1fr) !important; }
-.hifi-set { width: min(380px, calc(100vw - 32px)); padding: 18px 18px 14px; }
-.hifi-set h3 { margin: 0 0 4px; font-size: 16px; }
-.hifi-set .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; cursor: pointer; }
-.hifi-set-btns { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+/* The Visualizer's panels: which are shown, the graphs' order (vizPanels in renderer.js) */
+.viz-set { width: min(380px, calc(100vw - 32px)); padding: 18px 18px 14px; }
+.viz-set h3 { margin: 0 0 4px; font-size: 16px; }
+.viz-set-list { margin-top: 6px; }
+.viz-set .set-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.viz-set .set-label { flex: 1; min-width: 0; }
+.viz-set-btns { display: flex; justify-content: flex-end; margin-top: 10px; }
+.viz-set-tag { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: var(--panel-2); color: var(--text-3); font-size: 10.5px; font-weight: 600; vertical-align: 1px; }
+.viz-set-more { margin: 8px 0 0; }

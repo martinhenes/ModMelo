@@ -24,13 +24,14 @@ const hifiMode = {
   needle: { l: 0, r: 0 },
   lastT: 0,
 
-  // What the Analyzer shows in the Hi-Fi mode (state.settings.hifi): the VU meters, the
-  // readings' LCD panel, the spectrum, the oscilloscope
+  // What the Visualizer shows in the Hi-Fi mode: the VU meters, the readings' LCD panel, the
+  // spectrum, the oscilloscope. The same choice as without it (vizPanels in renderer.js, where
+  // 'stats' is the LCD); the Hi-Fi theme's gear in Plugins opens that window too.
   PARTS: ['vu', 'lcd', 'spec', 'scope'],
   parts() {
-    const h = (state.settings && state.settings.hifi) || {};
+    const on = vizPanels.list();
     const o = {};
-    for (const k of this.PARTS) o[k] = h[k] !== false;
+    for (const k of this.PARTS) o[k] = on.includes(k === 'lcd' ? 'stats' : k);
     return o;
   },
   applyParts() {
@@ -39,27 +40,7 @@ const hifiMode = {
   },
 
   openSettings() {
-    const old = document.getElementById('hifiSet');
-    if (old) old.remove();
-    const d = document.createElement('dialog');
-    d.id = 'hifiSet';
-    d.className = 'hifi-set';
-    const o = this.parts();
-    const row = (k) =>
-      `<label class="set-row"><span class="set-label">${esc(T(`hifi.${k}`))}</span><span class="switch"><input type="checkbox" data-hifi="${k}"${o[k] ? ' checked' : ''} /><span></span></span></label>`;
-    d.innerHTML = `<h3>${esc(T('hifi.title'))}</h3><p class="muted tiny">${esc(T('hifi.hint'))}</p>${this.PARTS.map(row).join('')}<div class="hifi-set-btns"><button type="button" class="btn primary" data-hifi-close>${esc(T('hifi.done'))}</button></div>`;
-    document.body.appendChild(d);
-    d.addEventListener('change', (e) => {
-      const t = e.target.closest('[data-hifi]');
-      if (!t) return;
-      setSetting('hifi', { ...this.parts(), [t.dataset.hifi]: t.checked });
-      this.applyParts();
-    });
-    d.addEventListener('click', (e) => {
-      if (e.target.closest('[data-hifi-close]') || e.target === d) d.close();
-    });
-    d.addEventListener('close', () => d.remove());
-    d.showModal();
+    vizPanels.open();
   },
 
   set(on) {
@@ -67,7 +48,7 @@ const hifiMode = {
     if (on === this.on) return;
     this.on = on;
     document.documentElement.classList.toggle('hifi', on);
-    this.applyParts();
+    vizPanels.apply();
     if (on) this.build();
     else this.teardown();
   },

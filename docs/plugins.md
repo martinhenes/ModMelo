@@ -28,7 +28,8 @@ Update.
 
 ## How a plugin runs
 
-- It runs in a window of its own (on Android over the player): an iframe with
+- It runs in a window of its own (on Android over the player), or a visualizer as a panel of the
+  Visualizer screen (the button with the sliders in its top bar; `extPlugins.syncPanels`): an iframe with
   `sandbox="allow-scripts"`, a page of no origin. It can reach neither the player, `window.api`
   nor the files; it talks to the player by `postMessage` only.
 - The runtime goes into the page inline; the player's CSP lets it in by its hash, which the build
@@ -38,6 +39,9 @@ Update.
 - A visualizer gets what plays as PCM blocks over a MessagePort straight from an audio worklet in
   the player (`capture.worklet.js`). The runtime plays them into an AudioContext of the page:
   `host.audio.source` is an AudioNode to analyse; nothing of it reaches the speakers.
+- In a panel the page runs only while the panel is on the screen and the plugin's own window is
+  closed; otherwise it is taken away and comes back fresh, so `view(host)` must fit any size and
+  start from nothing (as in a new window).
 - Its settings are kept in the player (`state.settings.extPlugins[id].settings`) and go to every
   window of the plugin as they change.
 
@@ -87,7 +91,7 @@ folders and file dialogs take them, the app's own engines keep their formats).
 The player's ChipEngine then talks to a hidden page of the plugin instead of `chip.worker.js`
 (`extPlugins.inputWorker`), with the same messages: load, start, seek, limit, stop, and the
 sound in blocks of PCM over the "feed" port to the audio worklet. So seeking, pausing, the
-length, the built-in plugins and the Analyzer work as with every other format. The runtime does
+length, the built-in plugins and the Visualizer work as with every other format. The runtime does
 that part; the plugin gives a player of the song:
 
 ```js

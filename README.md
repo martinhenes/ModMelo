@@ -85,7 +85,7 @@ Notes:
 | **Playlist** | rows with cover thumbnails, search, drag-to-reorder, saved playlists plus a built-in **♥ Favorites** list (filled with the heart in the player bar), multi-select (Ctrl/Cmd/Shift or selection mode) with a *Play · Play next · Remove* bar |
 | **Patterns** | tracker-style pattern view for modules: status bar (speed, tempo, BPM, order, row, voice count, time), order list (click = jump), the pattern with coloured columns (note, instrument, volume, effect) following playback, a VU meter per channel and the sample/instrument list; double-click a row to jump to it; click a channel header to mute it, and **Export ▾** saves the module without the muted channels (e.g. as stems) as WAV, FLAC, MP3 (CBR/VBR), Opus, AAC (.m4a), Ogg Vorbis, ALAC (.m4a) or AIFF, each with its own settings (bit depth, compression level, bitrate or quality, sample rate). For C64 music a **SID view** instead: oscilloscopes of the output and of each voice (click to mute), the tune's data and the live registers of every SID chip (note, frequency, pulse width, ADSR, waveform, control bits, filter) |
 | **Radio** | list of radios, channels, stream quality, the track now playing with cover and progress, Next / History / Requests tabs |
-| **Analyzer** | level and peak in dBFS, dominant pitch, stereo width, spectrum (20 Hz–20 kHz, log), L/R oscilloscope, VU meters |
+| **Visualizer** | level and peak in dBFS, dominant pitch, stereo width, spectrum (20 Hz–20 kHz, log), L/R oscilloscope, VU meters; the button in the top bar chooses the panels shown and the graphs' order, visualizer plugins included |
 | **Settings** | smooth pause, always on top, mini player, accent colour (5 colours), display density, VU meter in the control bar |
 
 ### Saving space
@@ -142,7 +142,7 @@ optionally the variables `SIGNPATH_PROJECT_SLUG` (default `ModMelo`) and `SIGNPA
 | ← / → | Seek by 5 s |
 | Ctrl/Cmd + ← / → | Previous / next track |
 | ↑ / ↓ | Volume |
-| 1 – 6 | Now Playing · Playlist · Patterns · Radio · Analyzer · Settings |
+| 1 – 6 | Now Playing · Playlist · Patterns · Radio · Visualizer · Settings |
 | Enter | Play the selected track |
 | Delete | Remove the selected tracks |
 | Ctrl/Cmd + A | Select all in the playlist |

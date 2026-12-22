@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **The Analyzer is now the Visualizer, and shows only what you choose.** The button with the sliders in the top
+  bar turns each panel on or off – readings, spectrum, oscilloscope, VU meter – and its arrows put the spectrum
+  above or below the oscilloscope. What is left fills the screen. The Hi-Fi theme takes the same choice, so its
+  gear opens the same window.
+- **Visualizer plugins as panels.** An imported visualizer (audioMotion, Wave Terrain) can be a panel of the
+  Visualizer, next to the spectrum or in its place, in the order you choose. The gear in its corner opens its
+  settings, the button below moves it into a window of its own and back. It runs only while you see it.
+- **Panel sizes of your own.** Drag the border between two graphs, or the one before the VU meter, to share the
+  space differently; a double click on a border brings the sizes back.
+
 ## 1.7.5 – 22 December 2026
 
 ### New

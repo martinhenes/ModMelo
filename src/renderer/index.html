@@ -70,6 +70,9 @@
         <svg><use href="#i-home"/></svg>
       </button>
       <div class="tb-title" id="viewTitle"><span data-i18n="nav.now">Now playing</span></div>
+      <button class="tb-btn no-drag hidden" id="btnVizPanels" title="Choose panels" data-i18n-title="tip.vizPanels">
+        <svg><use href="#i-sliders"/></svg>
+      </button>
       <label class="search no-drag" title="Search the playlist (Ctrl/Cmd+F)" data-i18n-title="tip.search">
         <svg><use href="#i-search"/></svg>
         <input type="search" id="searchInput" placeholder="Search…" data-i18n-placeholder="search.ph" spellcheck="false" />
@@ -106,8 +109,8 @@
         <svg><use href="#i-grid"/></svg><span class="nav-label"><span data-i18n="nav.pattern">Patterns</span></span>
         <span class="mod-dot hidden" id="patternDot"></span>
       </button>
-      <button class="nav-item" data-view="analyzer" title="Analyzer" data-i18n-title="nav.analyzer">
-        <svg><use href="#i-wave"/></svg><span class="nav-label"><span data-i18n="nav.analyzer">Analyzer</span></span>
+      <button class="nav-item" data-view="analyzer" title="Visualizer" data-i18n-title="nav.analyzer">
+        <svg><use href="#i-wave"/></svg><span class="nav-label"><span data-i18n="nav.analyzer">Visualizer</span></span>
       </button>
       <button class="nav-item" data-view="stats" title="Statistics" data-i18n-title="nav.stats">
         <svg><use href="#i-stats"/></svg><span class="nav-label"><span data-i18n="nav.stats">Statistics</span></span>
@@ -478,7 +481,7 @@
         <p class="st-empty muted hidden" id="stEmpty"></p>
       </section>
 
-      <!-- ---------- Analyzer ---------- -->
+      <!-- ---------- Visualizer (the view keeps its old id: analyzer) ---------- -->
       <section class="view" id="view-analyzer">
         <div class="scroll pad analyzer">
           <div class="card stats">

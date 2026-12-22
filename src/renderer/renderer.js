@@ -51,6 +51,8 @@ const state = {
     arComposer: false, // archive search by composer only
     arYear: '', // archive search only music of these years: '2026' or '1985-1990' ('' any year)
     arHist: [], // the last archive searches, newest first (AR_HIST_MAX)
+    vizPanels: null, // the Visualizer's panels shown, the graphs in their order (vizPanels; null = all)
+    vizSizes: null, // the Visualizer's borders dragged: { rows: { panel: share }, vu: px } (vizPanels)
     vizPopTop: {}, // { spec, scope }: the Analyzer's view in a window of its own stays on top
     vizPopBounds: {}, // { spec, scope }: [x, y, width, height] of that window last time (screen pixels)
     arHintSeen: false, // the archive's left / right click hint was dismissed
@@ -7181,6 +7183,308 @@ function atReducedRate(fn, win = window) {
 }
 
 // ---------------------------------------------------------------------------
+// The Visualizer screen's panels (the view keeps its old id, 'analyzer'): which of them it
+// shows and the graphs' order (state.settings.vizPanels: the ids shown, the graphs in their
+// order from the top; null = the built-in ones). The readings are a line at the top and the VU
+// meter a column on the right; the graphs share the height, the first one a bit more. A
+// panel left out is not drawn (isShown). The graphs are the spectrum, the oscilloscope and
+// each imported visualizer plugin ('ext:<id>': its page in the panel, extPlugins.syncPanels).
+// The Hi-Fi mode (hifi.js) takes the same choice: its VU meters for 'vu', its LCD for
+// 'stats'; its layout has the spectrum and the oscilloscope in their places and no plugins.
+// ---------------------------------------------------------------------------
+const VIZ_BUILTIN = ['stats', 'spec', 'scope', 'vu'];
+const VIZ_PANEL_EL = { stats: '#view-analyzer .stats', spec: '.spec-panel', scope: '.scope-panel-big', vu: '.vu-panel' };
+const VIZ_PANEL_LABEL = { stats: 'hifi.lcd', spec: 'hifi.spec', scope: 'hifi.scope', vu: 'hifi.vu' };
+const vizIsExt = (k) => k.startsWith('ext:');
+const vizIsGraph = (k) => k === 'spec' || k === 'scope' || vizIsExt(k);
+const vizPanels = {
+  // every panel there is: the built-in ones and the visualizer plugins imported
+  all() {
+    const ext = typeof extPlugins !== 'undefined' ? extPlugins.visualizers().map((v) => `ext:${v.id}`) : [];
+    return ['stats', 'spec', 'scope', ...ext, 'vu'];
+  },
+
+  // The panels chosen, in order. Nothing chosen yet: the built-in ones, less what the Hi-Fi
+  // mode of version 1.7.5 left out (state.settings.hifi)
+  list() {
+    const all = this.all();
+    const v = state.settings.vizPanels;
+    if (Array.isArray(v)) return v.filter((k, i) => typeof k === 'string' && all.includes(k) && v.indexOf(k) === i);
+    const h = state.settings.hifi || {};
+    return VIZ_BUILTIN.filter((k) => h[k === 'stats' ? 'lcd' : k] !== false);
+  },
+  // the panels on the screen: the Hi-Fi layout has no place for plugins
+  shown() {
+    return this.hifi() ? this.list().filter((k) => !vizIsExt(k)) : this.list();
+  },
+  graphs(list = this.list()) {
+    return list.filter(vizIsGraph);
+  },
+  hifi() {
+    return typeof hifiMode !== 'undefined' && hifiMode.on;
+  },
+  label(k) {
+    if (!vizIsExt(k)) return T(VIZ_PANEL_LABEL[k]);
+    const r = extPlugins.rec(k.slice(4));
+    return (r && r.name) || k.slice(4);
+  },
+  el(k) {
+    return vizIsExt(k) ? [...$$('.ext-panel')].find((e) => e.dataset.ext === k.slice(4)) : $(VIZ_PANEL_EL[k]);
+  },
+
+  // A panel for each visualizer plugin imported (its page comes in extPlugins.syncPanels)
+  ensureExt() {
+    const grid = $('.an-grid');
+    const vis = extPlugins.visualizers();
+    for (const e of $$('.ext-panel')) if (!vis.some((v) => v.id === e.dataset.ext)) e.remove();
+    vis.forEach((v, i) => {
+      let e = this.el(`ext:${v.id}`);
+      if (!e) {
+        e = document.createElement('div');
+        e.className = 'card an-panel ext-panel';
+        e.dataset.ext = v.id;
+        e.innerHTML =
+          '<div class="panel-h"><span class="ph-left"><span class="label-sm ext-name"></span></span>' +
+          '<button type="button" class="icon-btn ext-gear"><svg><use href="#i-gear"/></svg></button></div>' +
+          '<div class="ext-box"></div>' +
+          '<button type="button" class="icon-btn viz-pop-btn"><svg><use href="#i-popout"/></svg></button>' +
+          '<div class="viz-popped hidden"><span class="ext-popped"></span><button type="button" class="btn ext-back"><svg><use href="#i-popin"/></svg><span></span></button></div>';
+        e.querySelector('.ext-gear').addEventListener('click', () => extPlugins.openSettings(v.id));
+        // its window: the plugin's switch in Plugins is that window (toggle opens it within the click)
+        e.querySelector('.viz-pop-btn').addEventListener('click', () => extPlugins.toggle(v.id, true));
+        e.querySelector('.ext-back').addEventListener('click', () => extPlugins.toggle(v.id, false));
+        grid.appendChild(e);
+      }
+      e.style.gridArea = `ext${i}`;
+      e.querySelector('.ext-name').textContent = v.name;
+      const gear = e.querySelector('.ext-gear');
+      gear.title = T('ext.settings');
+      gear.setAttribute('aria-label', T('ext.settings'));
+      const pop = e.querySelector('.viz-pop-btn');
+      pop.title = T('an.popOut');
+      pop.classList.toggle('hidden', !vizPop.able);
+      e.querySelector('.ext-popped').textContent = T('an.popped');
+      e.querySelector('.ext-back').title = T('an.popInTip');
+      e.querySelector('.ext-back span').textContent = T('an.popIn');
+    });
+  },
+  area(k) {
+    if (!vizIsExt(k)) return k;
+    const e = this.el(k);
+    return e ? e.style.gridArea.split(' ')[0] : k;
+  },
+
+  apply() {
+    if (typeof extPlugins !== 'undefined') this.ensureExt();
+    const on = this.shown();
+    for (const k of this.all()) {
+      const e = this.el(k);
+      if (e) e.classList.toggle('an-off', !on.includes(k));
+    }
+    const g = this.graphs(on);
+    const vu = on.includes('vu');
+    const grid = $('.an-grid');
+    // the Hi-Fi mode has its VU meters above, not in the grid
+    grid.classList.toggle('hidden', !g.length && (!vu || this.hifi()));
+    this.layout();
+    if (typeof hifiMode !== 'undefined') hifiMode.applyParts();
+    if (typeof extPlugins !== 'undefined') extPlugins.syncPanels();
+  },
+
+  // ---- the sizes: the borders between the panels are dragged (bindResize) ----
+  // state.settings.vizSizes = { rows: { panel id: its share of the height }, vu: px }; a panel
+  // not dragged yet: the first graph 1, the others 0.7; the VU column 76 px (56 when narrow)
+  ROW_MIN: 90,
+  sizes() {
+    const z = this.draft || state.settings.vizSizes || {};
+    return { rows: z.rows && typeof z.rows === 'object' ? z.rows : {}, vu: Number.isFinite(z.vu) ? z.vu : 0 };
+  },
+  weight(k, i, z = this.sizes()) {
+    const w = z.rows[k];
+    return Number.isFinite(w) && w > 0 ? w : i ? 0.7 : 1;
+  },
+
+  // The grid's tracks for the panels shown and their sizes
+  layout() {
+    const grid = $('.an-grid');
+    const on = this.shown();
+    const g = this.graphs(on);
+    const vu = on.includes('vu');
+    const z = this.sizes();
+    const set = (k, v) => grid.style.setProperty(k, v);
+    if (z.vu) set('--vu-w', `${Math.round(z.vu)}px`);
+    else grid.style.removeProperty('--vu-w');
+    if (!g.length) {
+      set('--an-areas', '"vu"');
+      set('--an-rows', 'minmax(160px, 1fr)');
+      set('--an-cols', 'minmax(0, 1fr)');
+    } else {
+      set('--an-areas', g.map((k) => `"${this.area(k)}${vu ? ' vu' : ''}"`).join(' '));
+      // the default heights as before (the first graph at least 160 px); dragged: shares
+      const dragged = g.some((k) => Number.isFinite(z.rows[k]));
+      set('--an-rows', g.map((k, i) => (dragged ? `minmax(${this.ROW_MIN}px, ${this.weight(k, i, z).toFixed(4)}fr)` : i ? 'minmax(110px, .7fr)' : 'minmax(160px, 1fr)')).join(' '));
+      set('--an-cols', vu ? 'minmax(0, 1fr) var(--vu-w)' : 'minmax(0, 1fr)');
+    }
+  },
+
+  // Which border the pointer is on: a gap between two graphs (rows) or before the VU column
+  edgeAt(x, y) {
+    const grid = $('.an-grid');
+    if (this.hifi() || grid.classList.contains('hidden')) return null;
+    const on = this.shown();
+    const g = this.graphs(on).map((k) => ({ k, r: this.el(k).getBoundingClientRect() }));
+    const vuEl = on.includes('vu') && g.length ? $('.vu-panel') : null;
+    if (vuEl) {
+      const v = vuEl.getBoundingClientRect();
+      const right = Math.max(...g.map((o) => o.r.right));
+      if (x >= right - 2 && x <= v.left + 2 && y >= v.top && y <= v.bottom) return { kind: 'col', vu: v };
+    }
+    for (let i = 0; i + 1 < g.length; i++) {
+      const a = g[i].r;
+      const b = g[i + 1].r;
+      if (y >= a.bottom - 2 && y <= b.top + 2 && x >= a.left && x <= a.right) return { kind: 'row', a: g[i].k, b: g[i + 1].k, ra: a, rb: b, i };
+    }
+    return null;
+  },
+
+  bindResize() {
+    const grid = $('.an-grid');
+    let drag = null;
+    grid.addEventListener('pointermove', (e) => {
+      if (drag) return;
+      const edge = e.target === grid ? this.edgeAt(e.clientX, e.clientY) : null;
+      grid.style.cursor = edge ? (edge.kind === 'col' ? 'col-resize' : 'row-resize') : '';
+    });
+    grid.addEventListener('pointerleave', () => {
+      if (!drag) grid.style.cursor = '';
+    });
+    grid.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target !== grid) return;
+      const edge = this.edgeAt(e.clientX, e.clientY);
+      if (!edge) return;
+      e.preventDefault();
+      const z = this.sizes();
+      const g = this.graphs(this.shown());
+      // every graph gets its share now, so that the others keep their heights
+      const rows = { ...z.rows };
+      g.forEach((k, i) => {
+        rows[k] = this.weight(k, i, z);
+      });
+      if (edge.kind === 'row') {
+        // the shares follow the heights the two panels have now
+        const sum = rows[edge.a] + rows[edge.b];
+        const h = edge.ra.height + edge.rb.height;
+        rows[edge.a] = (sum * edge.ra.height) / h;
+        rows[edge.b] = sum - rows[edge.a];
+        drag = { ...edge, y0: e.clientY, sum, h, ha: edge.ra.height };
+      } else drag = { ...edge, x0: e.clientX, w0: edge.vu.width, max: Math.min(320, grid.clientWidth * 0.45) };
+      this.draft = { rows, vu: z.vu };
+      grid.setPointerCapture(e.pointerId);
+      document.documentElement.classList.add('viz-resizing');
+      document.documentElement.style.cursor = drag.kind === 'col' ? 'col-resize' : 'row-resize';
+    });
+    grid.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const d = this.draft;
+      if (drag.kind === 'row') {
+        const ha = Math.min(drag.h - this.ROW_MIN, Math.max(this.ROW_MIN, drag.ha + e.clientY - drag.y0));
+        d.rows[drag.a] = (drag.sum * ha) / drag.h;
+        d.rows[drag.b] = drag.sum - d.rows[drag.a];
+      } else d.vu = Math.min(drag.max, Math.max(40, drag.w0 - (e.clientX - drag.x0)));
+      this.layout();
+    });
+    const end = () => {
+      if (!drag) return;
+      drag = null;
+      document.documentElement.classList.remove('viz-resizing');
+      document.documentElement.style.cursor = '';
+      grid.style.cursor = '';
+      const d = this.draft;
+      this.draft = null;
+      setSetting('vizSizes', { rows: d.rows, vu: d.vu ? Math.round(d.vu) : 0 });
+    };
+    grid.addEventListener('pointerup', end);
+    grid.addEventListener('pointercancel', end);
+    // a double click on a border: the sizes it divides as at first
+    grid.addEventListener('dblclick', (e) => {
+      if (e.target !== grid) return;
+      const edge = this.edgeAt(e.clientX, e.clientY);
+      if (!edge) return;
+      const z = this.sizes();
+      if (edge.kind === 'col') setSetting('vizSizes', { rows: z.rows, vu: 0 });
+      else setSetting('vizSizes', { rows: {}, vu: z.vu });
+    });
+  },
+
+  // The window of the choice: a switch for each panel, arrows for the graphs' order
+  open() {
+    const old = $('#vizSet');
+    if (old) old.remove();
+    const d = document.createElement('dialog');
+    d.id = 'vizSet';
+    d.className = 'viz-set';
+    const render = (focus, k0) => {
+      const on = this.list();
+      const g = this.graphs(on);
+      const fixed = this.hifi();
+      // the graphs shown in their order, then the rest; the Hi-Fi layout: no plugins
+      const graphs = [...g, ...this.graphs(this.all()).filter((k) => !g.includes(k))].filter((k) => !fixed || !vizIsExt(k));
+      const row = (k, i) => {
+        const name = esc(this.label(k));
+        const shown = on.includes(k);
+        const mv = (dir, off) =>
+          `<button type="button" class="icon-btn fx-mv ${dir}" data-mv="${dir}" data-k="${esc(k)}" title="${esc(T(`fx.${dir}`))}" aria-label="${esc(T(`fx.${dir}`))}"${off ? ' disabled' : ''}><svg><use href="#i-chev"/></svg></button>`;
+        const moves = i === undefined || fixed ? '' : `<span class="fx-moves">${mv('up', !shown || i === 0)}${mv('down', !shown || i >= g.length - 1)}</span>`;
+        // one panel at least stays
+        const last = shown && on.length === 1;
+        const tag = vizIsExt(k) ? ` <span class="viz-set-tag">${esc(T('viz.plugin'))}</span>` : '';
+        return `<div class="set-row"><span class="set-label">${name}${tag}</span>${moves}<label class="switch"><input type="checkbox" data-k="${esc(k)}" aria-label="${name}"${shown ? ' checked' : ''}${last ? ' disabled' : ''} /><span></span></label></div>`;
+      };
+      const more = fixed ? '' : `<p class="viz-set-more"><button type="button" class="link-btn" data-more>${esc(T('viz.more'))}</button></p>`;
+      d.innerHTML = `<h3>${esc(T('viz.title'))}</h3><p class="muted tiny">${esc(T(fixed ? 'viz.hintHifi' : 'viz.hint'))}</p><div class="viz-set-list">${row('stats')}${graphs.map(row).join('')}${row('vu')}</div>${more}<div class="viz-set-btns"><button type="button" class="btn primary" data-close>${esc(T('hifi.done'))}</button></div>`;
+      // the control just used keeps the focus (or the row's other one, when it went disabled)
+      if (focus) (d.querySelector(`${focus}:not(:disabled)`) || d.querySelector(`[data-k="${CSS.escape(k0)}"]:not(:disabled)`))?.focus();
+    };
+    render();
+    document.body.appendChild(d);
+    d.addEventListener('change', (e) => {
+      const t = e.target.closest('input[data-k]');
+      if (!t) return;
+      const k = t.dataset.k;
+      const on = this.list().filter((x) => x !== k);
+      if (t.checked) on.push(k);
+      setSetting('vizPanels', on);
+      render(`input[data-k="${CSS.escape(k)}"]`, k);
+    });
+    d.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mv]');
+      if (b) {
+        const k = b.dataset.k;
+        const on = this.list();
+        const g = this.graphs(on);
+        const i = g.indexOf(k);
+        const j = i + (b.dataset.mv === 'up' ? -1 : 1);
+        if (i < 0 || j < 0 || j >= g.length) return;
+        [g[i], g[j]] = [g[j], g[i]];
+        setSetting('vizPanels', [...on.filter((x) => !vizIsGraph(x)), ...g]);
+        render(`[data-mv="${b.dataset.mv}"][data-k="${CSS.escape(k)}"]`, k);
+        return;
+      }
+      if (e.target.closest('[data-more]')) {
+        d.close();
+        setSetting('plugTab', 'external');
+        showView('plugins');
+        $('#plugTabs .tab[data-plug="external"]')?.click();
+        return;
+      }
+      if (e.target.closest('[data-close]') || e.target === d) d.close();
+    });
+    d.addEventListener('close', () => d.remove());
+    d.showModal();
+  }
+};
+
+// ---------------------------------------------------------------------------
 // The Analyzer's spectrum and oscilloscope in a window of their own: the button in the
 // panel's corner opens it, the one in the window's corner (or closing it) brings the view
 // back. window.open gives an empty page of this origin (in Tauri: main_window in main.rs
@@ -11604,6 +11908,8 @@ function showView(view) {
   $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
+  $('#btnVizPanels').classList.toggle('hidden', view !== 'analyzer');
+  extPlugins.syncPanels(); // a plugin's page in a panel runs only while the panel is seen
   $('#app').classList.remove('drawer-open');
   if (view === 'archives') archivesView.show();
   if (view === 'radio') {
@@ -11678,6 +11984,7 @@ function applySettings() {
   $('#setSmooth').checked = s.smoothAnim;
   $('#setSpecSpeed').value = String(s.specSpeed);
   vizApplySpeed();
+  vizPanels.apply();
   viz.accent = getComputedStyle(body).getPropertyValue('--accent').trim() || '#2f7bff';
   viz.specPeak = null;
   applyLayout();
@@ -12011,6 +12318,8 @@ function bindEvents() {
     runAction(b.dataset.action);
   }));
   $('#btnSidebar').addEventListener('click', toggleSidebar);
+  $('#btnVizPanels').addEventListener('click', () => vizPanels.open());
+  vizPanels.bindResize();
   $('#btnHome').addEventListener('click', goHome);
   $('#copyAudioLog').addEventListener('click', () => copyText(audioDiag.text()));
   $('#main').addEventListener('click', () => $('#app').classList.remove('drawer-open'));

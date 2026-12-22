@@ -61,8 +61,8 @@ Browse, search and play The Mod Archive, Modland, Aminet, scene.org, HVSC, Amiga
 DEMOSCENE AND GAME MUSIC RADIO
 SceneSat, Nectarine, CVGM, Arcade Radio, Rainwave, RPGamers, Radio PARALAX and more, each with what is playing now, the history and what comes next.
 
-ANALYZER
-Level, peak, tone and stereo width; 7 spectrum types, 7 oscilloscopes and 17 colour profiles – or your own gradient.
+VISUALIZER
+Level, peak, tone and stereo width; 7 spectrum types, 7 oscilloscopes and 17 colour profiles – or your own gradient. Show only the panels you want.
 
 MINI PLAYER AND THIN BAR
 Keep the music on screen in a small window with a spectrum, or in a one-line bar.
@@ -124,8 +124,8 @@ The Mod Archive, Modland, Aminet, scene.org, HVSC, Amiga Remix a Remix.Kwed.org:
 DEMOSCÉNICKÁ A HERNÍ RÁDIA
 SceneSat, Nectarine, CVGM, Arcade Radio, Rainwave, RPGamers, Radio PARALAX a další – s tím, co právě hraje, historií a tím, co přijde dál.
 
-ANALYZÉR
-Úroveň, špička, tón a šířka sterea; 7 typů spektra, 7 osciloskopů a 17 barevných profilů – nebo vlastní přechod.
+VIZUALIZACE
+Úroveň, špička, tón a šířka sterea; 7 typů spektra, 7 osciloskopů a 17 barevných profilů – nebo vlastní přechod. Zobrazíte jen panely, které chcete.
 
 MINI PŘEHRÁVAČ A TENKÁ LIŠTA
 Hudba na očích v malém okně se spektrem, nebo v liště na jeden řádek.
@@ -174,7 +174,7 @@ ModMelo is a free music player for tracker modules, chiptunes and ordinary audio
 To try it without own files:
 1. Archives (sidebar) → The Mod Archive → Most downloaded: a click plays a song; the Patterns view shows it as a tracker.
 2. Radio (sidebar) → SceneSat or CVGM → Listen.
-3. Analyzer (sidebar) shows the spectrum of what plays. The button at the top right of the window switches to the mini player.
+3. Visualizer (sidebar) shows the spectrum of what plays. The button at the top right of the window switches to the mini player.
 
 Third-party content: the app hosts no music. It plays the user's own files, and the public, free, non-commercial archives (The Mod Archive, Modland, Aminet, scene.org, the High Voltage SID Collection, Amiga Remix, Remix.Kwed.Org) and the stations' own public streams, through the same public web addresses their websites use. Songs are downloaded only when the user plays them, into the app's own cache.
 
