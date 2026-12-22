@@ -2211,6 +2211,9 @@ dialog input:focus { border-color: var(--accent); }
 .platform-android .set-row:has([data-action="mini"]),
 .platform-web .set-row:has(#setOnTop),
 .platform-web .set-row:has([data-action="mini"]) { display: none; }
+/* Home (Now playing): on the phone only, next to the menu button */
+#btnHome { display: none; }
+.platform-android #btnHome { display: grid; }
 .platform-android .topbar { -webkit-app-region: none; padding-left: 8px; padding-right: 8px; }
 .platform-android .app {
   height: 100dvh;
@@ -2704,7 +2707,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .ext-card { flex-direction: column; align-items: stretch; }
   .ext-act { justify-content: flex-end; }
 }
-.ext-overlay { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: var(--bg); padding-top: env(safe-area-inset-top); }
+/* Android: clear of the status and navigation bars (Capacitor's --safe-area-inset-*, as the app) */
+.ext-overlay { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: var(--bg); padding: var(--safe-area-inset-top, env(safe-area-inset-top)) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, env(safe-area-inset-bottom)) var(--safe-area-inset-left, 0px); }
 .ext-overlay header { flex: none; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); }
 .ext-overlay .ttl { flex: 1; min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ext-overlay .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -2796,3 +2800,20 @@ body.platform-darwin .am-icons { top: 48px; }
 .aw-check { width: 28px; height: 24px; padding: 0; background: #aaa; border: 2px solid; border-color: #fff #000 #000 #fff; }
 .aw-check.on::after { content: "✓"; font-weight: 700; }
 .ap-foot { margin-top: 2px; }
+
+/* Settings → About: the playback log for reports */
+.about-log { margin: 10px auto 0; display: block; }
+
+/* Hi-Fi mode (hifi.js): the parts of the Analyzer one can leave out, and its settings */
+html.hifi.hifi-no-vu .hifi-vu,
+html.hifi.hifi-no-lcd body .stats.hifi-lcd,
+html.hifi.hifi-no-spec body .spec-panel,
+html.hifi.hifi-no-scope body .scope-panel-big { display: none !important; }
+html.hifi.hifi-no-vu.hifi-no-lcd .hifi-bridge { display: none; }
+html.hifi.hifi-no-spec body .an-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "scope" !important; grid-template-rows: minmax(160px, 1fr) !important; }
+html.hifi.hifi-no-scope body .an-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "spec" !important; grid-template-rows: minmax(160px, 1fr) !important; }
+html.hifi.hifi-no-vu body .hifi-bridge { grid-template-columns: minmax(0, 1fr) !important; }
+.hifi-set { width: min(380px, calc(100vw - 32px)); padding: 18px 18px 14px; }
+.hifi-set h3 { margin: 0 0 4px; font-size: 16px; }
+.hifi-set .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; cursor: pointer; }
+.hifi-set-btns { display: flex; justify-content: flex-end; margin-top: 10px; }

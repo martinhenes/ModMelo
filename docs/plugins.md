@@ -9,7 +9,7 @@ page is `src/renderer/ext-boot.js`.
 
 Each plugin has a folder `plugins/<id>/`:
 
-- `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (1),
+- `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (1; 2 for a theme with `"layout": "hifi"`, which needs ModMelo 1.7.5),
   author, license, homepage, description (`{ en, cs, … }`), `main` (its code) and optionally
   `vendor` (a library put before it; the ES module `export` lines are taken out; a `LICENSE`
   next to it is published too).

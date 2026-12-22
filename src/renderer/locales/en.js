@@ -17,6 +17,7 @@ I18N.add('en', {
 
   // Tooltips
   'tip.sidebar': 'Collapse / expand panel',
+  'tip.home': 'Now playing',
   'tip.search': 'Search the playlist (Ctrl/Cmd+F)',
   'tip.pin': 'Always on top',
   'tip.mini': 'Mini player',
@@ -458,6 +459,7 @@ I18N.add('en', {
   'confirm.clear': 'Clear the whole playlist?',
 
   // Toasts
+  'app.backAgain': 'Press Back again to minimize',
   'toast.added': 'Added: {title}',
   'toast.addedN': { one: 'Added {n} track', other: 'Added {n} tracks' },
   'toast.cleared': 'Playlist cleared',
@@ -750,6 +752,15 @@ I18N.add('en', {
   'about.supportTitle': 'Enjoying ModMelo?',
   'about.supportText': 'ModMelo is free and made in my spare time. If you like it, you can support its development with a small donation.',
   'about.thanks': 'Thank you to everyone who supports the project! ♥',
+  'hifi.title': 'Hi-Fi Stereo System',
+  'hifi.hint': 'What the Analyzer shows',
+  'hifi.vu': 'VU meters',
+  'hifi.lcd': 'Readings (level, peak, tone, stereo)',
+  'hifi.spec': 'Spectrum',
+  'hifi.scope': 'Oscilloscope',
+  'hifi.done': 'Done',
+  'about.audioLog': 'Copy playback log',
+  'about.audioLogTip': 'For a report: what the sound did in the last minutes',
   'upd.check': "Check for updates",
   'upd.auto': "Download and install new versions by themselves",
   'upd.autoWeb': "Load a new version by itself",

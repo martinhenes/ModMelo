@@ -1,0 +1,19 @@
+{
+  "id": "copper",
+  "name": "Copper",
+  "type": "theme",
+  "version": "1.0.0",
+  "api": 1,
+  "author": "ModMelo",
+  "license": "MIT",
+  "main": "theme.css",
+  "description": {
+    "en": "The cracktros and demos of the Amiga: copper raster bars in every colour of the rainbow under the top bar, over the player and through the song that plays, a chrome logo, a starfield drifting behind the music, neon on black and the faint lines of a CRT. Everything moves slowly; with reduced motion on, nothing moves.",
+    "cs": "Cracktra a dema z Amigy: duhové copper raster bary pod horní lištou, nad přehrávačem i v řádku skladby, která hraje, chromové logo, hvězdné pole plující za hudbou, neon na černé a jemné řádky CRT obrazovky. Všechno se hýbe pomalu; se zapnutým omezením pohybu se nehýbe nic.",
+    "de": "Die Cracktros und Demos des Amiga: Copper-Rasterbalken in allen Farben des Regenbogens unter der oberen Leiste, über dem Player und im laufenden Song, ein Chrom-Logo, ein Sternenfeld hinter der Musik, Neon auf Schwarz und die feinen Linien eines Röhrenmonitors. Alles bewegt sich langsam; mit reduzierter Bewegung bewegt sich nichts."
+  },
+  "screenshots": [
+    { "src": "shots/1.jpg", "full": "shots/full/1.jpg", "alt": "The playlist: copper bars, chrome title, the song that plays in its own raster bar" },
+    { "src": "shots/2.jpg", "full": "shots/full/2.jpg", "alt": "Now playing over the starfield" }
+  ]
+}

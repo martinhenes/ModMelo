@@ -16,6 +16,7 @@ I18N.add('hu', {
 
   // Tooltips
   'tip.sidebar': 'Panel összecsukása / kibontása',
+  'tip.home': 'Most szól',
   'tip.search': 'Keresés a listában (Ctrl/Cmd+F)',
   'tip.pin': 'Mindig felül',
   'tip.mini': 'Minilejátszó',
@@ -454,6 +455,7 @@ I18N.add('hu', {
   'confirm.clear': 'Törlöd a teljes listát?',
 
   // Toasts
+  'app.backAgain': 'Nyomja meg újra a Vissza gombot a kis méretre állításhoz',
   'toast.added': 'Hozzáadva: {title}',
   'toast.addedN': { one: '{n} szám hozzáadva', other: '{n} szám hozzáadva' },
   'toast.cleared': 'Lista törölve',
@@ -746,6 +748,15 @@ I18N.add('hu', {
   'about.supportTitle': 'Tetszik a ModMelo?',
   'about.supportText': 'A ModMelo ingyenes, és a szabadidőmben készül. Ha tetszik az alkalmazás, egy kis adománnyal támogathatod a fejlesztését.',
   'about.thanks': 'Köszönöm mindenkinek, aki támogatja a projektet! ♥',
+  'hifi.title': 'Hi-Fi Stereo System',
+  'hifi.hint': 'Mit mutasson az Analizátor',
+  'hifi.vu': 'VU-mérők',
+  'hifi.lcd': 'Értékek (szint, csúcs, hang, sztereó)',
+  'hifi.spec': 'Spektrum',
+  'hifi.scope': 'Oszcilloszkóp',
+  'hifi.done': 'Kész',
+  'about.audioLog': 'Lejátszási napló másolása',
+  'about.audioLogTip': 'Hibajelentéshez: mit csinált a hang az utolsó percekben',
   'upd.check': "Frissítések keresése",
   'upd.auto': "Új verziók automatikus letöltése és telepítése",
   'upd.autoWeb': "Új verzió automatikus betöltése",

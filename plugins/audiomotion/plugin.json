@@ -2,7 +2,7 @@
   "id": "audiomotion",
   "name": "audioMotion",
   "type": "visualizer",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "api": 1,
   "author": "Henrique Avila Vianna (audioMotion-analyzer), ModMelo",
   "license": "AGPL-3.0-or-later",
@@ -10,9 +10,9 @@
   "vendor": "vendor/audioMotion-analyzer.js",
   "main": "main.js",
   "description": {
-    "en": "The high-resolution spectrum analyzer of audioMotion: octave bands, LED and luminance bars, radial and mirrored views, reflections, stereo layouts and many colour gradients.",
-    "cs": "Spektrální analyzátor audioMotion ve vysokém rozlišení: oktávová pásma, LED a svítící sloupce, kruhové a zrcadlové zobrazení, odrazy, stereo rozložení a mnoho barevných přechodů.",
-    "de": "Der hochauflösende Spektrumanalysator von audioMotion: Oktavbänder, LED- und Leuchtbalken, radiale und gespiegelte Ansichten, Reflexionen, Stereo-Layouts und viele Farbverläufe."
+    "en": "The high-resolution spectrum analyzer of audioMotion: octave bands, LED and luminance bars, radial and mirrored views, reflections, stereo layouts and many colour gradients. With all the variants of audioMotion’s own demos, among them three analyzers in one window. Animated backgrounds behind the spectrum that move with the bass: space, the sea at night, northern lights, plasma, a synthwave sunset and fire.",
+    "cs": "Spektrální analyzátor audioMotion ve vysokém rozlišení: oktávová pásma, LED a svítící sloupce, kruhové a zrcadlové zobrazení, odrazy, stereo rozložení a mnoho barevných přechodů. Se všemi variantami z vlastních dem audioMotion, mezi nimi tři analyzátory v jednom okně. Animovaná pozadí za spektrem, která se hýbou s basy: vesmír, noční moře, polární záře, plasma, synthwave západ slunce a oheň.",
+    "de": "Der hochauflösende Spektrumanalysator von audioMotion: Oktavbänder, LED- und Leuchtbalken, radiale und gespiegelte Ansichten, Reflexionen, Stereo-Layouts und viele Farbverläufe. Mit allen Varianten aus den Demos von audioMotion, darunter drei Analyzer in einem Fenster. Animierte Hintergründe hinter dem Spektrum, die sich mit dem Bass bewegen: Weltraum, das Meer bei Nacht, Polarlicht, Plasma, ein Synthwave-Sonnenuntergang und Feuer."
   },
   "screenshots": [
     {
@@ -39,6 +39,26 @@
       "src": "shots/5.jpg",
       "alt": "Line graph",
       "full": "shots/full/5.jpg"
+    },
+    {
+      "src": "shots/6.jpg",
+      "alt": "Demo: multiple instances, three analyzers in one window",
+      "full": "shots/full/6.jpg"
+    },
+    {
+      "src": "shots/7.jpg",
+      "alt": "Demo: radial inverse",
+      "full": "shots/full/7.jpg"
+    },
+    {
+      "src": "shots/8.jpg",
+      "alt": "Background: the sea at night",
+      "full": "shots/full/8.jpg"
+    },
+    {
+      "src": "shots/9.jpg",
+      "alt": "Background: synthwave sunset",
+      "full": "shots/full/9.jpg"
     },
     {
       "src": "shots/settings.jpg",

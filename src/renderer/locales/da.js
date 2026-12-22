@@ -16,6 +16,7 @@ I18N.add('da', {
 
   // Værktøjstip
   'tip.sidebar': 'Fold panelet sammen / ud',
+  'tip.home': 'Afspilles nu',
   'tip.search': 'Søg i playlisten (Ctrl/Cmd+F)',
   'tip.pin': 'Altid øverst',
   'tip.mini': 'Miniafspiller',
@@ -457,6 +458,7 @@ I18N.add('da', {
   'confirm.clear': 'Ryd hele playlisten?',
 
   // Beskeder
+  'app.backAgain': 'Tryk på Tilbage igen for at minimere',
   'toast.added': 'Tilføjet: {title}',
   'toast.addedN': { one: 'Tilføjede {n} nummer', other: 'Tilføjede {n} numre' },
   'toast.cleared': 'Playlisten er ryddet',
@@ -749,6 +751,15 @@ I18N.add('da', {
   'about.supportTitle': 'Kan du lide ModMelo?',
   'about.supportText': 'ModMelo er gratis og laves i min fritid. Hvis du kan lide det, kan du støtte udviklingen med en lille donation.',
   'about.thanks': 'Tak til alle, der støtter projektet! ♥',
+  'hifi.title': 'Hi-Fi Stereo System',
+  'hifi.hint': 'Hvad Analyzer viser',
+  'hifi.vu': 'VU-metre',
+  'hifi.lcd': 'Værdier (niveau, top, tone, stereo)',
+  'hifi.spec': 'Spektrum',
+  'hifi.scope': 'Oscilloskop',
+  'hifi.done': 'Færdig',
+  'about.audioLog': 'Kopiér afspilningslog',
+  'about.audioLogTip': 'Til en fejlrapport: hvad lyden gjorde de seneste minutter',
   'upd.check': "Søg efter opdateringer",
   'upd.auto': "Hent og installer nye versioner automatisk",
   'upd.autoWeb': "Indlæs en ny version automatisk",

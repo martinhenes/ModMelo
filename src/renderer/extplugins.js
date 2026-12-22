@@ -43,7 +43,9 @@
 */
 const EXT_INDEX = 'https://sampl.cz/modmelo/plugins/index.html';
 const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
-const EXT_API = 1;
+// 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js, ModMelo 1.7.5). A plugin of a
+// newer API stays on the list but is not imported (ext.tooNew).
+const EXT_API = 2;
 const extCodeKey = (id) => `modmelo.ext.${id}`;
 const EXT_ICON_GEAR =
   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -141,7 +143,7 @@ const extPlugins = {
         formats: Array.isArray(p.formats) ? p.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
         formatName: p.formatName ? String(p.formatName) : '',
         // a theme with a layout of its own, built into the player (amiga.js)
-        layout: p.layout === 'amiga' ? 'amiga' : '',
+        layout: ['amiga', 'hifi'].includes(p.layout) ? p.layout : '',
         src,
         sha256: p.sha256.toLowerCase()
       });
@@ -219,7 +221,7 @@ const extPlugins = {
     } else {
       const upd = listed && this.newer(listed.version, rec.version);
       if (upd) act += `<button type="button" class="btn" data-ext-update="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}>${esc(T('ext.update', { v: listed.version }))}</button>`;
-      if (p.type !== 'theme') act += `<button type="button" class="icon-btn" data-ext-settings="${esc(p.id)}" title="${esc(T('ext.settings'))}" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>`;
+      if (p.type !== 'theme' || rec.layout === 'hifi') act += `<button type="button" class="icon-btn" data-ext-settings="${esc(p.id)}" title="${esc(T('ext.settings'))}" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>`;
       act += `<button type="button" class="icon-btn" data-ext-remove="${esc(p.id)}" title="${esc(T('ext.remove'))}" aria-label="${esc(T('ext.remove'))}"><svg><use href="#i-trash"/></svg></button>`;
       act += `<label class="switch" title="${esc(T('ext.enable'))}"><input type="checkbox" data-ext-toggle="${esc(p.id)}"${rec.enabled ? ' checked' : ''} aria-label="${esc(T('ext.enable'))}" /><span></span></label>`;
     }
@@ -416,6 +418,7 @@ const extPlugins = {
     document.documentElement.classList.toggle('ext-theme', !!css);
     document.documentElement.dataset.theme = css ? on[0] : '';
     if (typeof amigaMode !== 'undefined') amigaMode.set(!!css && on[1].layout === 'amiga');
+    if (typeof hifiMode !== 'undefined') hifiMode.set(!!css && on[1].layout === 'hifi');
   },
 
   // ------------------------------------------------------------------ input plugins
@@ -509,6 +512,9 @@ const extPlugins = {
   },
 
   openSettings(id) {
+    // the Hi-Fi theme's settings belong to the player's own Hi-Fi mode (hifi.js)
+    const r = this.rec(id);
+    if (r && r.layout === 'hifi' && typeof hifiMode !== 'undefined') return hifiMode.openSettings();
     return this.open(id, 'settings');
   },
 

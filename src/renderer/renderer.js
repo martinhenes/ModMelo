@@ -4330,7 +4330,45 @@ function fadeTo(target, ms) {
   });
 }
 
+// Android, a phone or VoIP call (PlaybackService watches the audio mode): pause, keep the
+// music from starting again by itself during the call (the WebView did that after a few
+// minutes), and play on when the call is over if the call was what paused it.
+const callPause = {
+  on: false,
+  paused: false,
+  bound: false,
+  pauseAt: 0, // the media's last pause
+  userAt: 0, // the user's last pause (pausePlayback)
+  start() {
+    this.on = true;
+    // the WebView pauses its media for the ringing call by itself, a moment earlier
+    const justPaused = media.paused && Date.now() - this.pauseAt < 4000 && this.pauseAt > this.userAt + 300;
+    if (!this.bound) {
+      this.bound = true;
+      media.addEventListener('play', () => {
+        // started during a call, but not by the user's own tap: stop it again
+        const tap = navigator.userActivation && navigator.userActivation.isActive;
+        if (this.on && !tap) media.pause();
+        else if (this.on) this.paused = false;
+      });
+    }
+    if (!media.paused) {
+      this.paused = true;
+      pausePlayback();
+    } else if (justPaused && hasSource()) this.paused = true;
+  },
+  end() {
+    this.on = false;
+    if (this.paused) {
+      this.paused = false;
+      // togglePlay: a radio reconnects instead of playing the stale buffer
+      if (media.paused && hasSource()) togglePlay();
+    }
+  }
+};
+
 async function pausePlayback() {
+  callPause.userAt = Date.now();
   streamRetryReset(); // the listener stopped it: no reconnecting
   if (media.paused) return;
   if (state.settings.fade) {
@@ -6382,7 +6420,14 @@ function vizApplySpeed() {
 
 function vizEnsure() {
   if (viz.ctx) return;
-  const ctx = new AudioContext({ latencyHint: 'playback' });
+  // Android: 'interactive'. With 'playback' the WebView takes a big output buffer and, over
+  // Bluetooth (A2DP), renders ahead of what the speaker plays as soon as the audio thread has
+  // real work (a module): parts are thrown away and the music speeds up, slows down and skips
+  // notes (measured on a Motorola edge 50 ultra, Android 17: 'playback' ran 7–25 % ahead and
+  // gathered up to 12 s, 'interactive' stayed within 30 ms with the same load).
+  // 'interactive' is also what every web page gets by default in Chrome on Android. Numbers in
+  // between (40, 80 ms) were tried: the WebView suspended such a context by itself.
+  const ctx = new AudioContext({ latencyHint: api.platform === 'android' ? 'interactive' : 'playback' });
   viz.ctx = ctx;
   viz.an = ctx.createAnalyser();
   viz.an.fftSize = 8192;
@@ -6425,7 +6470,6 @@ const RESUME_KEY = 'modmelo-resume';
 const clockWatch = {
   samples: [],
   bad: 0,
-  tries: 0, // suspend / resume done for this trouble
   timer: 0,
 
   get on() {
@@ -6453,13 +6497,40 @@ const clockWatch = {
     return !!(c && c.state === 'running' && media && !media.paused && !media.seeking && hasSource());
   },
 
+  // Something should be heard: a song plays (the context may be stuck)
+  wanted() {
+    return !!(viz.ctx && media && !media.paused && !media.seeking && hasSource());
+  },
+
   tick() {
-    if (!this.running()) {
+    const c = viz.ctx;
+    // The sound stands while a song plays: the context suspended by the WebView, or its clock
+    // stopped (an output that did not start, mostly over Bluetooth). A few seconds happen when
+    // the output opens; after 8 s it is woken, after 16 s the audio starts afresh.
+    const ct = c ? c.currentTime : 0;
+    const stalled = this.wanted() && (c.state !== 'running' || ct === this.lastCt);
+    this.lastCt = ct;
+    if (stalled) {
+      this.stallSince ||= performance.now();
+      const stood = (performance.now() - this.stallSince) / 1000;
+      if (stood >= 8 && !this.woke) {
+        this.woke = true;
+        audioDiag.event(`watchdog: no sound for ${Math.round(stood)} s (context ${c.state}), waking it`);
+        c.resume().catch(() => {});
+      } else if (stood >= 16) {
+        this.stallSince = performance.now();
+        audioDiag.event(`watchdog: no sound for ${Math.round(stood)} s, restarting the audio`);
+        this.restart(0);
+      }
       this.reset();
-      this.tries = 0;
       return;
     }
-    const c = viz.ctx;
+    this.stallSince = 0;
+    this.woke = false;
+    if (!this.running()) {
+      this.reset();
+      return;
+    }
     const s = { p: performance.now() / 1000, c: c.currentTime };
     const h = this.samples;
     // a gap (the page was frozen, a seek, a new song) says nothing about the rate
@@ -6472,34 +6543,27 @@ const clockWatch = {
     const rate = (s.c - first.c) / (s.p - first.p);
     if (Math.abs(rate - 1) <= CLOCK_TOL) {
       this.bad = 0;
-      this.tries = 0;
       return;
     }
     // twice in a row (12 s) before anything is done
     if (++this.bad < 2) return;
     console.warn(`audio clock runs at ${rate.toFixed(3)}× real time`);
-    this.heal(rate);
+    audioDiag.event(`watchdog: clock at ${rate.toFixed(3)}×, restarting the audio`);
+    this.reset();
+    this.restart(rate);
   },
 
-  async heal(rate) {
-    this.reset();
-    const c = viz.ctx;
-    if (this.tries < 2) {
-      this.tries++;
-      try {
-        await c.suspend();
-        await new Promise((r) => setTimeout(r, 150));
-        await c.resume();
-      } catch {
-        /* the reload below */
-      }
-      patternView.clockOff = null;
+  // A fresh start of the audio, from the same place (at most once in 10 minutes). Suspending
+  // and resuming the context is not tried: over Bluetooth the WebView's output then often did
+  // not start again (resume() never finished) and the music stopped altogether.
+  restart(rate) {
+    const lastAt = Number(sessionStorage.getItem(`${RESUME_KEY}-at`)) || 0;
+    if (Date.now() - lastAt < 10 * 60 * 1000) {
+      audioDiag.event('watchdog: restarted less than 10 minutes ago, not again');
       return;
     }
-    // Suspend and resume did not help: a fresh start (at most once in 10 minutes)
-    const lastAt = Number(sessionStorage.getItem(`${RESUME_KEY}-at`)) || 0;
-    if (Date.now() - lastAt < 10 * 60 * 1000) return;
-    this.tries = 0;
+    patternView.clockOff = null;
+    audioDiag.save(); // before the page goes
     this.reload(rate);
   },
 
@@ -6532,8 +6596,159 @@ const clockWatch = {
     const track = state.playlist.find((t) => t.id === info.id) || (looseTrack && looseTrack.id === info.id ? looseTrack : null);
     if (!track) return;
     console.warn(`audio restarted (its clock ran at ${Number(info.rate).toFixed(3)}× real time)`);
+    audioDiag.event(`restarted by the watchdog (clock was ${Number(info.rate).toFixed(3)}×)`);
     await playTrack(track.id);
     if (state.currentId === track.id && info.t > 0 && !media.paused) media.currentTime = info.t;
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Playback log (Settings → About → Copy playback log): what the audio clock did, second by
+// second, around the moments the sound goes wrong on a phone (music that speeds up and slows
+// down, skips notes). Each second: the context's render clock and the speakers' clock
+// (getOutputTimestamp) against real time, how far rendering runs ahead of the speakers, PCM
+// dropouts. Events (sleep, wake, output changes, the watchdog, anomalies) are kept between
+// starts in localStorage; the per-second samples of the last 10 minutes only in memory.
+// ---------------------------------------------------------------------------
+const AUDIO_LOG_KEY = 'modmelo.audiolog';
+const audioDiag = {
+  samples: [],
+  events: [],
+  last: null,
+  timer: 0,
+  bad: { n: 0, at: 0, worst: 0 },
+
+  start() {
+    if (this.timer) return;
+    try {
+      this.events = JSON.parse(localStorage.getItem(AUDIO_LOG_KEY) || '[]');
+    } catch {
+      this.events = [];
+    }
+    this.event(`start ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '')}`);
+    document.addEventListener('visibilitychange', () => this.event(`page ${document.visibilityState}`));
+    window.addEventListener('pageshow', (e) => e.persisted && this.event('page restored'));
+    window.addEventListener('freeze', () => this.event('page frozen'));
+    window.addEventListener('resume', () => this.event('page resumed'));
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', () => this.event('output devices changed'));
+    }
+    this.timer = setInterval(() => this.tick(), 1000);
+  },
+
+  event(text) {
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const line = `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${d.toTimeString().slice(0, 8)} ${text}`;
+    this.events.push(line);
+    if (this.events.length > 400) this.events.splice(0, this.events.length - 400);
+    clearTimeout(this.saveT);
+    this.saveT = setTimeout(() => this.save(), 1000);
+  },
+
+  save() {
+    clearTimeout(this.saveT);
+    try {
+      localStorage.setItem(AUDIO_LOG_KEY, JSON.stringify(this.events));
+    } catch {
+      /* full: the log is not worth more */
+    }
+  },
+
+  // the context is made later (on the first sound): watch its state once it exists
+  watchCtx(c) {
+    if (!c || c.mmDiag) return;
+    c.mmDiag = true;
+    this.event(`audio context ${c.sampleRate} Hz, base latency ${Math.round((c.baseLatency || 0) * 1000)} ms`);
+    c.addEventListener('statechange', () => {
+      this.event(`audio context ${c.state}`);
+      // suspended by the WebView itself while playing (not by the watchdog): wake it again
+      if (c.state === 'suspended' && !media.paused) {
+        setTimeout(() => {
+          if (c.state === 'suspended' && !media.paused) {
+            this.event('audio context suspended while playing: resuming');
+            c.resume().catch(() => {});
+          }
+        }, 300);
+      }
+    });
+  },
+
+  engine() {
+    if (!hasSource()) return '-';
+    if (media === chip) return `chip:${chip.engineName}`;
+    if (media === tracker) return 'tracker';
+    return playingRadio() ? 'radio' : 'audio';
+  },
+
+  tick() {
+    const c = viz.ctx;
+    if (!c) return;
+    this.watchCtx(c);
+    const ot = c.getOutputTimestamp ? c.getOutputTimestamp() : null;
+    const s = {
+      p: performance.now() / 1000,
+      c: c.currentTime,
+      oc: ot && ot.contextTime,
+      op: ot && ot.performanceTime / 1000,
+      u: (chip.underruns || 0) + (tracker.underruns || 0),
+      st: c.state,
+      vis: document.visibilityState[0],
+      play: !media.paused,
+      out: Math.round((c.outputLatency || 0) * 1000)
+    };
+    const l = this.last;
+    this.last = s;
+    if (!l) return;
+    const dp = s.p - l.p;
+    s.dp = dp;
+    s.r = dp > 0 ? (s.c - l.c) / dp : 0; // render clock / real time
+    s.o = s.op && l.op && s.op > l.op ? (s.oc - l.oc) / (s.op - l.op) : null; // speakers' clock
+    s.ahead = s.oc != null ? s.c - s.oc : null; // rendered, not yet heard (s)
+    s.du = s.u - l.u;
+    const ps = c.playbackStats;
+    s.pu = ps ? ps.underrunEvents : null; // the WebView's own output dropouts (counted from the start)
+    s.dpu = ps && l.pu != null ? Math.max(0, s.pu - l.pu) : 0;
+    this.samples.push(s);
+    if (this.samples.length > 600) this.samples.shift();
+    // anomalies while something plays: summed up per 10 s, so the log stays readable
+    if (!s.play || s.st !== 'running' || dp > 3) return;
+    // rendering comes in bursts (±10 % a second is normal): its 5-second average counts, and
+    // the speakers' own clock, which should not move at all
+    const w = this.samples.slice(-5);
+    const avg = w.length === 5 && w.every((x) => x.play && x.dp < 3) ? (w[4].c - w[0].c + w[0].r * w[0].dp) / w.reduce((a, x) => a + x.dp, 0) : 1;
+    const off = Math.max(Math.abs(avg - 1), s.o != null ? Math.abs(s.o - 1) : 0);
+    // ahead: a steady lead is only latency; growing is the fault (sound thrown away)
+    const grew = w.length === 5 && s.ahead != null && w[0].ahead != null ? s.ahead - w[0].ahead : 0;
+    const wrong = off > 0.03 || s.du > 0 || grew > 0.25;
+    if (wrong) {
+      if (!this.bad.n) this.bad.at = Date.now();
+      this.bad.n++;
+      this.bad.worst = Math.max(this.bad.worst, off);
+      this.bad.du = (this.bad.du || 0) + s.du;
+      this.bad.ahead = Math.max(this.bad.ahead || 0, s.ahead || 0);
+    }
+    if (this.bad.n && Date.now() - this.bad.at >= 10000) {
+      const b = this.bad;
+      this.event(`WRONG ${b.n}/10 s (${this.engine()}, ${s.vis === 'v' ? 'visible' : 'hidden'}): clock off ${Math.round(b.worst * 100)} %, dropouts ${b.du}, ahead ${Math.round(b.ahead * 1000)} ms`);
+      this.bad = { n: 0, at: 0, worst: 0 };
+    }
+  },
+
+  text() {
+    const c = viz.ctx;
+    const head = [
+      `ModMelo ${(appInfo && appInfo.version) || ''} ${api.platform}`,
+      navigator.userAgent,
+      c ? `context ${c.sampleRate} Hz, ${c.state}, base ${Math.round((c.baseLatency || 0) * 1000)} ms, output ${Math.round((c.outputLatency || 0) * 1000)} ms` : 'no audio context',
+      c && c.playbackStats ? `output dropouts ${c.playbackStats.underrunEvents} (${Math.round(c.playbackStats.underrunDuration * 1000)} ms) in ${Math.round(c.playbackStats.totalDuration)} s` : '',
+      `now: ${this.engine()}, ${media.paused ? 'paused' : 'playing'}`
+    ];
+    const f = (v, d = 3) => (v == null ? '-' : v.toFixed(d));
+    const rows = this.samples.slice(-180).map((s) =>
+      [new Date(performance.timeOrigin + s.p * 1000).toTimeString().slice(0, 8), s.vis, s.play ? 'P' : '-', s.st[0], f(s.dp, 2), f(s.r), f(s.o), s.ahead == null ? '-' : Math.round(s.ahead * 1000), s.du, s.dpu || 0, s.out].join(' ')
+    );
+    return [...head, '', '== events', ...this.events.slice(-150), '', '== last 3 min: time vis play state dt render speakers ahead(ms) pcm-dropouts output-dropouts outlat(ms)', ...rows].join('\n');
   }
 };
 
@@ -11287,8 +11502,103 @@ function bindPlugTabs() {
   }));
 }
 
+// Android Back (MainActivity.java asks window.modmeloBack): one step back inside the app —
+// a plugin overlay, a dialog, a popup or menu (whatever Escape closes), the search, then the
+// views visited before. With nothing left, a first Back shows a hint and a second one within
+// 2 s sends the app to the background ('handled' | 'hint' | 'minimize').
+const backNav = { stack: [], going: false, hintAt: 0 };
+
+// whether Escape changed something on the page (a popup or menu closed)
+function backByEscape() {
+  const seen = new Map();
+  const mo = new MutationObserver(() => {});
+  mo.observe(document.body, { attributes: true, attributeOldValue: true, childList: true, subtree: true, attributeFilter: ['class', 'open', 'hidden', 'style'] });
+  const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+  const recs = mo.takeRecords();
+  mo.disconnect();
+  for (const r of recs) {
+    if (r.type === 'childList') {
+      if (r.removedNodes.length) return true;
+      continue;
+    }
+    const k = r.target;
+    if (!seen.has(k)) seen.set(k, new Map());
+    const m = seen.get(k);
+    if (!m.has(r.attributeName)) m.set(r.attributeName, r.oldValue);
+  }
+  for (const [el, m] of seen) for (const [a, old] of m) if (el.getAttribute(a) !== old) return true;
+  return false;
+}
+
+// Home (Android top bar): close what is open over the page and go to Now playing; Back
+// from there leaves the app (twice), as from the first screen
+function goHome() {
+  document.querySelectorAll('.ext-overlay .x').forEach((x) => x.click());
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  for (let i = 0; i < 5 && backByEscape(); i++);
+  backNav.going = true;
+  try {
+    showView('now');
+  } finally {
+    backNav.going = false;
+  }
+  backNav.stack = [];
+}
+
+window.modmeloBack = () => {
+  try {
+    const ov = [...document.querySelectorAll('.ext-overlay')].pop();
+    if (ov) {
+      ov.querySelector('.x').click();
+      return 'handled';
+    }
+    const dlg = [...document.querySelectorAll('dialog[open]')].pop();
+    if (dlg) {
+      const ev = new Event('cancel', { cancelable: true });
+      if (dlg.dispatchEvent(ev)) dlg.close();
+      return 'handled';
+    }
+    if (backByEscape()) return 'handled';
+    const search = $('#searchInput');
+    if (state.filter || (search && search.value)) {
+      search.value = '';
+      state.filter = '';
+      search.blur();
+      renderPlaylist();
+      return 'handled';
+    }
+    while (backNav.stack.length) {
+      const v = backNav.stack.pop();
+      if (v !== state.view && VIEW_TITLES[v]) {
+        backNav.going = true;
+        try {
+          showView(v);
+        } finally {
+          backNav.going = false;
+        }
+        return 'handled';
+      }
+    }
+  } catch (e) {
+    console.warn('back', e);
+  }
+  const now = Date.now();
+  if (now - backNav.hintAt < 2000) {
+    backNav.hintAt = 0;
+    return 'minimize';
+  }
+  backNav.hintAt = now;
+  toast(T('app.backAgain'));
+  return 'hint';
+};
+
 function showView(view) {
   if (!VIEW_TITLES[view]) return;
+  if (!backNav.going && state.view !== view) {
+    backNav.stack.push(state.view);
+    if (backNav.stack.length > 30) backNav.stack.shift();
+  }
   state.view = view;
   tracker.post('posRate', { val: trackerPosRate() });
   $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
@@ -11701,6 +12011,8 @@ function bindEvents() {
     runAction(b.dataset.action);
   }));
   $('#btnSidebar').addEventListener('click', toggleSidebar);
+  $('#btnHome').addEventListener('click', goHome);
+  $('#copyAudioLog').addEventListener('click', () => copyText(audioDiag.text()));
   $('#main').addEventListener('click', () => $('#app').classList.remove('drawer-open'));
   window.addEventListener('resize', applyLayout);
   $('#btnMini').addEventListener('click', () => api.setMini(!state.mini));
@@ -11813,6 +12125,7 @@ function bindEvents() {
   };
   on('play', onPlayState);
   on('pause', onPlayState);
+  on('pause', () => (callPause.pauseAt = Date.now()));
   on('playing', () => {
     setLoading(false);
     streamPlaying();
@@ -12313,7 +12626,9 @@ function bindEvents() {
   // Android notification / lock screen / headset buttons
   if (api.onMediaAction) {
     api.onMediaAction((action) => {
-      if (action === 'play') togglePlay();
+      if (action === 'call') callPause.start();
+      else if (action === 'callend') callPause.end();
+      else if (action === 'play') togglePlay();
       else if (action === 'pause') pausePlayback();
       else if (action === 'toggle') togglePlay();
       else if (action === 'next') next(false);
@@ -12385,6 +12700,7 @@ async function init() {
   syncView.init();
   folderSync.init();
   clockWatch.start();
+  audioDiag.start();
   clockWatch.resume();
   // Mac App Store build, after an import: ask for the folders of its local songs
   const ask = state.settings.accessAsk;

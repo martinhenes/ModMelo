@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.7.5 – 22 December 2026
+
+### New
+
+- **Hi-Fi Stereo System**, a theme among the external plugins (Plugins → External plugins → Themes). The player
+  as a stereo system of the hi-fi era: a brushed aluminium front, dark panels with a teal glow, chrome keys and a
+  big volume knob (drag it, turn the mouse wheel or use the arrow keys; a double click mutes). The Analyzer gets two
+  analogue VU meters with real needle ballistics, its readings on an LCD strip and LED bars. The gear on the
+  theme's card chooses what the Analyzer shows: VU meters, readings, spectrum, oscilloscope.
+- **Android: Back goes back.** Back (the key or the swipe) closes what is open – a plugin's window, a dialog, a
+  menu, the side menu, the search – and then returns to the screens you came from. With nowhere left to go, a hint
+  shows; Back again within two seconds sends ModMelo to the background and the music plays on.
+- **Android: a Home button** in the top bar: it closes what is open and goes to Now playing.
+- **Playback log** (Settings → About → Copy playback log): what the sound did in the last minutes, second by second,
+  for a report when playback goes wrong.
+- The external plugin list also has **Copper** (a demoscene theme with copper bars and a starfield), and
+  **audioMotion 1.2** with every variant of audioMotion's own demos and animated backgrounds that move with the bass.
+
+### Fixed
+
+- **Android: music that sped up, slowed down and skipped notes**, mostly over Bluetooth speakers and headphones and
+  after the phone had been asleep. The player asked the system for a big output buffer, which over Bluetooth
+  rendered ahead of what the speaker played and threw parts away; it now uses the short one every web page gets.
+  The audio watchdog no longer suspends and resumes the sound (over Bluetooth it could stop the music for good):
+  a stalled output is woken, and if that does not help the sound starts afresh from the same place.
+- **Android: phone calls.** The music pauses for a call, no longer starts again in the middle of it, and plays on
+  when the call is over (unless you had paused it yourself).
+- **Android: external plugins could not be imported** ("does not match the list"): the download lost the file's
+  last line break. A plugin's window no longer reaches under the navigation bar.
+
 ## 1.7.4 – 22 December 2026
 
 ### New

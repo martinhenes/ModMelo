@@ -1,0 +1,382 @@
+/* ==========================================================================
+   ModMelo theme: Hi-Fi Stereo System
+   The player as a stereo system of the hi-fi era: a brushed aluminium front, dark recessed
+   panels with a teal glow, chrome buttons, two analogue VU meters, LCD readings and a big
+   volume knob. The meters, readings panel and knob come from the player itself (hifi.js,
+   "layout": "hifi"); this file is the look. Everything is drawn, no pictures.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- palette */
+html.ext-theme body {
+  --hf-teal: #2ef2d2;
+  --hf-teal-2: #8ffbea;
+  --hf-glow: rgba(46, 242, 210, .55);
+  --hf-panel: #0b0e10;
+  --hf-panel-2: #111518;
+  --hf-metal: linear-gradient(180deg, #d7dadd 0%, #b7bbbf 18%, #a2a6ab 50%, #b9bdc1 82%, #8f9398 100%);
+  --hf-brush: repeating-linear-gradient(90deg, rgba(255, 255, 255, .05) 0 1px, rgba(0, 0, 0, .045) 1px 2px, rgba(255, 255, 255, 0) 2px 4px);
+  --hf-chrome: linear-gradient(180deg, #fbfbfc 0%, #d9dcdf 45%, #b4b8bc 55%, #e6e8ea 100%);
+  --hf-lcd: "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --bg: var(--hf-panel);
+  --panel: var(--hf-panel-2);
+  --panel-2: #161b1f;
+  --hover: #1b2226;
+  --active: #20292e;
+  --line: #22292d;
+  --line-2: #2c353a;
+  --text: #e9eef0;
+  --text-2: #a8b2b7;
+  --text-3: #6e7a80;
+  --accent: var(--hf-teal);
+  --accent-2: var(--hf-teal-2);
+  --accent-soft: rgba(46, 242, 210, .12);
+  --on-accent: #04110f;
+  --ok: var(--hf-teal);
+  --warn: #ffd24a;
+  --heart: #ff5470;
+  --radius: 8px;
+  --radius-sm: 6px;
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------- the aluminium front */
+html.ext-theme body,
+html.ext-theme body .app {
+  background: var(--hf-brush), var(--hf-metal);
+}
+html.ext-theme body .app { gap: 10px; padding: 0 12px 12px; }
+html.ext-theme body.mini .app,
+html.ext-theme body.strip .app { padding: 0; gap: 0; }
+
+/* dark panels sunk into the front, each with a chrome rim */
+html.ext-theme body .sidebar,
+html.ext-theme body .main {
+  background: linear-gradient(180deg, #14191c, #0a0d0f);
+  border: 1px solid #1b1f22;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 3px #c9ccd0,
+    0 0 0 4px #7d8186,
+    inset 0 2px 10px rgba(0, 0, 0, .8),
+    0 6px 14px rgba(0, 0, 0, .25);
+  overflow: hidden;
+}
+html.ext-theme body .main { margin: 4px 4px 4px 0; }
+html.ext-theme body .sidebar { margin: 4px 0 4px 4px; }
+
+/* ---------------------------------------------------------------- the maker's plate (top bar) */
+html.ext-theme body .topbar {
+  background: transparent;
+  border: 0;
+  height: var(--tb-h);
+  color: #1d2124;
+}
+html.hifi body { --tb-h: 64px; }
+html.hifi body.platform-darwin .topbar { padding-left: 80px; }
+html.hifi body .topbar #viewTitle { display: none; }
+html.ext-theme body .topbar .tb-btn,
+html.ext-theme body .topbar .icon-btn { color: #2b3034; }
+html.ext-theme body .topbar .search {
+  background: linear-gradient(180deg, #0b0e10, #161b1f);
+  border: 1px solid #5d6266;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, .8), 0 1px 0 rgba(255, 255, 255, .5);
+  color: var(--text);
+}
+.hifi-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.hifi-brand { display: flex; flex-direction: column; line-height: 1; }
+.hifi-brand b {
+  font: italic 900 28px/1 "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -.02em;
+  color: #15181a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 -1px 0 rgba(0, 0, 0, .25);
+}
+.hifi-brand span { font: 600 10.5px/1.6 "Helvetica Neue", Arial, sans-serif; letter-spacing: .14em; color: #2c3135; }
+.hifi-series {
+  flex: 1;
+  font: italic 600 12px "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: .5em;
+  color: #2a2f33;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .6);
+}
+.hifi-series i { font-style: italic; }
+.hifi-system {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 11px "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: .12em;
+  color: #2a2f33;
+  margin-right: 8px;
+}
+.hifi-sysbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; }
+.hifi-sysbars i { width: 3px; background: #2a2f33; }
+.hifi-sysbars i:nth-child(1) { height: 4px; }
+.hifi-sysbars i:nth-child(2) { height: 6px; }
+.hifi-sysbars i:nth-child(3) { height: 8px; }
+.hifi-sysbars i:nth-child(4) { height: 10px; }
+.hifi-sysbars i:nth-child(5) { height: 13px; }
+.hifi-sysbars i:nth-child(6) { height: 15px; }
+.hifi-sysbars i:nth-child(7) { height: 18px; }
+
+/* ---------------------------------------------------------------- sidebar */
+html.ext-theme body .brand { display: none; }
+html.ext-theme body .nav-item { color: #dfe5e8; font-size: 14.5px; border: 1px solid transparent; }
+html.ext-theme body .nav-item svg { color: #c6ced2; }
+html.ext-theme body .nav-item:hover { background: rgba(255, 255, 255, .05); }
+html.ext-theme body .nav-item.active {
+  background: linear-gradient(180deg, rgba(46, 242, 210, .32), rgba(46, 242, 210, .12));
+  border-color: rgba(46, 242, 210, .8);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(46, 242, 210, .35), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+html.ext-theme body .nav-item.active svg { color: #fff; }
+html.ext-theme body .nav-section { color: var(--text-3); letter-spacing: .12em; }
+
+/* ---------------------------------------------------------------- panels and readings */
+html.ext-theme body .card {
+  background: linear-gradient(180deg, #0d1113, #080a0b);
+  border: 1px solid #262d31;
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .04);
+}
+html.ext-theme body .label-sm,
+html.ext-theme body .panel-h .label-sm { color: #c7d0d4; letter-spacing: .1em; text-transform: uppercase; }
+html.ext-theme body .stat-val,
+html.ext-theme body .mono,
+html.ext-theme body .time {
+  font-family: var(--hf-lcd);
+  font-style: italic;
+}
+html.ext-theme body .stat-val { color: var(--hf-teal) !important; text-shadow: 0 0 8px var(--hf-glow); }
+html.ext-theme body .scope-panel-big canvas,
+html.ext-theme body .an-panel canvas { background: #050808; }
+
+/* the meter bridge: two VU meters beside the LCD panel */
+.hifi-bridge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 12px;
+  flex: none;
+}
+.hifi-vu {
+  position: relative;
+  aspect-ratio: 2 / 1.05;
+  min-height: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2b3034, #0e1113);
+  box-shadow: inset 0 0 0 1px #3a4146, inset 0 2px 8px rgba(0, 0, 0, .9), 0 0 0 2px #101315;
+}
+.hifi-vu canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 6px;
+  box-shadow: inset 0 0 18px rgba(80, 40, 0, .5), 0 0 0 2px #050607;
+}
+html.hifi body .vu-panel { display: none; }
+html.hifi body .an-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); grid-template-areas: "spec scope"; grid-template-rows: minmax(200px, 1fr); }
+html.hifi body .stats.hifi-lcd {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  align-content: stretch;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #081012, #040708);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #29333a, inset 0 2px 10px rgba(0, 0, 0, .9);
+}
+html.hifi body .hifi-lcd .stat {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 10px;
+  border-right: 1px solid #1f2a2e;
+  border-bottom: 1px solid #1f2a2e;
+}
+html.hifi body .hifi-lcd .stat:nth-child(2n) { border-right: 0; }
+html.hifi body .hifi-lcd .stat:nth-child(n + 3) { border-bottom: 0; }
+html.hifi body .hifi-lcd .label-sm { color: #dfe7ea; font-size: 11px; }
+html.hifi body .hifi-lcd .stat-val { font-size: 20px; line-height: 1.05; }
+html.hifi body .hifi-lcd .stat-unit { color: var(--hf-teal); font-family: var(--hf-lcd); font-style: italic; font-size: 12px; opacity: .85; }
+html.hifi body .hifi-lcd .stat:has(#stLevel),
+html.hifi body .hifi-lcd .stat:has(#stPeak),
+html.hifi body .hifi-lcd .stat:has(#stWidth) { flex-wrap: wrap; }
+.hifi-wbar { display: flex; gap: 2px; height: 8px; width: 100%; max-width: 120px; }
+.hifi-wbar i { flex: 1; background: rgba(46, 242, 210, .14); }
+.hifi-wbar i.on { background: var(--hf-teal); box-shadow: 0 0 5px var(--hf-glow); }
+
+/* ---------------------------------------------------------------- buttons */
+html.ext-theme body .btn,
+html.ext-theme body .vs-btn,
+html.ext-theme body .tab,
+html.ext-theme body .segmented button {
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+html.ext-theme body .vs-btn,
+html.ext-theme body .segmented button,
+html.ext-theme body .btn:not(.primary) {
+  background: linear-gradient(180deg, #2a3135, #15191c);
+  border: 1px solid #39434a;
+  color: #dfe7ea;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+html.ext-theme body .btn.primary,
+html.ext-theme body .segmented button.active {
+  background: linear-gradient(180deg, rgba(46, 242, 210, .3), rgba(46, 242, 210, .1));
+  border: 1px solid var(--hf-teal);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(46, 242, 210, .35);
+}
+
+/* ---------------------------------------------------------------- the transport (player bar) */
+html.ext-theme body .player {
+  background: transparent;
+  border: 0;
+}
+html.ext-theme body .player .pl-now,
+html.ext-theme body .player .pl-seek {
+  background: linear-gradient(180deg, #0b1012, #060809);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #2a3338, inset 0 2px 8px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .5);
+}
+html.ext-theme body .player .pl-now { padding: 6px 10px; }
+html.ext-theme body .player .pl-seek { padding: 4px 12px; }
+html.ext-theme body .player .pl-title { color: var(--hf-teal); font-family: var(--hf-lcd); font-style: italic; text-shadow: 0 0 8px var(--hf-glow); }
+html.ext-theme body .player .time { color: var(--hf-teal); }
+/* the chrome keys */
+html.ext-theme body .player .pl-controls .icon-btn,
+html.ext-theme body .player .play-btn {
+  width: 52px;
+  height: 36px;
+  border-radius: 7px;
+  background: var(--hf-chrome);
+  border: 1px solid #5b5f63;
+  color: #23272a;
+  box-shadow: inset 0 1px 0 #fff, 0 2px 0 #6c7074, 0 3px 6px rgba(0, 0, 0, .35);
+}
+html.ext-theme body .player .pl-controls .icon-btn:active,
+html.ext-theme body .player .play-btn:active { transform: translateY(2px); box-shadow: inset 0 1px 0 #fff, 0 0 0 #6c7074, 0 1px 2px rgba(0, 0, 0, .35); }
+html.ext-theme body .player .pl-controls .icon-btn.on { color: #0b6e60; }
+/* play / pause: lit from inside */
+html.ext-theme body .player .play-btn {
+  width: 64px;
+  background: linear-gradient(180deg, #1c3330, #0b1614);
+  border-color: #0d1a18;
+  color: var(--hf-teal);
+  box-shadow: inset 0 0 0 1px rgba(46, 242, 210, .5), inset 0 0 14px rgba(46, 242, 210, .35), 0 2px 0 #3c4044, 0 3px 6px rgba(0, 0, 0, .35);
+}
+html.ext-theme body .player .play-btn svg { filter: drop-shadow(0 0 4px var(--hf-glow)); }
+
+/* seek and volume slider: a lit track in a dark tray */
+html.ext-theme body input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--hf-teal) var(--p), #1d2428 var(--p));
+  box-shadow: 0 0 6px rgba(46, 242, 210, .3);
+}
+html.ext-theme body input[type="range"]::-webkit-slider-thumb {
+  background: radial-gradient(circle at 40% 35%, #fff, #8ffbea 45%, #1fb9a0);
+  box-shadow: 0 0 8px var(--hf-glow);
+}
+
+/* ---------------------------------------------------------------- the volume knob */
+html.hifi body #volumeBar { display: none; }
+.hifi-knob {
+  --hk: 0deg;
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  background: radial-gradient(circle at 50% 50%, #1a1d1f 58%, #0b0d0e 60%, #3a3f43 66%, #15181a 70%);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .45), 0 0 0 1px #6c7074;
+}
+.hifi-knob:focus-visible { box-shadow: 0 0 0 2px var(--hf-teal), 0 3px 8px rgba(0, 0, 0, .45); }
+.hk-cap {
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  transform: rotate(var(--hk));
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 45%),
+    conic-gradient(from 0deg, #f4f5f6, #9da1a5, #eceef0, #8e9296, #f4f5f6, #a5a9ad, #eceef0, #8e9296, #f4f5f6);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35), inset 0 -3px 6px rgba(0, 0, 0, .25);
+}
+.hk-mark { position: absolute; left: 50%; top: 5px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; background: #1b1e20; }
+.hifi-knob.muted .hk-mark { background: #c0161b; }
+
+/* ---------------------------------------------------------------- menus, toasts */
+html.ext-theme body .ctx-menu,
+html.ext-theme body .engine-pop,
+html.ext-theme body dialog,
+html.ext-theme body .toast {
+  background: #0d1113;
+  border: 1px solid #39434a;
+  box-shadow: 0 0 0 1px #000, 0 12px 30px rgba(0, 0, 0, .6);
+}
+
+/* ---------------------------------------------------------------- narrower windows and phones */
+@media (max-width: 1000px) {
+  .hifi-series { display: none; }
+  .hifi-bridge { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* below the meters: one slim strip of four readings */
+  html.hifi body .stats.hifi-lcd { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto; padding: 4px 6px; }
+  html.hifi body .hifi-lcd .stat { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; padding: 2px 6px; border-bottom: 0 !important; border-right: 1px solid #1f2a2e !important; }
+  html.hifi body .hifi-lcd .stat:last-child { border-right: 0 !important; }
+  html.hifi body .hifi-lcd .stat .label-sm { width: 100%; text-align: center; font-size: 10px; }
+  html.hifi body .hifi-lcd .stat-val { font-size: 16px; }
+  html.hifi body .hifi-lcd .stat-unit { font-size: 10.5px; }
+  .hifi-wbar { height: 5px; max-width: none; }
+}
+@media (max-width: 700px) {
+  html.hifi body { --tb-h: 52px; }
+  .hifi-system { display: none; }
+  .hifi-brand b { font-size: 22px; }
+  html.ext-theme body .app { padding: 0 6px 6px; gap: 6px; }
+  html.hifi body .an-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "spec" "scope"; grid-template-rows: minmax(160px, 1fr) minmax(120px, .7fr); }
+  .hifi-knob { width: 48px; height: 48px; }
+  html.ext-theme body .player .pl-controls .icon-btn { width: 44px; height: 34px; }
+  html.ext-theme body .player .play-btn { width: 52px; }
+}
+
+/* the small keys at the right end of the player bar, engraved into the metal */
+html.ext-theme body .player .pl-right .icon-btn { color: #2b3034; }
+html.ext-theme body .player .pl-right .icon-btn:hover { color: #000; background: rgba(0, 0, 0, .06); }
+html.ext-theme body .player .pl-right .fav-btn.on { color: var(--heart); }
+
+/* the readings stay on small screens too: they are the LCD panel of the meter bridge */
+html.hifi body .stats.hifi-lcd { display: grid !important; }
+/* the hidden drawer (phones): no rim showing at the edge */
+html.ext-theme body .app.drawer:not(.drawer-open) .sidebar { box-shadow: none; border-color: transparent; }
+@media (max-width: 700px) {
+  html.hifi body .hifi-lcd .stat { padding: 2px 3px; }
+  html.hifi body .hifi-lcd .stat-val { font-size: 14px; }
+}
+
+/* the meters keep the size of a real one: wider windows give them room around, not more size */
+.hifi-vu { width: 100%; max-width: 340px; justify-self: center; }
+
+/* ---------------------------------------------------------------- transport: room for every key */
+/* a taller bar, so the position bar sits below the keys and not on them; the keys share the
+   room (seven with a song of subsongs) instead of running over the icons at the right */
+@media (min-width: 701px) {
+  html.hifi body { --pl-h: 100px; }
+  html.ext-theme body .player { grid-template-columns: minmax(150px, 1fr) minmax(300px, 600px) minmax(170px, 1fr); }
+}
+html.ext-theme body .player .pl-center { gap: 8px; width: 100%; }
+html.ext-theme body .player .pl-controls { gap: 6px; width: 100%; justify-content: center; min-width: 0; }
+html.ext-theme body .player .pl-controls .icon-btn,
+html.ext-theme body .player .play-btn { flex: 0 1 52px; min-width: 32px; height: 34px; }
+html.ext-theme body .player .play-btn { flex-basis: 64px; }
+html.ext-theme body .player .pl-right { gap: 6px; }

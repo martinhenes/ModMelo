@@ -1,0 +1,217 @@
+/* ==========================================================================
+   ModMelo theme: Copper
+   The cracktros and demos of the Amiga: copper raster bars in every colour of the rainbow,
+   a chrome logo, a starfield drifting by behind the music, neon on black and the faint lines
+   of a CRT. Everything moves slowly; with "reduce motion" on, nothing moves.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- palette */
+html.ext-theme body {
+  --cu-bg: #04050c;
+  --cu-cyan: #3ef0ff;
+  --cu-pink: #ff4fd8;
+  --cu-gold: #ffd166;
+  /* the copper: one raster bar's colours, left to right, and back */
+  --cu-copper: linear-gradient(90deg, #ff006e, #ff7a00, #ffd500, #6bff5e, #00f5d4, #00bbf9, #7b5cff, #ff4fd8, #ff006e);
+  --cu-chrome: linear-gradient(180deg, #ffffff 0%, #d9e6ff 30%, #6f86b8 48%, #1c2747 52%, #6fb6ff 70%, #e6f4ff 100%);
+
+  --bg: var(--cu-bg);
+  --panel: #080a17;
+  --panel-2: #0d1022;
+  --hover: #131833;
+  --active: #1a2046;
+  --line: #161b38;
+  --line-2: #222a55;
+  --text: #e9edff;
+  --text-2: #a7b0d8;
+  --text-3: #6a74a6;
+  --danger: #ff4d6d;
+  --ok: #3dffb0;
+  --warn: var(--cu-gold);
+  --heart: var(--cu-pink);
+  --heart-glow: rgba(255, 79, 216, .7);
+
+  --accent: var(--cu-cyan);
+  --accent-2: #8ff7ff;
+  --accent-soft: rgba(62, 240, 255, .12);
+  --on-accent: #02040a;
+
+  --radius: 6px;
+  --radius-sm: 4px;
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------- starfield and CRT */
+/* three layers of stars drifting left at different speeds (parallax), as in a cracktro */
+html.ext-theme body .main {
+  background-color: var(--cu-bg);
+  background-image:
+    radial-gradient(1px 1px at 20px 30px, #fff, transparent),
+    radial-gradient(1px 1px at 140px 90px, #cfe8ff, transparent),
+    radial-gradient(1px 1px at 260px 160px, #fff, transparent),
+    radial-gradient(1px 1px at 60px 200px, #8fb7ff, transparent),
+    radial-gradient(1.5px 1.5px at 210px 40px, #ffffff, transparent),
+    radial-gradient(1px 1px at 300px 250px, #b8a6ff, transparent);
+  background-size: 320px 280px, 320px 280px, 320px 280px, 240px 220px, 420px 360px, 420px 360px;
+  animation: cu-stars 90s linear infinite;
+}
+@keyframes cu-stars {
+  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: -320px 0, -320px 0, -320px 0, -480px 0, -840px 0, -840px 0; }
+}
+/* the lines of a CRT, over everything, never in the way of a tap */
+html.ext-theme body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, .16) 2px 3px);
+  mix-blend-mode: multiply;
+}
+
+/* ---------------------------------------------------------------- copper bars */
+/* a raster bar under the top bar and over the player, its colours running sideways */
+html.ext-theme body .topbar,
+html.ext-theme body .player {
+  position: relative;
+  background: linear-gradient(180deg, #0b0e22, #05060f);
+}
+html.ext-theme body .topbar::after,
+html.ext-theme body .player::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--cu-copper);
+  background-size: 200% 100%;
+  animation: cu-copper 6s linear infinite;
+  box-shadow: 0 0 12px rgba(255, 122, 0, .45);
+  pointer-events: none;
+}
+html.ext-theme body .topbar::after { bottom: 0; }
+html.ext-theme body .player::before { top: 0; }
+@keyframes cu-copper {
+  from { background-position: 0 0; }
+  to { background-position: 200% 0; }
+}
+
+/* ---------------------------------------------------------------- the chrome logo */
+html.ext-theme body .vh-text h1,
+html.ext-theme body .brand-name {
+  background: var(--cu-chrome);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-weight: 900;
+  filter: drop-shadow(0 2px 0 #000) drop-shadow(0 0 10px rgba(111, 182, 255, .35));
+}
+html.ext-theme body .brand-name span { color: transparent; }
+html.ext-theme body .topbar #viewTitle {
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  font-weight: 800;
+  color: var(--cu-gold);
+  text-shadow: 0 0 8px rgba(255, 209, 102, .55);
+}
+
+/* ---------------------------------------------------------------- sidebar */
+html.ext-theme body .sidebar { background: linear-gradient(180deg, #070918, #04050c); border-color: var(--line); }
+html.ext-theme body .nav-item { position: relative; }
+html.ext-theme body .nav-item.active {
+  background: linear-gradient(90deg, rgba(62, 240, 255, .18), rgba(62, 240, 255, 0));
+  color: var(--accent-2);
+  text-shadow: 0 0 8px rgba(62, 240, 255, .7);
+}
+html.ext-theme body .nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--cu-copper);
+  background-size: 100% 300%;
+  animation: cu-copper-v 3s linear infinite;
+}
+@keyframes cu-copper-v {
+  from { background-position: 0 0; }
+  to { background-position: 0 300%; }
+}
+
+/* ---------------------------------------------------------------- lists */
+html.ext-theme body .row:hover,
+html.ext-theme body .ar-row:hover,
+html.ext-theme body .rl-item:hover { background: rgba(62, 240, 255, .06); }
+html.ext-theme body .row.selected { background: rgba(62, 240, 255, .1); box-shadow: inset 0 0 0 1px rgba(62, 240, 255, .35); }
+/* the song that plays: a raster bar of its own, glowing through the row */
+html.ext-theme body .row.playing {
+  background:
+    linear-gradient(90deg, rgba(4, 5, 12, .62), rgba(4, 5, 12, .9)),
+    var(--cu-copper);
+  background-size: 100% 100%, 200% 100%;
+  animation: cu-copper 8s linear infinite;
+}
+html.ext-theme body .row.playing .r-title {
+  color: #fff;
+  text-shadow: 0 0 10px rgba(255, 255, 255, .6);
+}
+
+/* ---------------------------------------------------------------- buttons */
+html.ext-theme body .play-btn {
+  background: radial-gradient(circle at 35% 30%, #b6fbff, var(--cu-cyan) 45%, #0a8fb0);
+  color: #02040a;
+  box-shadow: 0 0 0 2px rgba(62, 240, 255, .25), 0 0 18px rgba(62, 240, 255, .55);
+}
+html.ext-theme body .btn.primary {
+  background: linear-gradient(180deg, #7ff6ff, var(--cu-cyan));
+  color: #02040a;
+  border-color: transparent;
+  box-shadow: 0 0 14px rgba(62, 240, 255, .35);
+}
+html.ext-theme body .icon-btn.on,
+html.ext-theme body .tb-btn.on { color: var(--cu-cyan); filter: drop-shadow(0 0 6px rgba(62, 240, 255, .8)); }
+html.ext-theme body .tab.active::after { background: var(--cu-copper); background-size: 200% 100%; animation: cu-copper 6s linear infinite; }
+
+/* ---------------------------------------------------------------- seek and volume */
+html.ext-theme body input[type="range"]::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(to right, transparent var(--p), #1a2046 var(--p)),
+    var(--cu-copper);
+  background-size: 100% 100%, 200% 100%;
+}
+html.ext-theme body input[type="range"]::-webkit-slider-thumb {
+  background: #fff;
+  box-shadow: 0 0 10px #fff, 0 0 18px rgba(62, 240, 255, .9);
+}
+
+/* ---------------------------------------------------------------- cards and menus */
+html.ext-theme body .card,
+html.ext-theme body .set-row,
+html.ext-theme body .fx-card,
+html.ext-theme body .ext-card {
+  background: linear-gradient(180deg, rgba(13, 16, 34, .92), rgba(8, 10, 23, .92));
+  border-color: var(--line-2);
+}
+html.ext-theme body .ctx-menu,
+html.ext-theme body .engine-pop,
+html.ext-theme body dialog,
+html.ext-theme body .toast {
+  background: #090c1d;
+  border: 1px solid rgba(62, 240, 255, .35);
+  box-shadow: 0 0 24px rgba(62, 240, 255, .18), 0 12px 40px rgba(0, 0, 0, .7);
+}
+html.ext-theme body ::selection { background: var(--cu-pink); color: #fff; }
+html.ext-theme body ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, var(--cu-pink), var(--cu-cyan)); border-radius: 4px; }
+
+/* ---------------------------------------------------------------- reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  html.ext-theme body *,
+  html.ext-theme body *::before,
+  html.ext-theme body *::after,
+  html.ext-theme body .main { animation: none !important; }
+}

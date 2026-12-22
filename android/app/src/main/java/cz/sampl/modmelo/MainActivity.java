@@ -21,12 +21,20 @@ public class MainActivity extends BridgeActivity {
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(false);
         bars.setAppearanceLightNavigationBars(false);
-        // Back sends the player to the background like other music apps instead of
-        // closing it (closing the activity would stop the music)
+        // Back goes one step back inside the app (window.modmeloBack in renderer.js: a popup,
+        // a dialog, the previous view); with nothing left, Back twice sends the player to the
+        // background like other music apps instead of closing it (that would stop the music)
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                moveTaskToBack(true);
+                android.webkit.WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                wv.evaluateJavascript("(window.modmeloBack ? window.modmeloBack() : 'minimize')", (v) -> {
+                    if (v == null || "null".equals(v) || "\"minimize\"".equals(v)) moveTaskToBack(true);
+                });
             }
         });
     }

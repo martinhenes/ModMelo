@@ -89,9 +89,15 @@ const radioCtx = {
     const d = await httpGet(url, 'json');
     return typeof d === 'string' ? JSON.parse(d) : d;
   },
+  // As bytes, decoded here: CapacitorHttp's 'text' joins the lines again and drops the last
+  // line break, so a plugin's code never matched its SHA-256 on the list (external plugins)
   fetchText: async (url) => {
-    const d = await httpGet(url, 'text');
-    return typeof d === 'string' ? d : JSON.stringify(d);
+    const d = await httpGet(url, 'arraybuffer');
+    let bytes;
+    if (d instanceof ArrayBuffer) bytes = new Uint8Array(d);
+    else if (typeof d === 'string') bytes = Uint8Array.from(atob(d), (ch) => ch.charCodeAt(0));
+    else return JSON.stringify(d);
+    return new TextDecoder('utf-8').decode(bytes);
   },
   postJson: async (url, body) => {
     const res = await CapacitorHttp.post({

@@ -16,6 +16,7 @@ I18N.add('pt', {
 
   // Tooltips
   'tip.sidebar': 'Recolher / expandir painel',
+  'tip.home': 'Em reprodução',
   'tip.search': 'Pesquisar na lista (Ctrl/Cmd+F)',
   'tip.pin': 'Sempre visível',
   'tip.mini': 'Mini leitor',
@@ -454,6 +455,7 @@ I18N.add('pt', {
   'confirm.clear': 'Limpar toda a lista?',
 
   // Toasts
+  'app.backAgain': 'Prima Voltar novamente para minimizar',
   'toast.added': 'Adicionado: {title}',
   'toast.addedN': { one: '{n} faixa adicionada', many: '{n} faixas adicionadas', other: '{n} faixas adicionadas' },
   'toast.cleared': 'Lista limpa',
@@ -746,6 +748,15 @@ I18N.add('pt', {
   'about.supportTitle': 'Gosta do ModMelo?',
   'about.supportText': 'O ModMelo é gratuito e feito no meu tempo livre. Se gosta da aplicação, pode apoiar o seu desenvolvimento com um pequeno donativo.',
   'about.thanks': 'Obrigado a todos os que apoiam o projeto! ♥',
+  'hifi.title': 'Hi-Fi Stereo System',
+  'hifi.hint': 'O que o analisador mostra',
+  'hifi.vu': 'Medidores VU',
+  'hifi.lcd': 'Leituras (nível, pico, tom, estéreo)',
+  'hifi.spec': 'Espectro',
+  'hifi.scope': 'Osciloscópio',
+  'hifi.done': 'Concluído',
+  'about.audioLog': 'Copiar registo de reprodução',
+  'about.audioLogTip': 'Para um relatório: o que o som fez nos últimos minutos',
   'upd.check': "Procurar atualizações",
   'upd.auto': "Transferir e instalar novas versões automaticamente",
   'upd.autoWeb': "Carregar uma nova versão automaticamente",

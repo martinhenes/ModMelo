@@ -16,6 +16,7 @@ I18N.add('it', {
 
   // Tooltips
   'tip.sidebar': 'Comprimi / espandi pannello',
+  'tip.home': 'In riproduzione',
   'tip.search': 'Cerca nella playlist (Ctrl/Cmd+F)',
   'tip.pin': 'Sempre in primo piano',
   'tip.mini': 'Mini player',
@@ -454,6 +455,7 @@ I18N.add('it', {
   'confirm.clear': 'Svuotare l\'intera playlist?',
 
   // Toasts
+  'app.backAgain': 'Premi di nuovo Indietro per ridurre a icona',
   'toast.added': 'Aggiunto: {title}',
   'toast.addedN': { one: '{n} brano aggiunto', many: '{n} brani aggiunti', other: '{n} brani aggiunti' },
   'toast.cleared': 'Playlist svuotata',
@@ -746,6 +748,15 @@ I18N.add('it', {
   'about.supportTitle': 'Ti piace ModMelo?',
   'about.supportText': 'ModMelo è gratuito e nasce nel mio tempo libero. Se l’app ti piace, puoi sostenerne lo sviluppo con una piccola donazione.',
   'about.thanks': 'Grazie a tutti coloro che sostengono il progetto! ♥',
+  'hifi.title': 'Hi-Fi Stereo System',
+  'hifi.hint': 'Cosa mostra l’analizzatore',
+  'hifi.vu': 'Vu-meter',
+  'hifi.lcd': 'Valori (livello, picco, nota, stereo)',
+  'hifi.spec': 'Spettro',
+  'hifi.scope': 'Oscilloscopio',
+  'hifi.done': 'Fatto',
+  'about.audioLog': 'Copia registro di riproduzione',
+  'about.audioLogTip': 'Per una segnalazione: cosa ha fatto l’audio negli ultimi minuti',
   'upd.check': "Cerca aggiornamenti",
   'upd.auto': "Scarica e installa le nuove versioni automaticamente",
   'upd.autoWeb': "Carica una nuova versione automaticamente",

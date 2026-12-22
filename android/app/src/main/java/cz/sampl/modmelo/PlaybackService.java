@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,6 +56,49 @@ public class PlaybackService extends Service {
         foreground = false;
     };
 
+    // Phone and VoIP calls: the WebView handles audio focus for its media by itself, but it
+    // could start the music again in the middle of a call. Android's audio mode says when a
+    // call rings or is on; the page then pauses ("call") and plays on after it ("callend").
+    private AudioManager audio;
+    private boolean inCall = false;
+    private Object modeListener;
+    private final Runnable modePoll = new Runnable() {
+        @Override public void run() {
+            checkMode();
+            handler.postDelayed(this, 1500);
+        }
+    };
+
+    private void checkMode() {
+        if (audio == null) return;
+        boolean call = audio.getMode() != AudioManager.MODE_NORMAL;
+        if (call == inCall) return;
+        android.util.Log.i("ModMelo", "audio mode " + audio.getMode() + (call ? ": a call" : ": no call"));
+        inCall = call;
+        SamplPlugin.emitMedia(call ? "call" : "callend");
+    }
+
+    private void watchCalls() {
+        audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return;
+        inCall = audio.getMode() != AudioManager.MODE_NORMAL;
+        if (Build.VERSION.SDK_INT >= 31) {
+            AudioManager.OnModeChangedListener l = (mode) -> handler.post(this::checkMode);
+            audio.addOnModeChangedListener(getMainExecutor(), l);
+            modeListener = l;
+        }
+        // also polled: the listener is not told of every change (the ringtone mode)
+        handler.postDelayed(modePoll, 1500);
+    }
+
+    private void unwatchCalls() {
+        handler.removeCallbacks(modePoll);
+        if (Build.VERSION.SDK_INT >= 31 && audio != null && modeListener != null) {
+            audio.removeOnModeChangedListener((AudioManager.OnModeChangedListener) modeListener);
+            modeListener = null;
+        }
+    }
+
     static boolean isRunning() {
         return running;
     }
@@ -78,6 +122,7 @@ public class PlaybackService extends Service {
             @Override public void onStop() { SamplPlugin.emitMedia("stop"); }
         });
         session.setActive(true);
+        watchCalls();
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SampL:playback");
         wakeLock.setReferenceCounted(false);
@@ -190,6 +235,7 @@ public class PlaybackService extends Service {
     public void onDestroy() {
         running = false;
         handler.removeCallbacks(detach);
+        unwatchCalls();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (session != null) {
             session.setActive(false);
