@@ -452,9 +452,13 @@ class ChipEngine extends EventTarget {
     return this._init;
   }
 
-  // The engines run in a Worker that feeds pcm.worklet.js through a MessageChannel
-  startWorker() {
-    this.worker = new Worker('chip.worker.js', { type: 'module' });
+  // The engines run in a Worker that feeds pcm.worklet.js through a MessageChannel; an
+  // external input plugin ('plugin:<id>', extplugins.js) runs in a page of its own that speaks
+  // the same messages
+  startWorker(engine = '') {
+    const plugin = String(engine).startsWith('plugin:') ? engine.slice(7) : '';
+    this.workerKind = plugin ? engine : 'worker';
+    this.worker = plugin ? extPlugins.inputWorker(plugin) : new Worker('chip.worker.js', { type: 'module' });
     const ch = new MessageChannel();
     this.worker.postMessage({ cmd: 'feed', port: ch.port1 }, [ch.port1]);
     this.node.port.postMessage({ cmd: 'feed', port: ch.port2 }, [ch.port2]);
@@ -464,13 +468,13 @@ class ChipEngine extends EventTarget {
 
   // A file that never finished loading may have the engine stuck (it runs synchronously in
   // the Worker, so later messages would wait behind it forever): stop that Worker, take a new one
-  restartWorker() {
+  restartWorker(engine = '') {
     if (this.worker) this.worker.terminate();
     if (this._load) {
       this._load.reject(new Error('cancelled'));
       this._load = null;
     }
-    this.startWorker();
+    this.startWorker(engine);
   }
 
   emit(type) {
@@ -523,7 +527,9 @@ class ChipEngine extends EventTarget {
   // name: the song's real file name (on the web and Android the path is not one)
   async load(url, engine, ext, sub, filePath, opts = null, name = '') {
     await this.init();
-    if (this._load) this.restartWorker(); // the previous file is still loading: maybe stuck
+    const kind = String(engine).startsWith('plugin:') ? engine : 'worker';
+    // the previous file is still loading (maybe stuck), or another kind of engine plays this one
+    if (this._load || kind !== this.workerKind) this.restartWorker(engine);
     this.stop();
     const res = await fetch(url);
     if (!res.ok) throw new Error(T('err.load', { status: res.status }));
@@ -3611,6 +3617,12 @@ const enginePop = {
   },
 
   show() {
+    // a song of an external input plugin: the plugin's own settings window (extplugins.js)
+    const t = currentTrack();
+    if (t && t.type === 'chip' && String(t.engine || '').startsWith('plugin:')) {
+      extPlugins.openSettings(t.engine.slice(7));
+      return;
+    }
     // the mini player has no room for it: a window of its own there
     if (matchMedia(MINI_MQ).matches && !this.openWindow()) return;
     this.open = true;
@@ -11260,6 +11272,21 @@ const turrican = {
   }
 };
 
+// The Plugins page's tabs: built-in plugins and external ones (extplugins.js)
+function bindPlugTabs() {
+  const pick = (tab) => {
+    $$('#plugTabs .tab').forEach((t) => t.classList.toggle('active', t.dataset.plug === tab));
+    $$('#view-plugins .plug-page').forEach((p) => p.classList.toggle('active', p.dataset.plug === tab));
+    $$('#view-plugins .plug-sub').forEach((p) => p.classList.toggle('hidden', p.dataset.plug !== tab));
+  };
+  pick(state.settings.plugTab === 'external' ? 'external' : 'builtin');
+  $$('#plugTabs .tab').forEach((t) => t.addEventListener('click', () => {
+    setSetting('plugTab', t.dataset.plug);
+    pick(t.dataset.plug);
+    if (t.dataset.plug === 'external') extPlugins.shown();
+  }));
+}
+
 function showView(view) {
   if (!VIEW_TITLES[view]) return;
   state.view = view;
@@ -11277,7 +11304,10 @@ function showView(view) {
   if (view === 'pattern') patternView.show();
   if (view === 'playlist') restorePlaylistScroll();
   if (view === 'stats') statsView.show();
-  if (view === 'plugins') FX.show();
+  if (view === 'plugins') {
+    FX.show();
+    if (state.settings.plugTab === 'external') extPlugins.shown();
+  }
   vizStart();
   scheduleSave();
 }
@@ -12041,6 +12071,8 @@ function bindEvents() {
     else if (b) stepVisType(sw.dataset.kind, Number(b.dataset.step));
   }));
   vizPop.bind();
+  extPlugins.bind();
+  bindPlugTabs();
   $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));
   $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));

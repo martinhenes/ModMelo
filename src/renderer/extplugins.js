@@ -1,0 +1,864 @@
+'use strict';
+
+/*
+  External plugins (Plugins → External plugins).
+
+  The list comes from a page on sampl.cz (EXT_INDEX; MODMELO_PLUGINS_URL in localStorage
+  points elsewhere, for tests). The page is meant for people too: the plugins are listed on it
+  by section, and the same list is in it as JSON for the player:
+
+    <script type="application/json" id="modmelo-plugins">
+      { "plugins": [ { "id": "audiomotion", "name": "audioMotion", "type": "visualizer",
+        "version": "1.0.0", "author": "…", "license": "AGPL-3.0-or-later", "homepage": "…",
+        "description": { "en": "…", "cs": "…" }, "src": "audiomotion/plugin.js",
+        "sha256": "<hex of the file>" } ] }
+    </script>
+
+  type: input (new players) | output (sound or output) | visualizer | theme | other.
+  A theme is CSS only (no code, no iframe): it styles the player itself (applyTheme), one at a
+  time; anything in it that would load from elsewhere (@import, url() other than data:) is cut.
+  Import downloads the plugin's file, checks it against sha256 and keeps it (localStorage); the
+  plugin's record (version, on/off, its settings) is in state.settings.extPlugins.
+
+  A plugin runs in a window of its own (on Android, which has no second window: over the
+  player), inside an iframe with sandbox="allow-scripts": a page of no origin, which can
+  reach neither the player nor window.api. It talks to the player by postMessage only. A
+  visualizer gets the sound that plays as PCM over a MessagePort straight from an audio
+  worklet (capture.worklet.js), plays it into an AudioContext of its own and analyses it there
+  (host.audio: { context, source }); nothing of it reaches the speakers.
+  Its settings have a window of their own as well, opened by the gear in the list or in the
+  visualizer's window.
+
+  The plugin's side (the runtime, ext-boot.js):
+    ModMelo.register({
+      defaults: { … },                 // its settings when nothing was set yet
+      view(host) { … },                // the visualizer's window
+      settings(host) { … } | [fields]  // the settings window: own UI, or fields for host.ui.form
+    })
+    host: { id, mode ('view' | 'settings'), lang, theme { accent, bg, text, … }, root,
+      settings (a copy), set(patch), onSettings(fn) -> off, openSettings(), audio, t({ en, cs, … }),
+      ui.form(root, fields) }
+    fields: { key, type: 'select' | 'toggle' | 'range' | 'color' | 'heading', label, hint,
+      options: [{ value, label }], min, max, step, show(settings) -> bool, apply(value) -> patch }
+*/
+const EXT_INDEX = 'https://sampl.cz/modmelo/plugins/index.html';
+const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
+const EXT_API = 1;
+const extCodeKey = (id) => `modmelo.ext.${id}`;
+const EXT_ICON_GEAR =
+  '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
+const extOpenUrl = (url) => (api.openExternal ? api.openExternal(url) : window.open(url, '_blank', 'noopener'));
+const EXT_ICON_X = '<path d="M18 6 6 18M6 6l12 12"/>';
+
+
+
+// The plugin page's own look, in the player's colours (CSS variables from theme)
+const EXT_CSS = `
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); }
+  body { overflow: hidden; }
+  body.settings { overflow: auto; }
+  #mm-root { position: absolute; inset: 0; }
+  body.settings #mm-root { position: static; padding: 14px 16px 24px; }
+  .mm-form { display: flex; flex-direction: column; gap: 2px; }
+  .mm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .mm-row[hidden] { display: none; }
+  .mm-heading { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); padding: 16px 0 4px; border: 0; }
+  .mm-heading:first-child { padding-top: 0; }
+  .mm-label { flex: 1; min-width: 0; }
+  .mm-hint { font-size: 11.5px; color: var(--text-2); margin-top: 2px; }
+  .mm-ctl { display: flex; align-items: center; gap: 8px; flex: none; }
+  select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 8px; font: inherit; max-width: 190px; }
+  input[type=range] { width: 130px; accent-color: var(--accent); }
+  input[type=color] { width: 40px; height: 26px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; }
+  output { min-width: 42px; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .mm-switch { position: relative; width: 36px; height: 20px; flex: none; }
+  .mm-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+  .mm-switch i { position: absolute; inset: 0; border-radius: 999px; background: var(--line-2); transition: background .15s; }
+  .mm-switch i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .mm-switch input:checked + i { background: var(--accent); }
+  .mm-switch input:checked + i::after { transform: translateX(16px); }
+  .mm-start { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; padding: 10px 18px; border-radius: 9px; border: 0;
+    background: var(--accent); color: #fff; font: 600 13px var(--font); cursor: pointer; }
+  .mm-error { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 6; padding: 9px 12px; border-radius: 8px; background: rgba(255, 92, 108, .16);
+    color: var(--danger); border: 1px solid rgba(255, 92, 108, .4); font-size: 12px; }
+`;
+
+const extPlugins = {
+  list: null, // the entries of the last loaded index
+  loading: false,
+  error: '',
+  wins: {}, // key ('view:<id>' | 'set:<id>') -> { key, id, mode, w, frame, overlay, tap }
+  inputs: [], // the pages of input plugins that play (inputWorker)
+  quitting: false,
+
+  // ------------------------------------------------------------------ the list
+  indexUrl() {
+    return localStorage.getItem('MODMELO_PLUGINS_URL') || EXT_INDEX;
+  },
+
+  installed() {
+    return state.settings.extPlugins && typeof state.settings.extPlugins === 'object' ? state.settings.extPlugins : {};
+  },
+
+  rec(id) {
+    return this.installed()[id] || null;
+  },
+
+  saveRec(id, rec) {
+    const all = { ...this.installed() };
+    if (rec) all[id] = rec;
+    else delete all[id];
+    setSetting('extPlugins', all);
+  },
+
+  // The entries of the page's JSON, with src made absolute; bad ones are left out
+  parseIndex(html, base) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const el = doc.getElementById('modmelo-plugins');
+    if (!el) throw new Error('no plugin list on the page');
+    const data = JSON.parse(el.textContent);
+    const out = [];
+    for (const p of (data && data.plugins) || []) {
+      if (!p || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(p.id) || !p.src || !/^[0-9a-f]{64}$/i.test(p.sha256 || '')) continue;
+      let src;
+      try {
+        src = new URL(p.src, base).href;
+      } catch {
+        continue;
+      }
+      if (!/^https?:/.test(src)) continue;
+      out.push({
+        id: p.id,
+        name: String(p.name || p.id),
+        type: EXT_TYPES.includes(p.type) ? p.type : 'other',
+        version: String(p.version || '0'),
+        author: p.author ? String(p.author) : '',
+        license: p.license ? String(p.license) : '',
+        homepage: /^https?:\/\//.test(p.homepage || '') ? p.homepage : '',
+        description: p.description || '',
+        api: Number(p.api) || 1,
+        // an input plugin's file types (extensions) and the name of its format
+        formats: Array.isArray(p.formats) ? p.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
+        formatName: p.formatName ? String(p.formatName) : '',
+        // a theme with a layout of its own, built into the player (amiga.js)
+        layout: p.layout === 'amiga' ? 'amiga' : '',
+        src,
+        sha256: p.sha256.toLowerCase()
+      });
+    }
+    return out;
+  },
+
+  async loadIndex() {
+    if (this.loading) return;
+    this.loading = true;
+    this.error = '';
+    this.render();
+    try {
+      const url = this.indexUrl();
+      this.list = this.parseIndex(await api.fetchText(url), url);
+    } catch (err) {
+      this.error = String((err && err.message) || err);
+    } finally {
+      this.loading = false;
+      this.render();
+    }
+  },
+
+  // Text in the user's language from { en, cs, … } (or a plain string)
+  txt(v) {
+    if (!v || typeof v !== 'object') return v ? String(v) : '';
+    const lang = I18N.lang;
+    return String(v[lang] != null ? v[lang] : v.en != null ? v.en : Object.values(v)[0] || '');
+  },
+
+  newer(a, b) {
+    const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    }
+    return false;
+  },
+
+  render() {
+    const box = $('#extList');
+    if (!box) return;
+    $('#extNote').classList.toggle('hidden', !this.error && !this.loading);
+    $('#extNote').textContent = this.loading ? T('ext.loading') : this.error ? T('ext.failed', { err: this.error }) : '';
+    const inst = this.installed();
+    const byId = new Map((this.list || []).map((p) => [p.id, p]));
+    // the installed ones that are no longer on the page are shown too
+    const all = [...(this.list || [])];
+    for (const [id, r] of Object.entries(inst)) if (!byId.has(id)) all.push({ ...r, id, gone: true });
+    // the four kinds as tabs (the last one picked is kept; at first the first one with plugins)
+    let tab = state.settings.extTab;
+    if (!EXT_TYPES.includes(tab)) tab = EXT_TYPES.find((t) => all.some((p) => p.type === t)) || 'visualizer';
+    let html = `<div class="tabs ext-tabs" role="tablist">${EXT_TYPES.map((type) => {
+      const n = all.filter((p) => p.type === type).length;
+      return `<button type="button" class="tab${type === tab ? ' active' : ''}" role="tab" aria-selected="${type === tab}" data-ext-tab="${type}">${esc(T(`ext.type.${type}`))}${n ? ` <span class="tab-n">${n}</span>` : ''}</button>`;
+    }).join('')}</div>`;
+    const items = all.filter((p) => p.type === tab);
+    html += `<section class="ext-sec"><p class="ext-sec-hint muted tiny">${esc(T(`ext.type.${tab}Hint`))}</p>`;
+    if (!items.length) html += `<div class="ext-empty muted tiny">${esc(T(this.list || Object.keys(inst).length ? 'ext.none' : 'ext.loading'))}</div>`;
+    for (const p of items) html += this.cardHtml(p, inst[p.id], byId.get(p.id));
+    html += '</section>';
+    box.innerHTML = html;
+  },
+
+  cardHtml(p, rec, listed) {
+    const desc = this.txt(p.description);
+    const meta = [p.author ? T('ext.by', { a: p.author }) : '', p.license || ''].filter(Boolean).map(esc);
+    if (p.homepage) meta.push(`<a href="#" data-ext-web="${esc(p.homepage)}">${esc(T('ext.web'))}</a>`);
+    const fmts = (rec && rec.formats) || p.formats || [];
+    if (p.type === 'input' && fmts.length) meta.push(esc(T('ext.formats', { list: fmts.map((x) => x.toUpperCase()).join(', ') })));
+    if (p.gone) meta.push(esc(T('ext.notListed')));
+    let act = '';
+    if (!rec) {
+      act = `<button type="button" class="btn primary" data-ext-import="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}><svg><use href="#i-plus"/></svg><span>${esc(T(this.busy === p.id ? 'ext.importing' : 'ext.import'))}</span></button>`;
+    } else {
+      const upd = listed && this.newer(listed.version, rec.version);
+      if (upd) act += `<button type="button" class="btn" data-ext-update="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}>${esc(T('ext.update', { v: listed.version }))}</button>`;
+      if (p.type !== 'theme') act += `<button type="button" class="icon-btn" data-ext-settings="${esc(p.id)}" title="${esc(T('ext.settings'))}" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>`;
+      act += `<button type="button" class="icon-btn" data-ext-remove="${esc(p.id)}" title="${esc(T('ext.remove'))}" aria-label="${esc(T('ext.remove'))}"><svg><use href="#i-trash"/></svg></button>`;
+      act += `<label class="switch" title="${esc(T('ext.enable'))}"><input type="checkbox" data-ext-toggle="${esc(p.id)}"${rec.enabled ? ' checked' : ''} aria-label="${esc(T('ext.enable'))}" /><span></span></label>`;
+    }
+    const ver = rec ? rec.version : p.version;
+    return `<div class="ext-card${rec ? ' on' : ''}" data-id="${esc(p.id)}">
+      <div class="ext-main"><div class="ext-name">${esc(p.name)} <span class="ext-ver">${esc(ver)}</span></div>
+      ${desc ? `<div class="ext-desc">${esc(desc)}</div>` : ''}
+      <div class="ext-meta muted tiny">${meta.join(' · ')}</div></div>
+      <div class="ext-act">${act}</div></div>`;
+  },
+
+  bind() {
+    $('#extRefresh').addEventListener('click', () => this.loadIndex());
+    $('#extSource').addEventListener('click', (e) => {
+      e.preventDefault();
+      extOpenUrl(this.indexUrl());
+    });
+    $('#extList').addEventListener('click', (e) => {
+      const tb = e.target.closest('[data-ext-tab]');
+      if (tb) {
+        setSetting('extTab', tb.dataset.extTab);
+        this.render();
+        return;
+      }
+      const t = e.target.closest('[data-ext-import],[data-ext-update],[data-ext-settings],[data-ext-remove],[data-ext-web]');
+      if (!t) return;
+      if (t.dataset.extWeb) {
+        e.preventDefault();
+        extOpenUrl(t.dataset.extWeb);
+      } else if (t.dataset.extImport) this.install(t.dataset.extImport);
+      else if (t.dataset.extUpdate) this.install(t.dataset.extUpdate, true);
+      else if (t.dataset.extSettings) this.openSettings(t.dataset.extSettings);
+      else if (t.dataset.extRemove) this.remove(t.dataset.extRemove);
+    });
+    $('#extList').addEventListener('change', (e) => {
+      const t = e.target.closest('[data-ext-toggle]');
+      if (t) this.toggle(t.dataset.extToggle, t.checked);
+    });
+    // the player goes: its windows go with it, and stay on for next time
+    window.addEventListener('pagehide', () => {
+      this.quitting = true;
+      for (const p of Object.values(this.wins)) this.shut(p);
+    });
+    this.syncFormats();
+    this.applyTheme();
+    // the visualizers that were on: their windows again
+    setTimeout(() => {
+      for (const [id, r] of Object.entries(this.installed())) if (r.enabled && r.type === 'visualizer') this.openView(id, true);
+    }, 1500);
+  },
+
+  // The Plugins page's tab was opened
+  shown() {
+    if (!this.list && !this.loading) this.loadIndex();
+    else this.render();
+  },
+
+  // ------------------------------------------------------------------ import
+  async sha256(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  },
+
+  async fetchCode(entry) {
+    const code = await api.fetchText(entry.src);
+    if ((await this.sha256(code)) !== entry.sha256) throw new Error(T('ext.badHash'));
+    return code;
+  },
+
+  async install(id, update = false) {
+    const entry = (this.list || []).find((p) => p.id === id);
+    if (!entry || this.busy) return;
+    if (entry.api > EXT_API) {
+      toast(T('ext.tooNew'), 'error');
+      return;
+    }
+    this.busy = id;
+    this.render();
+    try {
+      const code = await this.fetchCode(entry);
+      localStorage.setItem(extCodeKey(id), code);
+      const old = this.rec(id);
+      this.saveRec(id, {
+        name: entry.name,
+        type: entry.type,
+        version: entry.version,
+        src: entry.src,
+        sha256: entry.sha256,
+        formats: entry.formats,
+        formatName: entry.formatName,
+        layout: entry.layout,
+        // an input plugin is on once imported: its files play at once; a theme too (the one
+        // that was on goes off)
+        enabled: old ? old.enabled : entry.type === 'input' || entry.type === 'theme',
+        settings: old ? old.settings || {} : {}
+      });
+      this.syncFormats();
+      if (entry.type === 'theme' && this.rec(id).enabled) this.onlyTheme(id);
+      this.applyTheme();
+      if (update) {
+        // its open windows start again with the new code
+        for (const p of Object.values(this.wins)) if (p.id === id) this.reload(p);
+      }
+      toast(T(update ? 'ext.updated' : 'ext.imported', { name: entry.name }));
+    } catch (err) {
+      toast(String((err && err.message) || err), 'error');
+    } finally {
+      this.busy = null;
+      this.render();
+    }
+  },
+
+  remove(id) {
+    for (const p of Object.values(this.wins)) if (p.id === id) this.close(p.key, true);
+    localStorage.removeItem(extCodeKey(id));
+    this.saveRec(id, null);
+    this.syncFormats();
+    this.applyTheme();
+    this.render();
+  },
+
+  // The plugin's code: kept since the import, or downloaded again (the settings may have come
+  // from another device by sync)
+  async code(id) {
+    const have = localStorage.getItem(extCodeKey(id));
+    if (have) return have;
+    const r = this.rec(id);
+    if (!r) throw new Error('not imported');
+    const code = await this.fetchCode(r);
+    localStorage.setItem(extCodeKey(id), code);
+    return code;
+  },
+
+  toggle(id, on) {
+    const r = this.rec(id);
+    if (!r) return;
+    this.saveRec(id, { ...r, enabled: on });
+    if (r.type === 'input') this.syncFormats();
+    if (r.type === 'theme') {
+      if (on) this.onlyTheme(id);
+      this.applyTheme();
+      this.render();
+    }
+    if (r.type === 'visualizer') {
+      if (on) this.openView(id);
+      else this.close(`view:${id}`, true);
+    }
+  },
+
+  // ------------------------------------------------------------------ themes
+  // One theme at a time: the others go off
+  onlyTheme(id) {
+    const all = { ...this.installed() };
+    let changed = false;
+    for (const [k, r] of Object.entries(all)) {
+      if (k !== id && r.type === 'theme' && r.enabled) {
+        all[k] = { ...r, enabled: false };
+        changed = true;
+      }
+    }
+    if (changed) setSetting('extPlugins', all);
+  },
+
+  // A theme's CSS, without what would load from elsewhere: @import, and url() other than data:
+  cleanCss(css) {
+    return String(css)
+      .replace(/@import[^;]*;?/gi, '')
+      .replace(/url\(\s*(?!['"]?data:)[^)]*\)/gi, 'none')
+      .replace(/<\/style/gi, '');
+  },
+
+  // The theme that is on, in the player's page (html.ext-theme while there is one)
+  async applyTheme() {
+    const on = Object.entries(this.installed()).find(([, r]) => r.type === 'theme' && r.enabled);
+    const gen = (this.themeGen = (this.themeGen || 0) + 1);
+    let css = '';
+    if (on) {
+      try {
+        css = this.cleanCss(await this.code(on[0]));
+      } catch {
+        css = '';
+      }
+    }
+    if (gen !== this.themeGen) return;
+    let el = document.getElementById('ext-theme');
+    if (css) {
+      if (!el) {
+        el = document.createElement('style');
+        el.id = 'ext-theme';
+        document.head.appendChild(el);
+      }
+      el.textContent = css;
+    } else if (el) el.remove();
+    document.documentElement.classList.toggle('ext-theme', !!css);
+    document.documentElement.dataset.theme = css ? on[0] : '';
+    if (typeof amigaMode !== 'undefined') amigaMode.set(!!css && on[1].layout === 'amiga');
+  },
+
+  // ------------------------------------------------------------------ input plugins
+  // Their file types play with the engine 'plugin:<id>' (formats.js), as long as they are on
+  syncFormats() {
+    const map = {};
+    const names = {};
+    for (const [id, r] of Object.entries(this.installed())) {
+      if (r.type !== 'input' || !r.enabled || !Array.isArray(r.formats)) continue;
+      for (const ext of r.formats) {
+        map[ext] = `plugin:${id}`;
+        if (r.formatName) names[ext] = r.formatName;
+      }
+      ENGINE_LIBS[`plugin:${id}`] = `${r.name} ${r.version} · ${T('plug.tabExternal')}`;
+    }
+    if (api.setPluginFormats) api.setPluginFormats(map, names);
+  },
+
+  // What the player's ChipEngine talks to instead of chip.worker.js: an input plugin's page
+  // (hidden, of no origin), with a Worker's postMessage / onmessage / onerror / terminate
+  inputWorker(id) {
+    const self = this;
+    const frame = document.createElement('iframe');
+    frame.className = 'ext-input';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-10px;top:-10px;visibility:hidden';
+    const queue = [];
+    let ready = false;
+    let gone = false;
+    const p = { key: `in:${id}`, id, mode: 'input', frame, code: '' };
+    const worker = {
+      onmessage: null,
+      onerror: null,
+      postMessage(msg, transfer = []) {
+        if (gone) return;
+        if (!ready) queue.push([msg, transfer]);
+        else frame.contentWindow.postMessage({ mm: 1, type: 'worker', msg }, '*', transfer);
+      },
+      terminate() {
+        gone = true;
+        window.removeEventListener('message', listen);
+        self.inputs = self.inputs.filter((x) => x !== p);
+        frame.remove();
+      }
+    };
+    const fail = (message) => {
+      if (gone) return;
+      if (worker.onmessage) worker.onmessage({ data: { cmd: 'error', message } });
+    };
+    const listen = (e) => {
+      if (e.source !== frame.contentWindow) return;
+      const d = e.data;
+      if (!d || d.mm !== 1) return;
+      if (d.type === 'hello') frame.contentWindow.postMessage({ mm: 1, type: 'init', boot: self.boot(id, 'input'), code: p.code }, '*');
+      else if (d.type === 'ready') {
+        ready = true;
+        for (const [m, t] of queue.splice(0)) frame.contentWindow.postMessage({ mm: 1, type: 'worker', msg: m }, '*', t);
+      } else if (d.type === 'worker' && d.msg && worker.onmessage) worker.onmessage({ data: d.msg });
+      else if (d.type === 'error') fail(d.message || 'Plugin error');
+      else self.onMessage(p, e); // its settings (set)
+    };
+    window.addEventListener('message', listen);
+    this.inputs.push(p);
+    const r = this.rec(id);
+    if (!r || !r.enabled) {
+      setTimeout(() => fail(T('ext.missing')), 0);
+      return worker;
+    }
+    Promise.all([this.code(id), this.bootText()])
+      .then(([code, bootJs]) => {
+        if (gone) return;
+        p.code = code;
+        document.body.appendChild(frame);
+        frame.srcdoc = this.srcdoc('input', bootJs);
+      })
+      .catch((err) => fail(String((err && err.message) || err)));
+    return worker;
+  },
+
+  // ------------------------------------------------------------------ windows
+  title(id, mode) {
+    const r = this.rec(id);
+    const name = r ? r.name : id;
+    return mode === 'settings' ? `${name} · ${T('ext.settings')} · ModMelo` : `${name} · ModMelo`;
+  },
+
+  openView(id, quiet = false) {
+    return this.open(id, 'view', quiet);
+  },
+
+  openSettings(id) {
+    return this.open(id, 'settings');
+  },
+
+  theme() {
+    const css = getComputedStyle(document.documentElement);
+    const v = (n, d) => css.getPropertyValue(n).trim() || d;
+    return {
+      accent: v('--accent', '#2f7bff'),
+      bg: v('--bg', '#0d0e12'),
+      panel: v('--panel', '#14161b'),
+      panel2: v('--panel-2', '#1a1d23'),
+      line: v('--line', '#24272f'),
+      line2: v('--line-2', '#30343e'),
+      text: v('--text', '#eceef2'),
+      text2: v('--text-2', '#a3a8b4'),
+      text3: v('--text-3', '#6b7080'),
+      danger: v('--danger', '#ff5c6c'),
+      font: getComputedStyle(document.body).fontFamily
+    };
+  },
+
+  // What the plugin's page gets with its code (init)
+  boot(id, mode) {
+    const r = this.rec(id);
+    const boot = {
+      id,
+      mode,
+      lang: I18N.lang,
+      theme: this.theme(),
+      app: (typeof appInfo !== 'undefined' && appInfo && appInfo.version) || '',
+      settings: (r && r.settings) || {},
+      sampleRate: viz.ctx ? viz.ctx.sampleRate : 0,
+      strings: { start: T('ext.start'), error: T('ext.error') }
+    };
+    return boot;
+  },
+
+  // The runtime's text (ext-boot.js), once: it goes into each plugin page inline. An iframe of
+  // no origin may not load it from the player's address (Chromium's local network rules), and
+  // the player's CSP lets this one inline script in by its hash (scripts/ext-boot-hash.mjs)
+  async bootText() {
+    this.bootJs ||= fetch('ext-boot.js').then((r) => {
+      if (!r.ok) throw new Error(`ext-boot.js: HTTP ${r.status}`);
+      return r.text();
+    });
+    try {
+      return await this.bootJs;
+    } catch (err) {
+      this.bootJs = null;
+      throw err;
+    }
+  },
+
+  // The plugin's page: an iframe of no origin with the runtime; the plugin's code comes by
+  // message once the runtime is there
+  srcdoc(mode, bootJs) {
+    const th = this.theme();
+    const vars = `:root{--accent:${th.accent};--bg:${th.bg};--panel:${th.panel};--panel-2:${th.panel2};--line:${th.line};--line-2:${th.line2};--text:${th.text};--text-2:${th.text2};--text-3:${th.text3};--danger:${th.danger};--font:${th.font}}`;
+    return `<!DOCTYPE html><html lang="${esc(I18N.lang)}"><head><meta charset="utf-8"><style>${vars}${EXT_CSS}</style></head><body class="${mode}"><div id="mm-root"></div><script>${bootJs}</script></body></html>`;
+  },
+
+  async open(id, mode, quiet = false) {
+    const key = `${mode === 'settings' ? 'set' : 'view'}:${id}`;
+    const have = this.wins[key];
+    if (have) {
+      if (have.w && !have.w.closed) have.w.focus();
+      return true;
+    }
+    const r = this.rec(id);
+    if (!r) return false;
+    if (mode === 'view') vizEnsure();
+    // the window first, while the click that asked for it still counts (a browser blocks a
+    // window opened later); the plugin's page once its code is there
+    const p = vizPop.able ? this.openWindow(key, id, mode) : this.openOverlay(key, id, mode);
+    if (!p) {
+      if (!quiet) toast(T('ext.openFail'), 'error');
+      if (mode === 'view') this.off(id);
+      return false;
+    }
+    this.wins[key] = p;
+    this.watch();
+    try {
+      const [code, bootJs] = await Promise.all([this.code(id), this.bootText()]);
+      if (this.wins[key] !== p) return false; // closed meanwhile
+      p.code = code;
+      p.frame.srcdoc = this.srcdoc(mode, bootJs);
+    } catch (err) {
+      if (!quiet) toast(String((err && err.message) || err), 'error');
+      this.close(key);
+      if (mode === 'view') this.off(id);
+      return false;
+    }
+    return true;
+  },
+
+  // The switch goes off (its window could not open, or was closed)
+  off(id) {
+    const r = this.rec(id);
+    if (r && r.enabled) {
+      this.saveRec(id, { ...r, enabled: false });
+      this.render();
+    }
+  },
+
+  frameHtml() {
+    return '<iframe class="frame" sandbox="allow-scripts" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>';
+  },
+
+  // A window of its own (as the Analyzer's pop-out windows: vizPop)
+  openWindow(key, id, mode) {
+    const title = this.title(id, mode);
+    const was = this.savedBounds(key);
+    const def = mode === 'settings' ? [400, 560] : [760, 420];
+    const width = was ? was[2] : def[0];
+    const height = was ? was[3] : def[1];
+    const sx = screen.availLeft || 0;
+    const sy = screen.availTop || 0;
+    const fit = (v, lo, span, size) => Math.round(Math.min(Math.max(v, lo), lo + Math.max(0, span - size)));
+    let left = fit(window.screenX + (window.outerWidth - width) / 2, sx, screen.availWidth, width);
+    let top = fit(window.screenY + (window.outerHeight - height) / 2, sy, screen.availHeight, height);
+    if (was && !api.showView) [left, top] = was;
+    const w = window.open('', `modmelo-${key.replace(':', '-')}`, `popup,width=${width},height=${height},left=${left},top=${top}`);
+    if (!w) return null;
+    const th = this.theme();
+    const bar = api.platform === 'darwin' && !!api.dragView;
+    const pin = mode === 'view' && api.setViewOnTop ? `<button type="button" class="b pin" title="${esc(T('tip.pin'))}"><svg viewBox="0 0 24 24">${POP_ICON_PIN}</svg></button>` : '';
+    const gear = mode === 'view' ? `<button type="button" class="b gear" title="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>` : '';
+    const d = w.document;
+    d.open();
+    d.write(`<!DOCTYPE html><html lang="${esc(document.documentElement.lang || 'en')}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: ${th.bg}; }
+      body { display: flex; flex-direction: column; font-family: ${th.font}; -webkit-user-select: none; user-select: none; }
+      .frame { display: block; flex: 1; min-height: 0; width: 100%; border: 0; background: ${th.bg}; }
+      .top { flex: none; height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 78px; background: ${th.bg}; border-bottom: 1px solid ${th.line}; }
+      .ttl { flex: 1; min-width: 0; font-size: 13px; font-weight: 650; color: ${th.text}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+      .float { position: fixed; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 2; opacity: .35; transition: opacity .15s; }
+      body:hover .float { opacity: 1; }
+      .b { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: ${th.text2}; cursor: pointer; }
+      .float .b { background: rgba(10, 12, 18, .6); }
+      .b:hover { background: rgba(120, 128, 150, .22); color: ${th.text}; }
+      .b.on { color: ${th.accent}; }
+      svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style></head><body>${bar ? `<header class="top"><span class="ttl">${esc(title.replace(/ · ModMelo$/, ''))}</span>${gear}${pin}</header>` : gear || pin ? `<div class="float">${gear}${pin}</div>` : ''}${this.frameHtml()}</body></html>`);
+    d.close();
+    const p = { key, id, mode, w, frame: d.querySelector('.frame'), title };
+    const head = d.querySelector('.top');
+    if (head) {
+      head.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.detail > 1 || e.target.closest('button')) return;
+        api.dragView(p.title);
+      });
+    }
+    const g = d.querySelector('.gear');
+    if (g) g.addEventListener('click', () => this.openSettings(id));
+    const pb = d.querySelector('.pin');
+    if (pb) {
+      const on = () => !!(state.settings.extWinTop || {})[key];
+      pb.classList.toggle('on', on());
+      pb.addEventListener('click', () => {
+        const v = !on();
+        setSetting('extWinTop', { ...(state.settings.extWinTop || {}), [key]: v });
+        pb.classList.toggle('on', v);
+        api.setViewOnTop(p.title, v);
+      });
+      if (on()) this.retry(() => api.setViewOnTop(p.title, true), p);
+    }
+    w.addEventListener('message', (e) => this.onMessage(p, e));
+    w.addEventListener('pagehide', () => setTimeout(() => this.check(), 0));
+    if (api.showView) this.retry(() => api.showView(p.title, was), p);
+    w.focus();
+    return p;
+  },
+
+  // Asked again for a moment: the system finds the window by its title, which it gets a
+  // moment after it opens
+  async retry(fn, p) {
+    for (let i = 0; i < 12; i++) {
+      if (this.wins[p.key] !== p && i > 0) return;
+      if (await fn()) return;
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  },
+
+  // Android: over the player, with a bar of its own (title, gear, close)
+  openOverlay(key, id, mode) {
+    const el = document.createElement('div');
+    el.className = 'ext-overlay';
+    const title = this.title(id, mode).replace(/ · ModMelo$/, '');
+    el.innerHTML = `<header><span class="ttl">${esc(title)}</span>${mode === 'view' ? `<button type="button" class="icon-btn gear" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>` : ''}<button type="button" class="icon-btn x" aria-label="${esc(T('tip.close'))}"><svg viewBox="0 0 24 24">${EXT_ICON_X}</svg></button></header>${this.frameHtml()}`;
+    document.body.appendChild(el);
+    const p = { key, id, mode, w: null, overlay: el, frame: el.querySelector('.frame') };
+    const g = el.querySelector('.gear');
+    if (g) g.addEventListener('click', () => this.openSettings(id));
+    el.querySelector('.x').addEventListener('click', () => this.close(key));
+    p.listener = (e) => this.onMessage(p, e);
+    window.addEventListener('message', p.listener);
+    return p;
+  },
+
+  onMessage(p, e) {
+    if (!p.frame || e.source !== p.frame.contentWindow) return;
+    const d = e.data;
+    if (!d || d.mm !== 1) return;
+    if (d.type === 'hello') {
+      p.frame.contentWindow.postMessage({ mm: 1, type: 'init', boot: this.boot(p.id, p.mode), code: p.code }, '*');
+    } else if (d.type === 'ready') {
+      if (p.mode === 'view') this.tap(p);
+    } else if (d.type === 'set' && d.patch && typeof d.patch === 'object') {
+      const r = this.rec(p.id);
+      if (!r) return;
+      const settings = { ...(r.settings || {}), ...d.patch };
+      this.saveRec(p.id, { ...r, settings });
+      for (const o of [...Object.values(this.wins), ...this.inputs]) {
+        if (o !== p && o.id === p.id && o.frame && o.frame.contentWindow) o.frame.contentWindow.postMessage({ mm: 1, type: 'settings', settings }, '*');
+      }
+    } else if (d.type === 'openSettings') this.openSettings(p.id);
+    else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
+  },
+
+  // The sound for a visualizer: a capture worklet on what plays, its port handed to the page
+  async tap(p) {
+    try {
+      vizEnsure();
+      await viz.ctx.audioWorklet.addModule('capture.worklet.js');
+      if (this.wins[p.key] !== p) return;
+      this.untap(p);
+      const node = new AudioWorkletNode(viz.ctx, 'sampl-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      const mute = viz.ctx.createGain();
+      mute.gain.value = 0;
+      node.connect(mute);
+      mute.connect(viz.ctx.destination);
+      const ch = new MessageChannel();
+      node.port.postMessage({ cmd: 'port', port: ch.port1 }, [ch.port1]);
+      node.port.postMessage({ cmd: 'on', on: true });
+      p.frame.contentWindow.postMessage({ mm: 1, type: 'audio', port: ch.port2 }, '*', [ch.port2]);
+      p.tap = { node, mute, src: null };
+      if (!viz.src && typeof hasSource === 'function' && hasSource()) vizAttach();
+      this.rewire();
+    } catch (err) {
+      console.warn('plugin audio', err);
+    }
+  },
+
+  untap(p) {
+    const t = p.tap;
+    if (!t) return;
+    try {
+      if (t.src) t.src.disconnect(t.node);
+    } catch {
+      /* already gone */
+    }
+    try {
+      t.node.port.postMessage({ cmd: 'on', on: false });
+      t.node.disconnect();
+      t.mute.disconnect();
+    } catch {
+      /* already gone */
+    }
+    p.tap = null;
+  },
+
+  // Each tap follows whatever plays (the analyser's source changes with the song)
+  rewire() {
+    for (const p of Object.values(this.wins)) {
+      const t = p.tap;
+      if (!t || t.src === viz.src) continue;
+      try {
+        if (t.src) t.src.disconnect(t.node);
+      } catch {
+        /* already gone */
+      }
+      t.src = null;
+      if (viz.src) {
+        try {
+          viz.src.connect(t.node);
+          t.src = viz.src;
+        } catch {
+          /* not connectable */
+        }
+      }
+    }
+  },
+
+  // While windows are open: their places kept, closed ones noticed, taps following the source
+  watch() {
+    if (this.timer) return;
+    this.timer = setInterval(() => {
+      if (!Object.keys(this.wins).length) {
+        clearInterval(this.timer);
+        this.timer = 0;
+        return;
+      }
+      this.check();
+      this.rewire();
+      for (const p of Object.values(this.wins)) this.keepBounds(p);
+    }, 500);
+  },
+
+  // Windows closed by the system: gone from the list (a visualizer's switch goes off)
+  check() {
+    for (const p of Object.values(this.wins)) if (p.w && p.w.closed) this.closed(p);
+  },
+
+  closed(p, keepOn = false) {
+    if (this.wins[p.key] !== p) return;
+    this.untap(p);
+    if (p.listener) window.removeEventListener('message', p.listener);
+    const { [p.key]: _gone, ...rest } = this.wins;
+    this.wins = rest;
+    if (p.mode === 'view' && !keepOn && !this.quitting) this.off(p.id);
+  },
+
+  async close(key, keepOn = false) {
+    const p = this.wins[key];
+    if (!p) return;
+    await this.keepBounds(p);
+    this.shut(p);
+    this.closed(p, keepOn);
+  },
+
+  shut(p) {
+    if (p.overlay) p.overlay.remove();
+    if (p.w && !p.w.closed) p.w.close();
+    if (p.w && api.closeView) api.closeView(p.title);
+  },
+
+  // A new version: the page loads again
+  async reload(p) {
+    this.untap(p);
+    try {
+      p.code = await this.code(p.id);
+      p.frame.srcdoc = this.srcdoc(p.mode, await this.bootText());
+    } catch {
+      /* stays as it was */
+    }
+  },
+
+  // ---- where each window was: settings.extWinBounds = { key: [x, y, width, height] }
+  savedBounds(key) {
+    const b = (state.settings.extWinBounds || {})[key];
+    return Array.isArray(b) && b.length === 4 && b.every((n) => Number.isFinite(n)) ? b : null;
+  },
+
+  async keepBounds(p) {
+    if (!p.w || p.w.closed) return;
+    const b = api.viewBounds ? await api.viewBounds(p.title) : [p.w.screenX, p.w.screenY, p.w.innerWidth, p.w.innerHeight];
+    if (!b || b.some((n) => !Number.isFinite(n)) || b[2] < 100 || b[3] < 60) return;
+    const old = this.savedBounds(p.key);
+    if (old && old.every((n, i) => n === Math.round(b[i]))) return;
+    state.settings.extWinBounds = { ...(state.settings.extWinBounds || {}), [p.key]: b.map(Math.round) };
+    scheduleSave();
+  }
+};

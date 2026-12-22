@@ -36,6 +36,8 @@ class PcmProcessor extends AudioWorkletProcessor {
 
   onMain(d) {
     if (d.cmd === 'feed') {
+      // another engine (a plugin's page instead of the worker): the old port goes quiet
+      if (this.feed && this.feed !== d.port) this.feed.onmessage = null;
       this.feed = d.port;
       this.feed.onmessage = (e) => this.onFeed(e.data);
     } else if (d.cmd === 'play') {

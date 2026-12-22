@@ -1,0 +1,137 @@
+# External plugins
+
+Plugins → External plugins lists the plugins of the page
+https://sampl.cz/modmelo/plugins/index.html (localStorage `MODMELO_PLUGINS_URL` points the player
+elsewhere, for tests). The player side is `src/renderer/extplugins.js`; the runtime of a plugin's
+page is `src/renderer/ext-boot.js`.
+
+## Publishing
+
+Each plugin has a folder `plugins/<id>/`:
+
+- `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (1),
+  author, license, homepage, description (`{ en, cs, … }`), `main` (its code) and optionally
+  `vendor` (a library put before it; the ES module `export` lines are taken out; a `LICENSE`
+  next to it is published too).
+- its code.
+- `screenshots` (optional, in plugin.json): `[{ "src": "shots/1.jpg", "alt": "…" }]`. A visualizer
+  has five pictures of its views and one of its settings window; an input plugin only the one
+  of its settings window (JPEG, about 1280 px wide). The
+  page shows one at a time with dots below; it moves on every 4 seconds, a dot picks one.
+
+`node scripts/build-plugins.mjs <sampl.cz clone>/modmelo/plugins` writes `<id>/plugin.js` (one
+unminified file, which is its source too), the licence files and `index.html`: the list for
+people, by section, with the same list as JSON (`<script type="application/json"
+id="modmelo-plugins">`, with each file's sha256) for the player. Push the sampl.cz repository and
+the page is live. A new version of a plugin: raise `version`, build, push; the player offers
+Update.
+
+## How a plugin runs
+
+- It runs in a window of its own (on Android over the player): an iframe with
+  `sandbox="allow-scripts"`, a page of no origin. It can reach neither the player, `window.api`
+  nor the files; it talks to the player by `postMessage` only.
+- The runtime goes into the page inline; the player's CSP lets it in by its hash, which the build
+  scripts fill in (`scripts/ext-boot-hash.mjs`; `node scripts/ext-boot-hash.mjs` updates
+  `src/renderer/index.html` after a change of `ext-boot.js`). The plugin's code comes by message
+  and runs as a `blob:` script.
+- A visualizer gets what plays as PCM blocks over a MessagePort straight from an audio worklet in
+  the player (`capture.worklet.js`). The runtime plays them into an AudioContext of the page:
+  `host.audio.source` is an AudioNode to analyse; nothing of it reaches the speakers.
+- Its settings are kept in the player (`state.settings.extPlugins[id].settings`) and go to every
+  window of the plugin as they change.
+
+## The plugin's code
+
+```js
+ModMelo.register({
+  defaults: { gradient: 'classic' },  // its settings when nothing was set yet
+  view(host) {                        // the visualizer's window
+    const { context, source } = host.audio;
+    // draw into host.root; host.onSettings((s) => …) follows changes
+  },
+  settings: [                         // the settings window: fields, or settings(host) { … }
+    { type: 'heading', label: { en: 'Look', cs: 'Vzhled' } },
+    { key: 'gradient', type: 'select', label: { en: 'Colours', cs: 'Barvy' },
+      options: [{ value: 'classic', label: { en: 'Classic', cs: 'Klasické' } }] }
+  ]
+});
+```
+
+`host`: `id`, `mode` (`view` | `settings`), `lang`, `theme` (the player's colours: accent, bg,
+panel, line, text, …), `appVersion`, `root`, `settings` (a copy), `set(patch)`,
+`onSettings(fn)` (returns a function that stops it), `openSettings()`, `audio`, `t({ en, cs })`,
+`ui.form(root, fields)`.
+
+Fields: `heading`, `select` (`options`), `toggle`, `range` (`min`, `max`, `step`, `format(v)`),
+`color`; each may have `hint`, `show(settings)` (shown only when true) and `apply(value)` (more
+settings to change with it, e.g. a preset).
+
+## Themes
+
+A theme (`"type": "theme"`, `"main": "theme.css"`) is CSS only: the player puts it into its own
+page (`extPlugins.applyTheme`, one theme at a time) and marks `<html class="ext-theme">`, so its
+rules start with `html.ext-theme body` (that also wins over the accent colour classes on body).
+The player cuts `@import` and every `url()` that is not `data:`; `url("embed:file")` in the
+plugin's folder becomes a data: URL when the page is built (fonts, pictures). The app's CSP has
+`font-src 'self' data:` for that. Most colours are CSS variables (`--bg`, `--panel`, `--text`,
+`--accent`, …: see the top of styles.css); the plugin windows take the colours of the theme.
+
+## Input plugins
+
+An input plugin plays file types of its own. Its entry in the list has `formats` (extensions,
+e.g. `["aon", "aon8"]`) and `formatName`; once imported it is on, and those extensions play with
+the engine `plugin:<id>` (formats.js `setPluginFormats`: archives list such files as playable,
+folders and file dialogs take them, the app's own engines keep their formats).
+
+The player's ChipEngine then talks to a hidden page of the plugin instead of `chip.worker.js`
+(`extPlugins.inputWorker`), with the same messages: load, start, seek, limit, stop, and the
+sound in blocks of PCM over the "feed" port to the audio worklet. So seeking, pausing, the
+length, the built-in plugins and the Analyzer work as with every other format. The runtime does
+that part; the plugin gives a player of the song:
+
+```js
+ModMelo.register({
+  defaults: { separation: 0.7 },
+  input: {
+    open(bytes, { ext, sampleRate, filename, settings }) {
+      return {
+        subs: 1,                       // subsongs
+        duration: 123.4,               // seconds; 0 = unknown (the player's limit, faded)
+        info: { title, artist, album, format, channels },
+        start(sub) {},                 // from the beginning of that subsong
+        render(left, right, frames) {  // Float32Arrays; returns the frames made, 0 at the end
+          return frames;
+        },
+        seek(t) {},                    // optional: else the sound up to t is made and dropped
+        settings(s) {}                 // optional: its settings changed while it plays
+      };
+    }
+  },
+  settings: [ /* fields, as above */ ]
+});
+```
+
+Output plugins need a part of the API of their own.
+
+## The plugins
+
+- `audiomotion`: audioMotion-analyzer (AGPL-3.0-or-later) with presets and a settings window.
+  The library is changed in one place: the LEDs are filled one by one outside Chromium, as
+  WebKit draws nothing for a dashed stroke in a gradient on a canvas on screen.
+- `artofnoise` (Art of Noise): input plugin for AON4 / AON8 modules, a JavaScript port of
+  NostalgicPlayer's replayer (MIT) with a Paula-like mixer (`player.js`).
+- `renoise` (Renoise): input plugin for .xrns of Renoise 2.7+ (doc_version 37 and up):
+  xrns-player (public domain) built for WebAssembly by `plugins/renoise/wasm/build.sh` (one
+  thread; fixes: Renoise 2.x note-on mappings, samples without data, envelope points without a
+  curve; dr_wav / dr_flac / stb_vorbis added for miniaudio 0.10). The length and the start of each
+  sequence entry are measured in the background (seeking jumps to an entry, then renders the rest).
+  `upgradeXml` turns older songs (Renoise 1.5–2.6) into the 2.7 form, but the player still fails
+  on many of them, so it is off (`UPGRADE_OLD`).
+- `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
+  into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
+  font exception (TOPAZ-LICENSE.txt).
+- `terrain` (Wave Terrain): ModMelo's own 3D visualizer in WebGL 2. A grid of points and lines
+  whose height is the spectrum over time (a 256 × 256 texture used as a ring, the newest row at
+  the front), with waves of its own; glow by additive blending. Eight variants; a named variant
+  is all its own values, changing any of them makes the settings "own".

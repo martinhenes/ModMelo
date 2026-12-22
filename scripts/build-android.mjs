@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { fixBootHash } from './ext-boot-hash.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const www = path.join(root, 'mobile', 'www');
@@ -42,6 +43,7 @@ if (!/name="viewport"/.test(html)) {
 }
 html = html.replace('<script src="vendor/hls.min.js"></script>', '<script src="mobile-api.js"></script>\n  <script src="vendor/hls.min.js"></script>');
 fs.writeFileSync(path.join(www, 'index.html'), html);
+fixBootHash(www); // the plugins' runtime, by its hash in the CSP (ext-boot-hash.mjs)
 
 const size = (p) => (fs.statSync(path.join(www, p)).size / 1024).toFixed(0) + ' KB';
 console.log(`mobile/www ready · mobile-api.js ${size('mobile-api.js')} · engines ${fs.readdirSync(path.join(www, 'engines')).length - 1} files`);

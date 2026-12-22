@@ -1,0 +1,28 @@
+{
+  "id": "amiga",
+  "name": "Amiga Workbench",
+  "type": "theme",
+  "version": "1.1.0",
+  "api": 1,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later; Topaz font GPL with font exception",
+  "main": "theme.css",
+  "description": {
+    "en": "The player as windows on an Amiga Workbench screen, as the module players of the early 90s: a player window with two rows of buttons and the playlist, an info window, spectrum and mono scopes and the prefs, with the Topaz font. The usual views open from the desktop's icons, in the same grey bevelled look.",
+    "cs": "Přehrávač jako okna na ploše Amiga Workbench, jako přehrávače modulů z počátku 90. let: okno přehrávače se dvěma řadami tlačítek a playlistem, okno info, spektrum a mono osciloskopy a nastavení, s fontem Topaz. Běžné pohledy se otevírají ikonami na ploše ve stejném šedém plastickém vzhledu.",
+    "de": "Der Player als Fenster auf einem Amiga-Workbench-Bildschirm, wie die Modulplayer der frühen 90er: ein Playerfenster mit zwei Tastenreihen und der Playlist, ein Info-Fenster, Spektrum- und Mono-Scopes und die Einstellungen, mit der Topaz-Schrift. Die üblichen Ansichten öffnen sich über die Icons des Desktops im selben grauen Look."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "The Workbench screen: player, info, scopes and prefs"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "A usual view (Settings) in the same look"
+    }
+  ],
+  "layout": "amiga"
+}

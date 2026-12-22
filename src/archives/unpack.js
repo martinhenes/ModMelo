@@ -13,6 +13,9 @@ const u16 = (b, o) => b[o] | (b[o + 1] << 8);
 const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 
 function archiveKind(name, bytes) {
+  // a song that is a zip itself (Renoise .xrns, played by an input plugin) is not unpacked
+  const own = formats.extOf(name);
+  if (own && own !== 'zip' && formats.trackKind(own).type === 'chip') return null;
   if (bytes && bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4) return 'zip';
   if (bytes && bytes.length > 22 && bytes[2] === 0x2d && bytes[3] === 0x6c && (bytes[4] === 0x68 || bytes[4] === 0x7a) && bytes[6] === 0x2d) return 'lha';
   const ext = formats.extOf(name);

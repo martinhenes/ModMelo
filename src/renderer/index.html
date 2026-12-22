@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; worker-src 'self' blob:;" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-OSpOGyNfnppfySIGHOKwirG+SaZj5kbfQG/G+6rqK58='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; worker-src 'self' blob:; font-src 'self' data:;" />
   <title>ModMelo</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -512,10 +512,14 @@
         <header class="view-head">
           <div class="vh-text">
             <h1><span data-i18n="nav.plugins">Plugins</span></h1>
-            <p class="muted"><span data-i18n="fx.sub">Built-in audio effects</span></p>
+            <p class="muted"><span class="plug-sub" data-plug="builtin" data-i18n="fx.sub">Built-in audio effects</span><span class="plug-sub hidden" data-plug="external" data-i18n="ext.sub">Plugins from the ModMelo website</span></p>
           </div>
         </header>
-        <div class="scroll pad settings">
+        <div class="tabs" id="plugTabs">
+          <button class="tab active" data-plug="builtin"><span data-i18n="plug.tabBuiltin">Built-in</span></button>
+          <button class="tab" data-plug="external"><span data-i18n="plug.tabExternal">External plugins</span></button>
+        </div>
+        <div class="scroll pad settings plug-page active" data-plug="builtin">
           <div class="fx-page">
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="fx.title">Built-in plugins</span></div><div class="set-hint"><span data-i18n="fx.hint">Effects for everything ModMelo plays. They work in the order of the list; the arrows move a plugin up or down.</span></div></div>
@@ -530,6 +534,16 @@
             <div class="ep-note fx-note hidden" id="fxNote"><span data-i18n="fx.naStream">Live radio streams play without plugins on this system.</span></div>
             <div class="fx-list" id="fxList"></div>
             <div class="fx-foot"><button type="button" class="link-btn" id="fxAllOff" data-i18n="fx.allOff">Turn all plugins off</button></div>
+          </div>
+        </div>
+        <div class="scroll pad settings plug-page" data-plug="external">
+          <div class="fx-page">
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="plug.tabExternal">External plugins</span></div><div class="set-hint"><span data-i18n="ext.hint">Plugins from the ModMelo website. Each runs in a window of its own, apart from the rest of the player.</span> <a href="#" id="extSource" data-i18n="ext.source">List of plugins</a></div></div>
+              <button type="button" class="btn" id="extRefresh"><span data-i18n="ext.refresh">Refresh</span></button>
+            </div>
+            <div class="ep-note fx-note hidden" id="extNote"></div>
+            <div class="ext-list" id="extList"></div>
           </div>
         </div>
       </section>
@@ -888,6 +902,8 @@
   <script src="instruments.js"></script>
   <script src="vst.js"></script>
   <script src="effects.js"></script>
+  <script src="extplugins.js"></script>
+  <script src="amiga.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

@@ -917,7 +917,7 @@ async function initWindow() {
   });
 }
 
-// The app's own top bar (and the whole player in the mini layout) moves the window
+// The app's own top bar (and the whole player in the mini layout, the Amiga desktop) moves the window
 const NO_DRAG = 'button, input, select, textarea, a, label, [contenteditable], .no-drag, [role="slider"], canvas';
 function initDragging() {
   document.addEventListener('mousedown', (e) => {
@@ -925,7 +925,8 @@ function initDragging() {
     const t = e.target;
     if (!(t instanceof Element) || t.closest(NO_DRAG)) return;
     const compact = document.body.classList.contains('mini') || document.body.classList.contains('strip');
-    const bar = t.closest('.topbar') || (compact && t.closest('.player'));
+    // the Amiga mode's screen title bar and its empty desktop too (amiga.js)
+    const bar = t.closest('.topbar') || t.closest('.am-screen-title') || (t.classList.contains('amiga') && t) || (compact && t.closest('.player'));
     if (bar) win.startDragging().catch(() => {});
   });
 }
@@ -1170,6 +1171,10 @@ window.api = {
   // MP3 radio through Media Source Extensions (playMp3Mse in renderer.js): WebView2 on Windows
   // starts an MP3 stream set as src very slowly. MODMELO_MSE in localStorage ('1'/'0') overrides,
   // for tests on the other systems.
+  // A page's text from the web without CORS limits (the external plugins' list: extplugins.js)
+  fetchText: (url) => ctx.fetchText(url),
+  // formats of the external input plugins that are on: { ext: 'plugin:<id>' }, { ext: name }
+  setPluginFormats: (map, names) => formats.setPluginFormats(map, names),
   mseMp3: (() => {
     const o = localStorage.getItem('MODMELO_MSE');
     return o === '1' ? true : o === '0' ? false : PLATFORM === 'win32';

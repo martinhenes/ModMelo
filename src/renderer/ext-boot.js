@@ -1,0 +1,417 @@
+'use strict';
+/*
+  The runtime of an external plugin's page (extplugins.js): the page is an iframe of no origin
+  (sandbox="allow-scripts"). It says hello to the player, gets { boot, code } back, offers the
+  ModMelo object (register, host) and runs the plugin's code as a script of its own.
+  Messages to the player: hello, ready, set { patch }, openSettings, error { message }
+  Messages from the player: init { boot, code }, settings { settings }, audio { port }
+*/
+(function () {
+  let B = null; // what the player gives: id, mode, lang, theme, settings, sampleRate, strings, app
+  const post = (type, data) => parent.postMessage(Object.assign({ mm: 1, type }, data || {}), '*');
+  const subs = new Set();
+  let settings = {};
+  let def = null;
+  let audio = null;
+  const root = document.getElementById('mm-root');
+
+  function onSettingsChange(f) { subs.add(f); }
+
+  function fire() {
+    for (const f of subs) {
+      try { f(Object.assign({}, settings)); } catch (e) { console.error(e); }
+    }
+  }
+
+  function fail(err) {
+    const box = document.createElement('div');
+    box.className = 'mm-error';
+    box.textContent = (B ? B.strings.error : 'Error: {err}').replace('{err}', String((err && err.message) || err));
+    document.body.appendChild(box);
+    post('error', { message: String((err && err.message) || err) });
+  }
+  window.addEventListener('error', (e) => fail(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => fail(e.reason));
+
+  // The sound from the player: blocks of PCM (left, right) over the port, played into an
+  // AudioContext of this page through a script processor; a short queue evens out the blocks
+  function ensureAudio() {
+    if (audio) return audio;
+    let ctx;
+    try { ctx = new AudioContext({ sampleRate: B.sampleRate || undefined, latencyHint: 'interactive' }); }
+    catch { ctx = new AudioContext(); }
+    const q = [];
+    let pos = 0;
+    let queued = 0;
+    const rate = ctx.sampleRate;
+    const sp = ctx.createScriptProcessor(1024, 1, 2);
+    sp.onaudioprocess = (e) => {
+      const L = e.outputBuffer.getChannelData(0);
+      const R = e.outputBuffer.getChannelData(1);
+      let i = 0;
+      const n = L.length;
+      while (i < n && q.length) {
+        const b = q[0];
+        const take = Math.min(n - i, b.l.length - pos);
+        L.set(b.l.subarray(pos, pos + take), i);
+        R.set(b.r.subarray(pos, pos + take), i);
+        i += take;
+        pos += take;
+        queued -= take;
+        if (pos >= b.l.length) { q.shift(); pos = 0; }
+      }
+      if (i < n) { L.fill(0, i); R.fill(0, i); }
+    };
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    sp.connect(mute);
+    mute.connect(ctx.destination);
+    audio = {
+      context: ctx,
+      source: sp,
+      push(l, r) {
+        q.push({ l, r: r || l });
+        queued += l.length;
+        // more than a quarter of a second behind: drop the oldest, the view stays in time
+        while (queued > rate / 4 && q.length > 1) { queued -= q[0].l.length - pos; q.shift(); pos = 0; }
+      }
+    };
+    const start = () => { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
+    start();
+    setTimeout(() => {
+      if (ctx.state === 'running') return;
+      // no sound without a click in this page first (the system's rule for audio)
+      const tap = document.createElement('button');
+      tap.className = 'mm-start';
+      tap.textContent = B.strings.start;
+      tap.onclick = () => { start(); tap.remove(); };
+      document.body.appendChild(tap);
+      ctx.addEventListener('statechange', () => { if (ctx.state === 'running') tap.remove(); });
+    }, 700);
+    return audio;
+  }
+
+  window.addEventListener('message', (e) => {
+    // from the page around it, or from the player that opened that window (it sends to this
+    // page itself, so the message comes from the player's window)
+    let ok = e.source === parent;
+    try { ok = ok || (!!parent.opener && e.source === parent.opener); } catch { /* no opener */ }
+    if (!ok) return;
+    const d = e.data;
+    if (!d || d.mm !== 1) return;
+    if (d.type === 'init' && !B) {
+      init(d.boot, d.code);
+    } else if (d.type === 'settings') {
+      settings = Object.assign({}, def && def.defaults, d.settings);
+      fire();
+    } else if (d.type === 'audio' && d.port) {
+      d.port.onmessage = (m) => { if (audio) audio.push(m.data.data, m.data.right); };
+    } else if (d.type === 'worker' && d.msg) {
+      engine.onmessage(d.msg);
+    }
+  });
+
+  const txt = (v) => (v && typeof v === 'object' ? (B && v[B.lang] != null ? v[B.lang] : v.en != null ? v.en : Object.values(v)[0]) : v == null ? '' : String(v));
+
+  // A settings form in the player's look from a list of fields
+  function form(el, fields) {
+    el.classList.add('mm-form');
+    const rows = [];
+    for (const f of fields) {
+      const row = document.createElement('div');
+      row.className = 'mm-row mm-' + f.type;
+      if (f.type === 'heading') {
+        row.textContent = txt(f.label);
+        el.appendChild(row);
+        rows.push({ f, row, sync() {} });
+        continue;
+      }
+      const lab = document.createElement('label');
+      lab.className = 'mm-label';
+      lab.textContent = txt(f.label);
+      if (f.hint) {
+        const h = document.createElement('div');
+        h.className = 'mm-hint';
+        h.textContent = txt(f.hint);
+        lab.appendChild(h);
+      }
+      row.appendChild(lab);
+      let input;
+      let out = null;
+      const set = (v) => {
+        const patch = f.apply ? Object.assign({}, f.apply(v)) : {};
+        if (f.key && !(f.key in patch)) patch[f.key] = v;
+        host.set(patch);
+      };
+      if (f.type === 'select') {
+        input = document.createElement('select');
+        for (const o of f.options || []) {
+          const op = document.createElement('option');
+          op.value = String(o.value);
+          op.textContent = txt(o.label);
+          input.appendChild(op);
+        }
+        input.onchange = () => {
+          const o = (f.options || []).find((x) => String(x.value) === input.value);
+          set(o ? o.value : input.value);
+        };
+      } else if (f.type === 'toggle') {
+        input = document.createElement('input');
+        input.type = 'checkbox';
+        const sw = document.createElement('span');
+        sw.className = 'mm-switch';
+        sw.appendChild(input);
+        sw.appendChild(document.createElement('i'));
+        input.onchange = () => set(input.checked);
+        row.appendChild(sw);
+      } else if (f.type === 'range') {
+        input = document.createElement('input');
+        input.type = 'range';
+        input.min = f.min; input.max = f.max; input.step = f.step || 1;
+        out = document.createElement('output');
+        input.oninput = () => { out.textContent = fmt(Number(input.value)); set(Number(input.value)); };
+      } else if (f.type === 'color') {
+        input = document.createElement('input');
+        input.type = 'color';
+        input.oninput = () => set(input.value);
+      }
+      const fmt = (v) => (f.format ? f.format(v) : String(v));
+      if (input && f.type !== 'toggle') {
+        const wrap = document.createElement('span');
+        wrap.className = 'mm-ctl';
+        wrap.appendChild(input);
+        if (out) wrap.appendChild(out);
+        row.appendChild(wrap);
+      }
+      el.appendChild(row);
+      rows.push({
+        f, row,
+        sync(s) {
+          const v = f.value ? f.value(s) : s[f.key];
+          if (f.type === 'toggle') input.checked = !!v;
+          else if (v != null && document.activeElement !== input) input.value = String(v);
+          if (out) out.textContent = fmt(Number(input.value));
+        }
+      });
+    }
+    const sync = (s) => {
+      for (const r of rows) {
+        r.row.hidden = !!(r.f.show && !r.f.show(s));
+        r.sync(s);
+      }
+    };
+    sync(settings);
+    return host.onSettings(sync);
+  }
+
+  const host = {
+    get id() { return B.id; },
+    get mode() { return B.mode; },
+    get lang() { return B.lang; },
+    get theme() { return B.theme; },
+    get appVersion() { return B.app; },
+    root,
+    get settings() { return Object.assign({}, settings); },
+    set(patch) {
+      settings = Object.assign({}, settings, patch);
+      post('set', { patch });
+      fire();
+    },
+    onSettings(f) { subs.add(f); return () => subs.delete(f); },
+    openSettings() { post('openSettings'); },
+    get audio() { return ensureAudio(); },
+    t: txt,
+    ui: { form }
+  };
+
+  window.ModMelo = {
+    apiVersion: 1,
+    register(d) {
+      if (def || !d) return;
+      def = d;
+      settings = Object.assign({}, d.defaults, B.settings);
+      try {
+        if (B.mode === 'settings') {
+          if (typeof d.settings === 'function') d.settings(host);
+          else if (Array.isArray(d.settings)) form(root, d.settings);
+        } else if (B.mode === 'input') {
+          if (!d.input || typeof d.input.open !== 'function') throw new Error('not an input plugin');
+        } else if (typeof d.view === 'function') d.view(host);
+      } catch (e) { fail(e); }
+    }
+  };
+  // ------------------------------------------------------------------ input plugins
+  // The page of an input plugin speaks to the player as its other engines do (chip.worker.js):
+  // load / start / seek / limit / stop come as messages, the sound goes to the player's audio
+  // worklet over the "feed" port in blocks of PCM. The plugin gives a player of the song:
+  //   input.open(bytes, { ext, sampleRate, filename, settings, report }) -> (a promise of)
+  //   { subs, duration (s, 0 = unknown), info, start(sub), render(left, right, frames) -> frames
+  //   made (0 = the end), seek(t)? (may return a promise), settings(settings)? }
+  //   report({ duration }): a length found out later (the player shows it, the song ends there)
+  const engine = (function () {
+    const BLOCK = 4096;
+    let feed = null;
+    let pl = null;
+    let rate = 48000;
+    let gen = 0;
+    let frames = 0;
+    let limitFrames = 0;
+    let fadeFrames = 0;
+    let ended = true;
+    let known = false;
+    let cfg = { limit: 180, fade: 4 };
+    let cur = { sub: 0, subs: 1, duration: 0, info: {} };
+    let busy = false; // an asynchronous seek is under way: no sound meanwhile
+    let loadGen = 0;
+    const toPlayer = (msg) => post('worker', { msg });
+
+    function applyLimit() {
+      const d = pl && pl.duration > 0 ? pl.duration : 0;
+      known = d > 0;
+      const len = known ? d : cfg.limit;
+      limitFrames = Math.round(len * rate);
+      fadeFrames = known ? 0 : Math.round(Math.min(cfg.fade, len / 4) * rate);
+      cur.duration = len;
+    }
+    function flush(base) {
+      gen++;
+      if (feed) feed.postMessage({ cmd: 'flush', gen, base });
+    }
+    function start(sub) {
+      if (!pl) return;
+      const subs = Math.max(1, pl.subs | 0 || 1);
+      if (!(sub >= 0 && sub < subs)) sub = 0;
+      if (pl.start) pl.start(sub);
+      frames = 0;
+      ended = false;
+      cur = { sub, subs, duration: 0, info: pl.info || {} };
+      applyLimit();
+      toPlayer({ cmd: 'meta', sub, subs, duration: cur.duration, known, info: cur.info });
+      flush(0);
+    }
+    function render(want) {
+      if (!pl || ended || !feed || busy) return;
+      let left = want;
+      while (left > 0 && !ended) {
+        const n = Math.min(BLOCK, left, limitFrames - frames);
+        let got = 0;
+        const Lb = new Float32Array(Math.max(1, n));
+        const Rb = new Float32Array(Math.max(1, n));
+        if (n > 0) {
+          try { got = pl.render(Lb, Rb, n) | 0; } catch (e) { fail(e); got = 0; }
+        }
+        if (got <= 0) {
+          ended = true;
+          feed.postMessage({ cmd: 'eos', gen });
+          break;
+        }
+        const data = new Float32Array(got * 2);
+        const fadeStart = limitFrames - fadeFrames;
+        for (let i = 0; i < got; i++) {
+          let g = 1;
+          if (fadeFrames && frames + i >= fadeStart) g = Math.max(0, (limitFrames - frames - i) / fadeFrames);
+          data[i * 2] = Lb[i] * g;
+          data[i * 2 + 1] = Rb[i] * g;
+        }
+        frames += got;
+        left -= got;
+        feed.postMessage({ cmd: 'chunk', gen, data }, [data.buffer]);
+      }
+    }
+    async function load(d) {
+      rate = d.sampleRate || 48000;
+      cfg = { limit: d.limit || 180, fade: d.fade == null ? 4 : d.fade };
+      if (pl && pl.close) { try { pl.close(); } catch { /* gone */ } }
+      pl = null;
+      const my = ++loadGen;
+      // a length found out later: shown, and the song ends there
+      const report = (m) => {
+        if (my !== loadGen || !pl || !m || !(m.duration > 0)) return;
+        pl.duration = m.duration;
+        applyLimit();
+        toPlayer({ cmd: 'meta', sub: cur.sub, subs: cur.subs, duration: cur.duration, known, info: cur.info, keep: true });
+      };
+      const got = await def.input.open(new Uint8Array(d.buf), { ext: d.ext || '', sampleRate: rate, filename: d.filename || '', settings: Object.assign({}, settings), report });
+      if (my !== loadGen) return;
+      if (!got || typeof got.render !== 'function') throw new Error('The plugin cannot play this file');
+      pl = got;
+      start(Number.isInteger(d.sub) ? d.sub : 0);
+    }
+    async function seek(t) {
+      if (!pl) return;
+      t = Math.max(0, Math.min(t, cur.duration - 0.25));
+      if (pl.seek) {
+        const r = pl.seek(t);
+        if (r && typeof r.then === 'function') {
+          busy = true;
+          gen++; // what was asked for before is of no use now
+          try { await r; } finally { busy = false; }
+        }
+      } else {
+        // no seek of its own: from the start, the sound up to t made and dropped
+        if (pl.start) pl.start(cur.sub);
+        const L = new Float32Array(BLOCK);
+        const R = new Float32Array(BLOCK);
+        let skip = Math.round(t * rate);
+        while (skip > 0) {
+          const got = pl.render(L, R, Math.min(BLOCK, skip)) | 0;
+          if (got <= 0) break;
+          skip -= got;
+        }
+      }
+      frames = Math.round(t * rate);
+      ended = false;
+      flush(t);
+    }
+    // the plugin's settings changed while it plays
+    onSettingsChange((s) => { if (pl && pl.settings) pl.settings(s); });
+
+    return {
+      onmessage(d) {
+        try {
+          switch (d.cmd) {
+            case 'feed':
+              feed = d.port;
+              feed.onmessage = (ev) => { if (ev.data.cmd === 'need' && ev.data.gen === gen) render(ev.data.frames); };
+              break;
+            case 'load':
+              load(d).catch((err) => toPlayer({ cmd: 'error', message: String((err && err.message) || err) }));
+              break;
+            case 'start': start(d.sub); break;
+            case 'seek':
+              seek(d.t).catch((err) => toPlayer({ cmd: 'error', message: String((err && err.message) || err) }));
+              break;
+            case 'limit':
+              cfg = { limit: d.limit, fade: d.fade == null ? cfg.fade : d.fade };
+              if (pl && !known) {
+                applyLimit();
+                toPlayer({ cmd: 'meta', sub: cur.sub, subs: cur.subs, duration: cur.duration, known, info: cur.info });
+              }
+              break;
+            case 'stop':
+              ended = true;
+              flush(0);
+              break;
+            default:
+          }
+        } catch (err) {
+          toPlayer({ cmd: 'error', message: String((err && err.message) || err) });
+        }
+      }
+    };
+  })();
+
+  // The plugin's code: a script of this page (blob:), run once the player sent it
+  function init(boot, code) {
+    B = boot;
+    settings = Object.assign({}, B.settings);
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = () => { URL.revokeObjectURL(url); post('ready'); };
+    s.onerror = () => fail('the plugin could not be loaded');
+    document.head.appendChild(s);
+  }
+
+  post('hello');
+})();

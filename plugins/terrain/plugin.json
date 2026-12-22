@@ -1,0 +1,47 @@
+{
+  "id": "terrain",
+  "name": "Wave Terrain",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 1,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "description": {
+    "en": "A 3D landscape of glowing points and lines, raised by the music: the spectrum rolls from the front to the back, with waves of its own. Eight variants, colour palettes and your own colours, grid, waves and camera to set.",
+    "cs": "3D krajina ze svítících bodů a čar, kterou zvedá hudba: spektrum se valí zepředu dozadu a vlní se po svém. Osm variant, barevné palety i vlastní barvy, nastavitelná mřížka, vlny a kamera.",
+    "de": "Eine 3D-Landschaft aus leuchtenden Punkten und Linien, von der Musik gehoben: das Spektrum rollt von vorn nach hinten, mit eigenen Wellen. Acht Varianten, Farbpaletten und eigene Farben, Gitter, Wellen und Kamera einstellbar."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "Aurora mesh"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Neon dots"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "Lava"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Stardust"
+    },
+    {
+      "src": "shots/5.jpg",
+      "full": "shots/full/5.jpg",
+      "alt": "Cosmic"
+    },
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}

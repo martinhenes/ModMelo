@@ -1,0 +1,259 @@
+/* ==========================================================================
+   ModMelo theme: Amiga Workbench
+   The look of the Amiga's desktop of the early 90s (Workbench 2) and the module players of
+   that time: grey panels with raised and sunken bevels, black text in a pixel font, blue for
+   what is picked, square corners, no shadows.
+   Font: Topaz (Amiga 1200), the TrueType remake by dMG/Trueschool, GPL with the font exception
+   (TOPAZ-LICENSE.txt; amigafonts, github.com/rewtnull/amigafonts). Topaz itself is (c) Amiga Inc.
+   ========================================================================== */
+
+@font-face {
+  font-family: "WB Topaz";
+  src: url("embed:Topaz_a1200_v1.0.ttf") format("truetype");
+}
+
+/* ---------------------------------------------------------------- palette */
+html.ext-theme body {
+  --wb-grey: #aaaaaa;
+  --wb-light: #ffffff;
+  --wb-dark: #000000;
+  --wb-blue: #6688bb;
+  --wb-field: #c4c4c4;
+
+  --bg: var(--wb-grey);
+  --panel: var(--wb-grey);
+  --panel-2: var(--wb-field);
+  --hover: #b9b9b9;
+  --active: #9a9a9a;
+  --line: #000000;
+  --line-2: #555555;
+  --text: #000000;
+  --text-2: #1c1c1c;
+  --text-3: #3a3a3a;
+  --danger: #b00000;
+  --ok: #006b2e;
+  --warn: #7a5200;
+  --heart: #c4002b;
+  --heart-glow: transparent;
+
+  --accent: var(--wb-blue);
+  --accent-2: #20407a;
+  --accent-soft: var(--wb-blue);
+  --on-accent: #ffffff;
+
+  --radius: 0px;
+  --radius-sm: 0px;
+  --mono: "WB Topaz", ui-monospace, monospace;
+
+  color-scheme: light;
+  font-family: "WB Topaz", ui-monospace, monospace;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+}
+
+/* every corner square, no soft shadows */
+html.ext-theme body *,
+html.ext-theme body *::before,
+html.ext-theme body *::after {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+/* the pixel font at the size it is drawn for (16 px) */
+html.ext-theme body,
+html.ext-theme body button,
+html.ext-theme body input,
+html.ext-theme body select,
+html.ext-theme body textarea {
+  font-family: "WB Topaz", ui-monospace, monospace;
+  font-size: 16px;
+  font-weight: 400 !important;
+  letter-spacing: 0;
+}
+/* Topaz is sharp at 16 px (its 8 px doubled) and 32 px only: every text at 16 px */
+html.ext-theme body *:not(svg):not(svg *) { font-size: 16px !important; }
+html.ext-theme body h1:not(svg):not(svg *),
+html.ext-theme body h1 *:not(svg):not(svg *) { font-size: 32px !important; }
+html.ext-theme body h1 { font-size: 32px; font-weight: 400; letter-spacing: 0; }
+html.ext-theme body h2,
+html.ext-theme body h3 { font-size: 16px; font-weight: 400; letter-spacing: 0; }
+
+/* ---------------------------------------------------------------- bevels */
+/* raised: light top and left, dark bottom and right */
+html.ext-theme body .btn,
+html.ext-theme body .icon-btn,
+html.ext-theme body .tb-btn,
+html.ext-theme body .mini-btn,
+html.ext-theme body .play-btn,
+html.ext-theme body .fav-btn,
+html.ext-theme body .segmented button,
+html.ext-theme body .tab,
+html.ext-theme body .vs-btn,
+html.ext-theme body .vs-pick,
+html.ext-theme body .nav-item,
+html.ext-theme body .link-btn,
+html.ext-theme body ::-webkit-scrollbar-thumb {
+  background: var(--wb-grey);
+  color: var(--wb-dark);
+  border: 2px solid;
+  border-color: var(--wb-light) var(--wb-dark) var(--wb-dark) var(--wb-light);
+}
+/* pressed, or on */
+html.ext-theme body .btn:active,
+html.ext-theme body .icon-btn:active,
+html.ext-theme body .play-btn:active,
+html.ext-theme body .icon-btn.on,
+html.ext-theme body .tb-btn.on,
+html.ext-theme body .segmented button.active,
+html.ext-theme body .tab.active,
+html.ext-theme body .nav-item.active {
+  background: var(--wb-blue);
+  color: var(--wb-light);
+  border-color: var(--wb-dark) var(--wb-light) var(--wb-light) var(--wb-dark);
+}
+html.ext-theme body .btn:hover,
+html.ext-theme body .icon-btn:hover,
+html.ext-theme body .nav-item:hover,
+html.ext-theme body .tab:hover { background: #b9b9b9; color: var(--wb-dark); }
+html.ext-theme body .nav-item.active:hover,
+html.ext-theme body .tab.active:hover { background: var(--wb-blue); color: var(--wb-light); }
+html.ext-theme body .btn.primary { background: var(--wb-blue); color: var(--wb-light); }
+html.ext-theme body .btn.ghost { border-color: transparent; background: transparent; }
+html.ext-theme body .link-btn { padding: 2px 8px; }
+html.ext-theme body .tab.active::after { display: none; }
+html.ext-theme body .tabs { gap: 4px; border-bottom: 2px solid var(--wb-dark); padding-bottom: 0; scrollbar-width: none; }
+html.ext-theme body .tabs::-webkit-scrollbar { display: none; }
+html.ext-theme body .tab { padding: 4px 10px; margin-bottom: -2px; }
+html.ext-theme body .segmented { background: var(--wb-grey); border: 0; gap: 2px; padding: 0; }
+
+/* sunken: fields, lists, the search box */
+html.ext-theme body .search,
+html.ext-theme body .select,
+html.ext-theme body input[type="text"],
+html.ext-theme body input[type="search"],
+html.ext-theme body input[type="url"],
+html.ext-theme body input[type="number"],
+html.ext-theme body textarea,
+html.ext-theme body .card,
+html.ext-theme body .set-row,
+html.ext-theme body .fx-card,
+html.ext-theme body .ext-card {
+  background: var(--wb-field);
+  color: var(--wb-dark);
+  border: 2px solid;
+  border-color: var(--wb-dark) var(--wb-light) var(--wb-light) var(--wb-dark);
+}
+html.ext-theme body .set-row { padding: 10px 12px; margin-bottom: 6px; }
+html.ext-theme body .select {
+  background: var(--wb-field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;
+}
+
+/* ---------------------------------------------------------------- the window */
+/* title bar: Workbench blue */
+html.ext-theme body .topbar {
+  background: var(--wb-blue);
+  color: var(--wb-light);
+  border-bottom: 2px solid var(--wb-dark);
+}
+html.ext-theme body .topbar .tb-btn,
+html.ext-theme body .topbar .icon-btn { background: var(--wb-grey); color: var(--wb-dark); }
+html.ext-theme body .topbar #viewTitle { color: var(--wb-light); font-weight: 400; }
+html.ext-theme body .topbar .search { height: 26px; }
+
+html.ext-theme body .sidebar {
+  background: var(--wb-grey);
+  border-right: 2px solid var(--wb-dark);
+  gap: 3px;
+}
+html.ext-theme body .nav-item { height: 30px; }
+html.ext-theme body .nav-section { color: var(--wb-dark); font-weight: 400; }
+html.ext-theme body .brand-name,
+html.ext-theme body .brand-name * { color: var(--wb-dark); }
+html.ext-theme body .badge { background: var(--wb-light); color: var(--wb-dark); border: 1px solid var(--wb-dark); }
+
+html.ext-theme body .main,
+html.ext-theme body .view,
+html.ext-theme body .view-head { background: var(--wb-grey); }
+html.ext-theme body .view-head { border-bottom: 2px solid var(--wb-dark); }
+
+/* the player bar: a panel with a raised edge */
+html.ext-theme body .player {
+  background: var(--wb-grey);
+  border-top: 2px solid var(--wb-light);
+  outline: 2px solid var(--wb-dark);
+}
+html.ext-theme body .play-btn { width: 40px; height: 32px; }
+
+/* ---------------------------------------------------------------- lists */
+html.ext-theme body .track-list,
+html.ext-theme body .upnext-list,
+html.ext-theme body .ar-list {
+  background: var(--wb-field);
+}
+html.ext-theme body .row,
+html.ext-theme body .ar-row,
+html.ext-theme body .rl-item {
+  border-bottom: 1px solid #b4b4b4;
+}
+html.ext-theme body .row:nth-child(even) { background: transparent; }
+html.ext-theme body .row:hover,
+html.ext-theme body .ar-row:hover,
+html.ext-theme body .rl-item:hover { background: #d4d4d4; }
+html.ext-theme body .row.selected,
+html.ext-theme body .row.selected:hover { background: var(--wb-blue); }
+html.ext-theme body .row.selected *,
+html.ext-theme body .row.playing.selected .r-title { color: var(--wb-light) !important; }
+/* what plays: white on blue, as the player's own list did */
+html.ext-theme body .row.playing { background: var(--wb-blue); }
+html.ext-theme body .row.playing * { color: var(--wb-light) !important; }
+
+/* ---------------------------------------------------------------- controls */
+html.ext-theme body .switch span {
+  background: var(--wb-field);
+  border: 2px solid;
+  border-color: var(--wb-dark) var(--wb-light) var(--wb-light) var(--wb-dark);
+}
+html.ext-theme body .switch span::after {
+  background: var(--wb-grey) !important;
+  border: 2px solid;
+  border-color: var(--wb-light) var(--wb-dark) var(--wb-dark) var(--wb-light);
+}
+html.ext-theme body .switch input:checked + span { background: var(--wb-blue); }
+
+html.ext-theme body input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  background: linear-gradient(to right, var(--wb-blue) var(--p), var(--wb-field) var(--p));
+  border: 2px solid;
+  border-color: var(--wb-dark) var(--wb-light) var(--wb-light) var(--wb-dark);
+}
+html.ext-theme body input[type="range"]::-webkit-slider-thumb {
+  width: 14px;
+  height: 18px;
+  margin-top: -7px;
+  background: var(--wb-grey);
+  border: 2px solid;
+  border-color: var(--wb-light) var(--wb-dark) var(--wb-dark) var(--wb-light);
+}
+
+/* scroll bars: a grey groove with a raised knob */
+html.ext-theme body ::-webkit-scrollbar { width: 16px; height: 16px; }
+html.ext-theme body ::-webkit-scrollbar-track { background: var(--wb-grey); border-left: 2px solid var(--wb-dark); }
+html.ext-theme body ::-webkit-scrollbar-thumb { background-clip: border-box; }
+
+/* menus and pop-ups: a raised panel with a black frame */
+html.ext-theme body .ctx-menu,
+html.ext-theme body .engine-pop,
+html.ext-theme body .toast,
+html.ext-theme body dialog {
+  background: var(--wb-grey);
+  color: var(--wb-dark);
+  border: 2px solid;
+  border-color: var(--wb-light) var(--wb-dark) var(--wb-dark) var(--wb-light);
+  outline: 1px solid var(--wb-dark);
+}
+html.ext-theme body .ctx-menu button:hover { background: var(--wb-blue); color: var(--wb-light); }
+
+html.ext-theme body a { color: #20407a; }
+html.ext-theme body ::selection { background: var(--wb-blue); color: var(--wb-light); }

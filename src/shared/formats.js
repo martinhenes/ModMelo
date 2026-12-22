@@ -47,6 +47,28 @@ for (const [engine, list] of Object.entries(ENGINE_FORMATS)) {
   for (const ext of list.split(' ')) ENGINE_BY_EXT.set(ext, engine);
 }
 
+// Formats of the external input plugins that are on (extplugins.js in the renderer): ext ->
+// engine 'plugin:<id>', and their names. The app's own engines keep their formats.
+const PLUGIN_EXTS = new Map();
+function setPluginFormats(map, names = {}) {
+  for (const [ext, engine] of PLUGIN_EXTS) {
+    if (ENGINE_BY_EXT.get(ext) === engine) ENGINE_BY_EXT.delete(ext);
+    if (FORMAT_NAMES[ext] === PLUGIN_EXTS_NAMES.get(ext)) delete FORMAT_NAMES[ext];
+  }
+  PLUGIN_EXTS.clear();
+  PLUGIN_EXTS_NAMES.clear();
+  for (const [ext, engine] of Object.entries(map || {})) {
+    if (!/^[a-z0-9]{1,10}$/.test(ext) || !/^plugin:[a-z0-9._-]+$/.test(engine) || ENGINE_BY_EXT.has(ext)) continue;
+    ENGINE_BY_EXT.set(ext, engine);
+    PLUGIN_EXTS.set(ext, engine);
+    if (names[ext] && !FORMAT_NAMES[ext]) {
+      FORMAT_NAMES[ext] = String(names[ext]);
+      PLUGIN_EXTS_NAMES.set(ext, FORMAT_NAMES[ext]);
+    }
+  }
+}
+const PLUGIN_EXTS_NAMES = new Map();
+
 const FORMAT_NAMES = {
   sid: 'Commodore 64 SID', psid: 'Commodore 64 SID', rsid: 'Commodore 64 RSID',
   nsf: 'Nintendo NSF', nsfe: 'Nintendo NSFe', gbs: 'Game Boy GBS', gym: 'Sega Genesis GYM',
@@ -250,6 +272,7 @@ module.exports = {
   sampleFileNames,
   sampleFileUrls,
   trackKind,
+  setPluginFormats,
   moduleHeader,
   chipHeader,
   parsePlaylistText

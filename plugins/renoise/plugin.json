@@ -1,0 +1,28 @@
+{
+  "id": "renoise",
+  "name": "Renoise",
+  "type": "input",
+  "version": "1.0.0",
+  "api": 1,
+  "author": "Christopher Hines (xrns-player), ModMelo",
+  "license": "Public domain (Unlicense)",
+  "homepage": "https://github.com/xtopher-xyz/xrns-player",
+  "vendor": "vendor/xrns-wasm.js",
+  "main": "main.js",
+  "formats": [
+    "xrns"
+  ],
+  "formatName": "Renoise",
+  "description": {
+    "en": "Plays Renoise songs (.xrns) of Renoise 2.7 and newer with their samples, as on Modland: xrns-player in WebAssembly, with pattern commands, automation, envelopes and a basic reverb and delay. Songs of older Renoise versions are not played yet; VST instruments and most track effects of Renoise cannot play.",
+    "cs": "Přehrává skladby z Renoise 2.7 a novějšího (.xrns) s jejich samply, jak je má Modland: xrns-player ve WebAssembly s příkazy patternů, automatizací, obálkami a základním reverbem a delayem. Skladby ze starších verzí Renoise zatím nehraje; VST nástroje a většina efektů stop Renoise hrát nemůže.",
+    "de": "Spielt Renoise-Songs (.xrns) ab Renoise 2.7 mit ihren Samples, wie auf Modland: xrns-player in WebAssembly, mit Pattern-Befehlen, Automation, Hüllkurven und einfachem Hall und Delay. Songs älterer Renoise-Versionen spielt es noch nicht; VST-Instrumente und die meisten Spur-Effekte von Renoise können nicht spielen."
+  },
+  "screenshots": [
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { fixBootHash } from './ext-boot-hash.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const www = path.join(root, 'www-tauri');
@@ -49,6 +50,7 @@ let html = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
 html = html.replace('<script src="vendor/hls.min.js"></script>', '<script src="tauri-api.js"></script>\n  <script src="vendor/hls.min.js"></script>');
 if (!html.includes('tauri-api.js')) throw new Error('index.html: vendor/hls.min.js script tag not found');
 fs.writeFileSync(path.join(www, 'index.html'), html);
+fixBootHash(www); // the plugins' runtime, by its hash in the CSP (ext-boot-hash.mjs)
 
 const size = (p) => (fs.statSync(path.join(www, p)).size / 1024).toFixed(0) + ' KB';
 console.log(`www-tauri ready · tauri-api.js ${size('tauri-api.js')}`);

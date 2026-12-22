@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### New
+
+- **External plugins.** Plugins has two tabs now: Built-in and **External plugins**. The external ones come from a
+  list on the ModMelo website (sampl.cz/modmelo/plugins), by section: input plugins (new players), output plugins,
+  visualizers and other. Import downloads a plugin and checks it against the list; an imported one has its switch,
+  its settings and Remove, and Update when the list has a newer version. Each plugin runs in a window of its own,
+  apart from the rest of the player (a sandboxed page that can reach neither the player nor your files); its
+  settings have a window of their own too, opened by the gear in the list or in the visualizer's window. On Android
+  they open over the player.
+- **audioMotion**, the first plugin: the high-resolution spectrum analyzer of audioMotion (octave bands, LED and
+  luminance bars, radial and mirrored views, reflections, stereo layouts, many colour gradients and presets),
+  fed with what ModMelo plays.
+- **Wave Terrain**, a 3D visualizer plugin: a landscape of glowing points and lines raised by the music, with
+  eight variants, colours, waves and camera of your own.
+- **Input plugins** play file types of their own, with seeking, the built-in plugins and the Analyzer as for any
+  other song; archives list such files as playable. The first one, **Art of Noise**, plays the AON4 and AON8
+  modules of the Amiga tracker by Twice/Lego, as on Modland (a port of NostalgicPlayer's player).
+- **Renoise**, an input plugin for Renoise songs (.xrns) of Renoise 2.7 and newer: xrns-player (public domain)
+  in WebAssembly, with pattern commands, automation, envelopes and a basic reverb and delay. The length is worked
+  out in the background a few seconds after the song starts. Songs of older Renoise versions are not played yet.
+  Archives no longer unpack a song that is a zip itself (.xrns).
+- **Themes**: a new kind of external plugin that changes the look of the whole player, one at a time (Plugins →
+  External plugins → Themes). A theme is only CSS and may load nothing from elsewhere. The first one, **Amiga
+  Workbench**, turns the player into windows on an Amiga Workbench screen, as the module players of the early 90s:
+  a player window with two rows of buttons and the playlist, an info window, spectrum, mono and filled mono scopes and
+  the prefs, in the Topaz font. The desktop's icons open the usual views in the same look; "Workbench" in the top bar
+  comes back.
+- The button next to the heart opens the settings of the input plugin that plays the song.
+
 ### Fixed
 
 - **Radio on Windows took very long to start** with MP3 stations, at any quality (and FLAC took a while), while

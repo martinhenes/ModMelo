@@ -1,0 +1,30 @@
+{
+  "id": "artofnoise",
+  "name": "Art of Noise",
+  "type": "input",
+  "version": "1.0.0",
+  "api": 1,
+  "author": "Thomas Neumann (NostalgicPlayer), ModMelo",
+  "license": "MIT",
+  "homepage": "https://github.com/neumatho/NostalgicPlayer",
+  "vendor": "player.js",
+  "main": "main.js",
+  "formats": [
+    "aon",
+    "aon4",
+    "aon8"
+  ],
+  "formatName": "Art of Noise",
+  "description": {
+    "en": "Plays Art of Noise modules (AON4 and AON8), the Amiga tracker of Twice/Lego with samples and wave table synths, as on Modland. A port of NostalgicPlayer's replayer with a Paula mixer.",
+    "cs": "Přehrává moduly Art of Noise (AON4 a AON8), amigového trackeru od Twice/Lego se samply a syntézou z tabulek vln, jak je má Modland. Port přehrávače z NostalgicPlayeru s mixérem Pauly.",
+    "de": "Spielt Art-of-Noise-Module (AON4 und AON8), den Amiga-Tracker von Twice/Lego mit Samples und Wavetable-Synths, wie auf Modland. Eine Portierung des Players von NostalgicPlayer mit Paula-Mixer."
+  },
+  "screenshots": [
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { fixBootHash } from './ext-boot-hash.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const www = path.join(root, 'www-web');
@@ -34,6 +35,7 @@ let html = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
 html = html.replace('<meta charset="utf-8" />', '<meta charset="utf-8" />\n  <meta name="robots" content="noindex, nofollow" />\n  <meta name="viewport" content="width=device-width, initial-scale=1" />');
 html = html.replace('<script src="vendor/hls.min.js"></script>', '<script src="web-api.js"></script>\n  <script src="vendor/hls.min.js"></script>');
 fs.writeFileSync(path.join(www, 'index.html'), html);
+fixBootHash(www); // the plugins' runtime, by its hash in the CSP (ext-boot-hash.mjs)
 // What an open page compares itself with to know that a newer player is up (update in web-api.js)
 fs.writeFileSync(path.join(www, 'version.json'), JSON.stringify({ version }) + '\n');
 

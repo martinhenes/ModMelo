@@ -479,6 +479,8 @@ window.api = {
   update: androidUpdate,
   // no mini player window: its layout never applies (MINI_MQ in renderer.js)
   noMini: true,
+  fetchText: (url) => radioCtx.fetchText(url),
+  setPluginFormats: (map, names) => formats.setPluginFormats(map, names),
   appInfo: async () => {
     const i = await Sampl.info().catch(() => ({}));
     const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';

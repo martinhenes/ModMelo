@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+// Builds the external plugins (plugins/<id>) for the ModMelo website:
+//   node scripts/build-plugins.mjs <out folder>     e.g. <sampl.cz clone>/modmelo/plugins
+// For each plugin: <out>/<id>/plugin.js (its vendor library with the ES module exports taken
+// out, then its main.js; one unminified file, which is also its source) and the licence file
+// next to the vendor library. Then <out>/index.html: the list for people, by section, with the
+// same list as JSON for the player (id="modmelo-plugins", read by extplugins.js).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const out = process.argv[2];
+if (!out) {
+  console.error('usage: node scripts/build-plugins.mjs <out folder>');
+  process.exit(1);
+}
+fs.mkdirSync(out, { recursive: true });
+
+const SECTIONS = [
+  ['input', 'Input plugins', 'New players: more formats ModMelo can play.'],
+  ['output', 'Output plugins', 'Sound processing and outputs.'],
+  ['visualizer', 'Visualizers', 'Views of the music, each in a window of its own.'],
+  ['theme', 'Themes', 'The look of the whole player, one at a time.'],
+  ['other', 'Other', 'Everything else.']
+];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+const list = [];
+const dir = path.join(root, 'plugins');
+for (const id of fs.readdirSync(dir).sort()) {
+  const metaFile = path.join(dir, id, 'plugin.json');
+  if (!fs.existsSync(metaFile)) continue;
+  const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+  if (meta.id !== id) throw new Error(`${id}: id in plugin.json differs`);
+  fs.mkdirSync(path.join(out, id), { recursive: true });
+  let code = '';
+  if (meta.vendor) {
+    const lib = fs.readFileSync(path.join(dir, id, meta.vendor), 'utf8');
+    code += lib.replace(/^export\s+(default\s+)?[^\n]*$/gm, '') + '\n';
+    const lic = path.join(dir, id, path.dirname(meta.vendor), 'LICENSE');
+    if (fs.existsSync(lic)) fs.copyFileSync(lic, path.join(out, id, 'LICENSE.txt'));
+  }
+  let body = fs.readFileSync(path.join(dir, id, meta.main || 'main.js'), 'utf8');
+  // url("embed:file") in a theme: that file of the plugin's folder as a data: URL (a theme may
+  // load nothing from elsewhere)
+  body = body.replace(/url\(\s*["']?embed:([^"')]+)["']?\s*\)/g, (_, f) => {
+    const ext = path.extname(f).slice(1).toLowerCase();
+    const mime = { ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2', png: 'image/png', svg: 'image/svg+xml' }[ext] || 'application/octet-stream';
+    return `url("data:${mime};base64,${fs.readFileSync(path.join(dir, id, f)).toString('base64')}")`;
+  });
+  code += body;
+  // other licence files of the plugin (a theme's font): next to it
+  for (const f of fs.readdirSync(path.join(dir, id))) {
+    if (/LICEN[CS]E/i.test(f) && f !== 'LICENSE' && fs.statSync(path.join(dir, id, f)).isFile()) fs.copyFileSync(path.join(dir, id, f), path.join(out, id, f));
+  }
+  const head = `/* ModMelo plugin "${meta.name}" ${meta.version} (${meta.license || 'see the files'}).\n   Built by scripts/build-plugins.mjs from plugins/${id} in the ModMelo source. */\n`;
+  code = head + code;
+  fs.writeFileSync(path.join(out, id, 'plugin.js'), code);
+  const sha256 = crypto.createHash('sha256').update(code).digest('hex');
+  // previews: plugin.json "screenshots": [{ "src": "shots/1.jpg", "full": "shots/full/1.jpg",
+  // "alt": "…" }] (or plain paths), copied to <id>/shots/ (and <id>/shots/full/); the page shows
+  // them one at a time, small; a click shows the full one
+  const shots = [];
+  for (const sh of meta.screenshots || []) {
+    const s = typeof sh === 'string' ? { src: sh } : sh;
+    const name = path.basename(s.src);
+    fs.mkdirSync(path.join(out, id, 'shots'), { recursive: true });
+    fs.copyFileSync(path.join(dir, id, s.src), path.join(out, id, 'shots', name));
+    const shot = { src: `${id}/shots/${name}`, alt: s.alt || '' };
+    if (s.full) {
+      fs.mkdirSync(path.join(out, id, 'shots', 'full'), { recursive: true });
+      fs.copyFileSync(path.join(dir, id, s.full), path.join(out, id, 'shots', 'full', path.basename(s.full)));
+      shot.full = `${id}/shots/full/${path.basename(s.full)}`;
+    }
+    shots.push(shot);
+  }
+  const { vendor, main, screenshots, ...pub } = meta;
+  list.push({ ...pub, src: `${id}/plugin.js`, sha256, size: Buffer.byteLength(code), ...(shots.length ? { screenshots: shots } : {}) });
+  console.log(`${id} ${meta.version}  ${sha256}  ${Buffer.byteLength(code)} B`);
+}
+
+const cards = (type) => {
+  const items = list.filter((p) => p.type === type);
+  if (!items.length) return '<p class="none">None yet.</p>';
+  return items
+    .map((p) => {
+      const d = (p.description && (p.description.en || Object.values(p.description)[0])) || '';
+      const links = [`<a href="${esc(p.src)}">plugin.js</a>`];
+      if (fs.existsSync(path.join(out, p.id, 'LICENSE.txt'))) links.push(`<a href="${esc(p.id)}/LICENSE.txt">licence</a>`);
+      if (p.homepage) links.push(`<a href="${esc(p.homepage)}">website</a>`);
+      const shots = p.screenshots || [];
+      const gallery = shots.length
+        ? `<div class="shots" aria-roledescription="carousel">${shots
+            .map((s, i) => `<img src="${esc(s.src)}" data-full="${esc(s.full || s.src)}" alt="${esc(s.alt)}" title="${esc(s.alt)}" loading="${i ? 'lazy' : 'eager'}"${i ? '' : ' class="on"'} />`)
+            .join('')}${shots.length > 1 ? `<div class="dots">${shots.map((s, i) => `<button type="button" aria-label="${esc(s.alt || `Picture ${i + 1}`)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : ''}</div>`
+        : '';
+      return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3><p>${esc(d)}</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
+    })
+    .join('\n');
+};
+
+const json = JSON.stringify({ version: 1, plugins: list }, null, 2).replace(/</g, '\\u003c');
+const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ModMelo plugins</title>
+<meta name="description" content="External plugins for the ModMelo player: input plugins, output plugins, visualizers and more." />
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+<style>
+  :root { color-scheme: dark; --bg: #0b0b10; --panel: #14141c; --line: #262634; --text: #ececf2; --muted: #9a9aae; --accent: #2dd4bf; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 48px 20px 80px; }
+  a { color: var(--accent); }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 30px; }
+  h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 4px; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+  .plugin { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+  .plugin h3 { margin: 0 0 4px; font-size: 17px; }
+  .plugin h3 span { color: var(--muted); font-size: 12.5px; font-weight: 500; font-family: ui-monospace, Menlo, monospace; }
+  .plugin p { margin: 0; }
+  .plugin .meta { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 22px; }
+  .tabs a { padding: 9px 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a.on { color: var(--text); border-bottom-color: var(--accent); }
+  .tabs a span { font: 500 12px ui-monospace, Menlo, monospace; color: var(--muted); margin-left: 3px; }
+  .sec h2 { display: none; }
+  .js .sec { display: none; }
+  .js .sec.on { display: block; }
+  .plugin.has-shots { display: flex; gap: 18px; align-items: flex-start; }
+  .plugin .info { flex: 1; min-width: 0; }
+  .shots { position: relative; flex: none; width: 50%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #07070b; cursor: zoom-in; }
+  .shots img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .6s ease; }
+  @media (max-width: 600px) { .plugin.has-shots { display: block; } .shots { width: 100%; margin-bottom: 12px; } }
+  .lightbox { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(4, 4, 8, .92); cursor: zoom-out; }
+  .lightbox[hidden] { display: none; }
+  .lightbox img { max-width: 96vw; max-height: 90vh; border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+  .lightbox p { position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; text-align: center; color: var(--muted); font-size: 14px; }
+  .lightbox button { position: absolute; top: 50%; width: 46px; height: 46px; margin-top: -23px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .1); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+  .lightbox button:hover { background: rgba(255, 255, 255, .2); }
+  .lightbox .prev { left: 18px; }
+  .lightbox .next { right: 18px; }
+  .shots img.on { opacity: 1; }
+  .dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 7px; }
+  .dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .35); cursor: pointer; transition: background .2s, transform .2s; }
+  .dots button.on { background: var(--accent); transform: scale(1.25); }
+  .none { color: var(--muted); font-size: 13.5px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>ModMelo plugins</h1>
+<p class="lead">External plugins for <a href="../">ModMelo</a>. In the player: <b>Plugins → External plugins</b>, then <b>Import</b>. Each plugin runs in a window of its own, apart from the rest of the player.</p>
+<nav class="tabs" role="tablist">${SECTIONS.map(([type, title]) => {
+  const n = list.filter((p) => p.type === type).length;
+  return `<a href="#${type}" role="tab" data-tab="${type}">${esc(title)}${n ? ` <span>${n}</span>` : ''}</a>`;
+}).join('')}</nav>
+${SECTIONS.map(([type, title, hint]) => `<section class="sec" id="${type}" role="tabpanel"><h2>${esc(title)}</h2>\n<p class="hint">${esc(hint)}</p>\n${cards(type)}</section>`).join('\n')}
+</main>
+<script>
+  // the kinds of plugins as tabs (the address keeps the one shown: #visualizer); without
+  // JavaScript all of them are shown one below the other
+  {
+    document.documentElement.classList.add('js');
+    const tabs = [...document.querySelectorAll('.tabs a')];
+    const secs = [...document.querySelectorAll('.sec')];
+    const first = (tabs.find((a) => a.querySelector('span')) || tabs[0]).dataset.tab;
+    const pick = () => {
+      const want = location.hash.slice(1);
+      const tab = tabs.some((a) => a.dataset.tab === want) ? want : first;
+      tabs.forEach((a) => { a.classList.toggle('on', a.dataset.tab === tab); a.setAttribute('aria-selected', a.dataset.tab === tab); });
+      secs.forEach((s) => s.classList.toggle('on', s.id === tab));
+    };
+    tabs.forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.tab); pick(); }));
+    window.addEventListener('hashchange', pick);
+    pick();
+  }
+  // each plugin's pictures, one at a time: the next every few seconds, a dot shows that one
+  for (const box of document.querySelectorAll('.shots')) {
+    const imgs = [...box.querySelectorAll('img')];
+    const dots = [...box.querySelectorAll('.dots button')];
+    if (imgs.length < 2) continue;
+    let at = 0, timer = 0;
+    const show = (i) => {
+      at = (i + imgs.length) % imgs.length;
+      imgs.forEach((im, k) => im.classList.toggle('on', k === at));
+      dots.forEach((d, k) => d.classList.toggle('on', k === at));
+    };
+    const run = () => { clearInterval(timer); timer = setInterval(() => show(at + 1), 4000); };
+    dots.forEach((d, k) => d.addEventListener('click', (e) => { e.stopPropagation(); show(k); run(); }));
+    box.addEventListener('mouseenter', () => clearInterval(timer));
+    box.addEventListener('mouseleave', run);
+    run();
+  }
+</script>
+<div class="lightbox" hidden><button type="button" class="prev" aria-label="Previous">‹</button><img alt="" /><button type="button" class="next" aria-label="Next">›</button><p></p></div>
+<script>
+  // a click on a preview: the picture in its full size over the page; arrows (or the keys) go
+  // through the plugin's pictures, a click beside them or Esc closes it
+  {
+    const box = document.querySelector('.lightbox');
+    const big = box.querySelector('img');
+    const cap = box.querySelector('p');
+    let imgs = [], at = 0;
+    const show = (i) => {
+      at = (i + imgs.length) % imgs.length;
+      big.src = imgs[at].dataset.full;
+      big.alt = cap.textContent = imgs[at].alt;
+    };
+    const close = () => { box.hidden = true; big.removeAttribute('src'); };
+    for (const shots of document.querySelectorAll('.shots')) {
+      shots.addEventListener('click', () => {
+        imgs = [...shots.querySelectorAll('img')];
+        show(Math.max(0, imgs.findIndex((im) => im.classList.contains('on'))));
+        box.querySelectorAll('button').forEach((b) => (b.hidden = imgs.length < 2));
+        box.hidden = false;
+      });
+    }
+    box.addEventListener('click', (e) => {
+      if (e.target.closest('.prev')) show(at - 1);
+      else if (e.target.closest('.next')) show(at + 1);
+      else if (e.target !== big) close();
+    });
+    big.addEventListener('click', close);
+    document.addEventListener('keydown', (e) => {
+      if (box.hidden) return;
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowLeft') show(at - 1);
+      else if (e.key === 'ArrowRight') show(at + 1);
+    });
+  }
+</script>
+<script type="application/json" id="modmelo-plugins">
+${json}
+</script>
+</body>
+</html>
+`;
+fs.writeFileSync(path.join(out, 'index.html'), html);
+console.log(`index.html: ${list.length} plugin(s)`);
