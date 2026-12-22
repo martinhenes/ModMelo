@@ -15,7 +15,7 @@ import { unpackMusic, playableName } from '../archives/unpack.js';
 import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 
 const Sampl = registerPlugin('Sampl');
-const UA = 'ModMelo/1.7.3 (Android)';
+const UA = 'ModMelo/1.7.4 (Android)';
 const HEAD_BYTES = 1024 * 1024; // tags and covers are read from the start of the file
 const STATE_KEY = 'sampl.state';
 const safeDecode = (s) => {

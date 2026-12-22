@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.4 – 22 December 2026
 
 ### New
 
