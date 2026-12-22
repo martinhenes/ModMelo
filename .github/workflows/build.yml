@@ -23,9 +23,11 @@ jobs:
         shell: bash
         run: |
           P="${{ inputs.platforms || 'all' }}"
+          # One macOS job builds both Macs: Apple Silicon, then Intel (also; cross-compiled on the
+          # same machine). The account gets one macOS runner at a time, and a second macOS job
+          # waiting for it was cancelled after 15 minutes ("not acquired by Runner").
           all='[
-            {"os":"macos-latest","target":"aarch64-apple-darwin","arch":"arm64","sys":"macos"},
-            {"os":"macos-latest","target":"x86_64-apple-darwin","arch":"x64","sys":"macos"},
+            {"os":"macos-latest","target":"aarch64-apple-darwin","arch":"arm64","sys":"macos","also":"x86_64-apple-darwin"},
             {"os":"windows-latest","target":"x86_64-pc-windows-msvc","arch":"x64","sys":"windows"},
             {"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","arch":"x64","sys":"linux"},
             {"os":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","arch":"arm64","sys":"linux"}
@@ -53,7 +55,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.also && format('{0},{1}', matrix.target, matrix.also) || matrix.target }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -73,6 +75,31 @@ jobs:
           # Optional: Google sign-in for sync (OAuth client of type "Desktop app", see docs/google-sync.md)
           MODMELO_GOOGLE_CLIENT_ID: ${{ secrets.MODMELO_GOOGLE_CLIENT_ID }}
           MODMELO_GOOGLE_CLIENT_SECRET: ${{ secrets.MODMELO_GOOGLE_CLIENT_SECRET }}
+
+      - name: Build the Intel Mac version
+        if: matrix.also
+        run: npx tauri build --target ${{ matrix.also }}
+        env:
+          MODMELO_GOOGLE_CLIENT_ID: ${{ secrets.MODMELO_GOOGLE_CLIENT_ID }}
+          MODMELO_GOOGLE_CLIENT_SECRET: ${{ secrets.MODMELO_GOOGLE_CLIENT_SECRET }}
+
+      - name: Collect the Intel Mac packages
+        if: matrix.also
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          B=src-tauri/target/${{ matrix.also }}/release
+          mkdir -p out-x64
+          for f in $B/bundle/dmg/*.dmg; do [ -f "$f" ] && cp "$f" "out-x64/ModMelo-$V-x64.dmg"; done
+          for a in $B/bundle/macos/*.app; do [ -d "$a" ] && COPYFILE_DISABLE=1 tar -czf "out-x64/ModMelo-$V-x64.app.tar.gz" -C "$(dirname "$a")" "$(basename "$a")"; done
+          ls -la out-x64
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.also
+        with:
+          name: modmelo-macOS-x64
+          path: out-x64/*
+          if-no-files-found: error
 
       # Same file names as on the download page: ModMelo-<version>-<arch>.<ext>
       - name: Collect packages
