@@ -190,8 +190,9 @@ function toTracks(files) {
 }
 
 // Picked files -> tracks; a ZIP / LHA adds the music inside it (unpacked once into the app's
-// archive cache, local/<file key>), at its place in the list
-async function tracksUnpacking(files) {
+// archive cache, local/<file key>), at its place in the list; fresh: unpacked again even when
+// part of it is cached (ensureFile)
+async function tracksUnpacking(files, { fresh = false } = {}) {
   const out = [];
   const loose = [];
   const flush = () => {
@@ -207,9 +208,10 @@ async function tracksUnpacking(files) {
     flush();
     try {
       const dir = `local/${urlKey(`${f.uri}|${f.size || 0}`)}`;
-      const cached = await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
+      const origin = { pack: f.uri, size: f.size || 0, name: f.name };
+      const cached = fresh ? { files: [] } : await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
       if (cached.files && cached.files.length) {
-        out.push(...toTracks(cached.files));
+        out.push(...toTracks(cached.files).map((t) => ({ ...t, origin })));
         continue;
       }
       // the whole file through the WebView's file server (readHead stops at 8 MB)
@@ -217,7 +219,7 @@ async function tracksUnpacking(files) {
       const music = await unpackMusic(f.name, bytes);
       const written = [];
       for (const m of music || []) written.push(await Sampl.archiveWrite({ path: `${dir}/${safeName(m.name)}`, data: bytesToB64(m.data) }));
-      out.push(...toTracks(written));
+      out.push(...toTracks(written).map((t) => ({ ...t, origin })));
     } catch (err) {
       console.warn('unpack', f.name, err);
     }
@@ -301,7 +303,8 @@ async function readMeta(uri, withCover) {
 }
 
 // ---------------------------------------------------------------------------
-// Online archives: downloads are cached in filesDir/archive-cache (native plugin)
+// Online archives: downloads are cached in cacheDir/archive-cache (native plugin), left out of
+// backups; ensureFile fetches a song again when the system has emptied the cache
 // ---------------------------------------------------------------------------
 function bytesToB64(bytes) {
   let bin = '';
@@ -318,7 +321,15 @@ function urlKey(url) {
 
 const safeName = (s) => String(s || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 120) || 'file';
 
-async function archiveGet(id, entry, { signal } = {}) {
+// Each track says where its file came from (origin), so ensureFile can fetch it again
+async function archiveGet(id, entry, opts) {
+  const res = await archiveFetch(id, entry, opts);
+  const origin = { archiveId: id, url: entry.url, name: entry.name || '', fileName: entry.fileName || '' };
+  if (res && res.ok) for (const t of res.tracks || []) t.origin = origin;
+  return res;
+}
+
+async function archiveFetch(id, entry, { signal } = {}) {
   const stopped = () => signal && signal.aborted;
   try {
     const url = entry && entry.url;
@@ -331,7 +342,7 @@ async function archiveGet(id, entry, { signal } = {}) {
     }
     const name = safeName(entry.fileName || urlName || entry.name);
     const dir = `${safeName(id)}/${urlKey(url)}`;
-    const cached = await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
+    const cached = entry.fresh ? { files: [] } : await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
     if (cached.files && cached.files.length) return { ok: true, tracks: toTracks(cached.files) };
     const ext = formats.extOf(name);
     // Packages, and a gzipped VGM (played as the .vgm inside, see unpack.js)
@@ -371,6 +382,51 @@ async function archiveGet(id, entry, { signal } = {}) {
     const msg = String((err && err.message) || err);
     return { ok: false, error: /too-large/.test(msg) ? 'too-large' : msg };
   }
+}
+
+// Tracks up to 1.7.6 point to filesDir/archive-cache; the native plugin has moved the files
+const OLD_CACHE = '/files/archive-cache/';
+const NEW_CACHE = '/cache/archive-cache/';
+
+const cacheRel = (uri) => {
+  const i = typeof uri === 'string' ? uri.indexOf(NEW_CACHE) : -1;
+  return i < 0 ? null : uri.slice(i + NEW_CACHE.length);
+};
+const decodeName = (s) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+// Before a song plays: a file of the archive cache that is gone (the system empties the cache
+// when space runs short) is downloaded or unpacked again. Returns true when the track changed.
+async function ensureFile(track, { onFetch } = {}) {
+  const rel = cacheRel(track.uri || track.path);
+  if (!rel || !rel.includes('/')) return false;
+  const dir = rel.slice(0, rel.lastIndexOf('/'));
+  const name = decodeName(rel.slice(rel.lastIndexOf('/') + 1));
+  const have = await Sampl.archiveCached({ dir: decodeName(dir) }).catch(() => ({ files: [] }));
+  if ((have.files || []).some((f) => f.name === name)) return false;
+  const o = track.origin || track.remote;
+  if (!o) return false;
+  if (onFetch) onFetch();
+  let tracks;
+  if (o.pack) {
+    tracks = await tracksUnpacking([{ uri: o.pack, size: o.size, name: o.name }], { fresh: true });
+  } else if (o.archiveId && o.url) {
+    const res = await archiveGet(o.archiveId, { url: o.url, name: o.name || track.title, fileName: o.fileName, fresh: true });
+    if (!res.ok) throw new Error(res.error);
+    tracks = res.tracks;
+  } else {
+    return false;
+  }
+  const t = (tracks || []).find((x) => x.fileName === track.fileName) || (tracks && tracks.length === 1 ? tracks[0] : null);
+  if (!t) throw new Error('missing');
+  const changed = t.uri !== track.uri;
+  Object.assign(track, { path: t.path, uri: t.uri, src: t.src, origin: track.origin || t.origin });
+  return changed;
 }
 
 let proxyPromise = null;
@@ -462,10 +518,12 @@ window.api = {
   archiveBrowse: (id, path, page) => archives.browse(id, path, page),
   archiveSearch: (id, query, page, opts) => archives.search(id, query, page, opts || {}),
   archiveGet,
+  ensureFile,
   radioInfo: (radioId, channelId) => radios.info(radioId, channelId),
   loadState: async () => {
     try {
-      return JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+      const text = localStorage.getItem(STATE_KEY) || 'null';
+      return JSON.parse(text.includes(OLD_CACHE) ? text.split(OLD_CACHE).join(NEW_CACHE) : text);
     } catch {
       return null;
     }

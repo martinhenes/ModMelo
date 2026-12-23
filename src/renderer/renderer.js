@@ -4027,6 +4027,18 @@ async function playTrack(id, { fromHistory = false } = {}) {
     if (state.currentId !== id) return;
     renderPlaylist();
   }
+  if (api.ensureFile && isFileTrack(track)) {
+    // Android: a song of the archive cache that the system has emptied is fetched again
+    try {
+      if (await api.ensureFile(track, { onFetch: () => setLoading(true) })) {
+        updateRow(track);
+        scheduleSave();
+      }
+    } catch (err) {
+      console.warn('ensureFile', track.title, err);
+    }
+    if (state.currentId !== id) return;
+  }
   loadCover(track);
   if (trackIsPacman(track)) runPacman();
   turrican.toggle(trackIsTurrican(track));

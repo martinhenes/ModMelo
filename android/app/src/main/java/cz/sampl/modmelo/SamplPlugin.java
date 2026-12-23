@@ -51,6 +51,7 @@ public class SamplPlugin extends Plugin {
     @Override
     public void load() {
         instance = this;
+        moveArchiveCache();
     }
 
     /** Called by PlaybackService when a notification / lock screen / headset button is pressed. */
@@ -407,10 +408,42 @@ public class SamplPlugin extends Plugin {
 
     private static final long ARCHIVE_MAX_BYTES = 150L * 1024 * 1024;
 
-    /** A file below filesDir/archive-cache; relative paths only, no "..". */
+    /*
+      Downloaded and unpacked songs live in cacheDir/archive-cache: backups leave the cache out
+      (the files could make a backup of hundreds of MB), and the system may empty it when space
+      runs short; a missing song is then downloaded or unpacked again (ensureFile in
+      android-api.js). Up to 1.7.6 they were in filesDir/archive-cache: moveArchiveCache, run once
+      at start before any call, moves them over (same file system, so renames) and removes what
+      is left in the background.
+    */
+    private File archiveRoot() {
+        return new File(getContext().getCacheDir(), "archive-cache");
+    }
+
+    private void moveArchiveCache() {
+        File old = new File(getContext().getFilesDir(), "archive-cache");
+        if (!old.exists()) return;
+        File root = archiveRoot();
+        if (!root.exists() && old.renameTo(root)) return;
+        root.mkdirs();
+        File[] list = old.listFiles();
+        if (list != null) for (File f : list) {
+            File to = new File(root, f.getName());
+            if (!to.exists()) f.renameTo(to);
+        }
+        new Thread(() -> deleteTree(old)).start();
+    }
+
+    private static void deleteTree(File f) {
+        File[] list = f.isDirectory() ? f.listFiles() : null;
+        if (list != null) for (File c : list) deleteTree(c);
+        f.delete();
+    }
+
+    /** A file below cacheDir/archive-cache; relative paths only, no "..". */
     private File archiveFile(String rel) throws Exception {
         if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.contains("..")) throw new Exception("bad path");
-        File root = new File(getContext().getFilesDir(), "archive-cache");
+        File root = archiveRoot();
         File f = new File(root, rel);
         if (!f.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator)) throw new Exception("bad path");
         return f;
