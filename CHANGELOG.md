@@ -9,6 +9,10 @@
   interface, or a virtual device that carries other apps' sound (BlackHole or Loopback on a Mac, VB-Cable or
   Stereo Mix on Windows, a PipeWire monitor on Linux). Every panel and visualizer plugin follows it; it is only
   shown, never played. The system asks for the microphone once.
+- **Share a playlist.** The arrow by the playlist picker (Export for sharing) saves the playlist's songs from
+  the archives to a file; uploaded on sampl.cz/modmelo/playlist/upload/, it becomes an online playlist everyone
+  can open in ModMelo. Only the archive songs go in: your own files, Android's picked songs and streams never
+  do, and a song twice is written once.
 
 ## 1.7.10 – 23 December 2026
 
