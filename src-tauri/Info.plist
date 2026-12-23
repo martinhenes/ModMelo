@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the app's Info.plist by the Tauri bundler (the Mac App Store build writes its
+     own in scripts/build-mas.sh, with the same key). macOS ends an app that asks for the
+     microphone without saying why. -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>The Visualizer can show the sound of a microphone or another audio input instead of the player, when you choose it as its source.</string>
+</dict>
+</plist>

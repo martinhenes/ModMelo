@@ -18,5 +18,8 @@
   <!-- Kept access to those files and folders across restarts (security-scoped bookmarks) -->
   <key>com.apple.security.files.bookmarks.app-scope</key>
   <true/>
+  <!-- The Visualizer's sound from a microphone or another input (its Source) -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
 </dict>
 </plist>

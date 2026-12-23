@@ -95,6 +95,8 @@ cat >"$TMP/Info.plist" <<EOF
   <false/>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.music</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>The Visualizer can show the sound of a microphone or another audio input instead of the player, when you choose it as its source.</string>
 </dict>
 </plist>
 EOF

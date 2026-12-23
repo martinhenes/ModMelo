@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **The Visualizer listens to a microphone.** Its panels' settings (the sliders in the top bar) have a Sound
+  choice: what the player plays, or a microphone or another audio input – a sound card's line-in, a USB
+  interface, or a virtual device that carries other apps' sound (BlackHole or Loopback on a Mac, VB-Cable or
+  Stereo Mix on Windows, a PipeWire monitor on Linux). Every panel and visualizer plugin follows it; it is only
+  shown, never played. The system asks for the microphone once.
+
 ## 1.7.10 – 23 December 2026
 
 ### New

@@ -56,6 +56,8 @@ const state = {
     arHist: [], // the last archive searches, newest first (AR_HIST_MAX)
     arCleared: false, // the search field was emptied (its ×): it stays empty, no last search in it
     vizPanels: null, // the Visualizer's panels shown, the graphs in their order (vizPanels; null = all)
+    vizInput: 'player', // the Visualizer's source: 'player' or 'mic' (an audio input, vizInput)
+    vizInputDevice: '', // that input's deviceId ('' = the system's default)
     vizSizes: null, // the Visualizer's borders dragged: { rows: { panel: share }, vu: px } (vizPanels)
     vizPopTop: {}, // { spec, scope }: the Analyzer's view in a window of its own stays on top
     vizPopBounds: {}, // { spec, scope }: [x, y, width, height] of that window last time (screen pixels)
@@ -7252,7 +7254,7 @@ function vizDetach() {
   if (!viz.src) return;
   try {
     // Sources that also feed the speakers: only unhook the analysers
-    if (viz.src === tracker.node || viz.src === chip.node || viz.src.mmElementSource) {
+    if (viz.src === tracker.node || viz.src === chip.node || viz.src.mmElementSource || viz.src.mmInput) {
       viz.src.disconnect(viz.an);
       viz.src.disconnect(viz.splitter);
     } else {
@@ -7478,7 +7480,133 @@ const streamTap = {
 };
 for (const ev of ['play', 'playing', 'pause', 'waiting', 'seeked']) streamAudio.addEventListener(ev, () => streamTap.sync());
 
+// ---------------------------------------------------------------------------
+// The Visualizer's source (its panels' settings): what the player plays, or an audio input – a
+// microphone, a sound card's line-in, a virtual device that carries other apps' sound. The
+// input feeds the analysers and the plugins in place of the player (viz.src); it is never
+// played, so the speakers do not feed it back. state.settings.vizInput: 'player' | 'mic',
+// vizInputDevice: the input's deviceId ('' = the system's default).
+// ---------------------------------------------------------------------------
+const vizInput = {
+  stream: null,
+  node: null,
+  error: '',
+  devices: [],
+  starting: null,
+
+  get able() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  },
+
+  get wanted() {
+    return state.settings.vizInput === 'mic';
+  },
+
+  live() {
+    return !!this.node;
+  },
+
+  async listDevices() {
+    try {
+      this.devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    } catch {
+      this.devices = [];
+    }
+    return this.devices;
+  },
+
+  async start() {
+    if (!this.able) return false;
+    if (this.starting) return this.starting;
+    this.starting = (async () => {
+      vizEnsure();
+      if (viz.ctx.state === 'suspended') viz.ctx.resume().catch(() => {});
+      this.release();
+      const id = state.settings.vizInputDevice || '';
+      try {
+        // the sound as it comes: no echo cancelling, noise removal or level evening out
+        const s = await navigator.mediaDevices.getUserMedia({
+          audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } }
+        });
+        if (!this.wanted) {
+          s.getTracks().forEach((t) => t.stop());
+          return false;
+        }
+        this.stream = s;
+        this.node = viz.ctx.createMediaStreamSource(s);
+        this.node.mmInput = true;
+        this.error = '';
+        // the device went (unplugged): back to the player
+        s.getAudioTracks().forEach((t) => t.addEventListener('ended', () => this.set('player')));
+        await this.listDevices(); // with the permission the devices have their names
+        vizAttach();
+        vizStart();
+        return true;
+      } catch (err) {
+        this.error = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? T('vin.denied') : err && err.name === 'NotFoundError' ? T('vin.none') : String((err && err.message) || err);
+        toast(this.error, 'error');
+        if (state.settings.vizInput === 'mic') setSetting('vizInput', 'player');
+        return false;
+      } finally {
+        this.starting = null;
+        renderVizInput();
+      }
+    })();
+    return this.starting;
+  },
+
+  release() {
+    if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+    if (this.node) {
+      try {
+        this.node.disconnect();
+      } catch {
+        /* gone */
+      }
+      if (viz.src === this.node) {
+        viz.src = null;
+        viz.trackId = null;
+      }
+    }
+    this.stream = null;
+    this.node = null;
+  },
+
+  // 'player' or 'mic', and the input to use
+  set(mode, device) {
+    if (device !== undefined) setSetting('vizInputDevice', device);
+    setSetting('vizInput', mode);
+    if (mode === 'mic') this.start();
+    else {
+      this.release();
+      if (hasSource()) vizAttach();
+      renderVizInput();
+    }
+  }
+};
+
+// The panels button lit while an input is the source, its tooltip says which
+function renderVizInput() {
+  const b = $('#btnVizPanels');
+  if (!b) return;
+  const on = vizInput.live();
+  b.classList.toggle('on', on);
+  const dev = on && vizInput.devices.find((d) => d.deviceId === (state.settings.vizInputDevice || 'default'));
+  b.title = on ? `${T('tip.vizPanels')} · ${T('vin.listening', { name: (dev && dev.label) || T('vin.input') })}` : T('tip.vizPanels');
+}
+
 function vizAttach() {
+  // an input is the source: the player's sound does not go to the analysers
+  if (vizInput.node) {
+    if (viz.src !== vizInput.node) {
+      vizDetach();
+      vizInput.node.connect(viz.an);
+      vizInput.node.connect(viz.splitter);
+      viz.src = vizInput.node;
+    }
+    vizStart();
+    return;
+  }
   try {
     vizEnsure();
     if (viz.ctx.state === 'suspended') viz.ctx.resume();
@@ -7594,7 +7722,7 @@ const trackerPosRate = () => (state.view === 'pattern' || modVoices.want ? 6 : 2
 
 function vizFrame(now) {
   viz.raf = 0;
-  const playing = !media.paused;
+  const playing = vizInput.live() || !media.paused; // an input sounds all the time
   if (playing) viz.lastActive = now;
   const active = playing || now - viz.lastActive < 1500;
   const onAnalyzer = state.view === 'analyzer';
@@ -7936,13 +8064,31 @@ const vizPanels = {
         return `<div class="set-row"><span class="set-label">${name}${tag}</span>${moves}<label class="switch"><input type="checkbox" data-k="${esc(k)}" aria-label="${name}"${shown ? ' checked' : ''}${last ? ' disabled' : ''} /><span></span></label></div>`;
       };
       const more = fixed ? '' : `<p class="viz-set-more"><button type="button" class="link-btn" data-more>${esc(T('viz.more'))}</button></p>`;
-      d.innerHTML = `<h3>${esc(T('viz.title'))}</h3><p class="muted tiny">${esc(T(fixed ? 'viz.hintHifi' : 'viz.hint'))}</p><div class="viz-set-list">${row('stats')}${graphs.map(row).join('')}${row('vu')}</div>${more}<div class="viz-set-btns"><button type="button" class="btn primary" data-close>${esc(T('hifi.done'))}</button></div>`;
+      // the source: the player, or an input (the system's default, or one of them by name)
+      const cur = state.settings.vizInput === 'mic' ? `mic:${state.settings.vizInputDevice || ''}` : 'player';
+      const opts = [['player', T('vin.player')], ['mic:', T('vin.default')]];
+      vizInput.devices.forEach((dv, i) => {
+        if (dv.deviceId && dv.deviceId !== 'default') opts.push([`mic:${dv.deviceId}`, dv.label || T('vin.inputN', { n: i + 1 })]);
+      });
+      if (!opts.some(([v]) => v === cur)) opts.push([cur, T('vin.input')]);
+      const source = vizInput.able
+        ? `<div class="viz-set-source"><label class="set-label" for="vizSource">${esc(T('vin.source'))}</label><select class="select" id="vizSource">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><p class="muted tiny">${esc(T('vin.hint'))}</p></div>`
+        : '';
+      d.innerHTML = `<h3>${esc(T('viz.title'))}</h3>${source}<p class="muted tiny">${esc(T(fixed ? 'viz.hintHifi' : 'viz.hint'))}</p><div class="viz-set-list">${row('stats')}${graphs.map(row).join('')}${row('vu')}</div>${more}<div class="viz-set-btns"><button type="button" class="btn primary" data-close>${esc(T('hifi.done'))}</button></div>`;
       // the control just used keeps the focus (or the row's other one, when it went disabled)
       if (focus) (d.querySelector(`${focus}:not(:disabled)`) || d.querySelector(`[data-k="${CSS.escape(k0)}"]:not(:disabled)`))?.focus();
     };
     render();
     document.body.appendChild(d);
+    // the inputs' names, when the system gives them (after the first permission)
+    if (vizInput.able) vizInput.listDevices().then(() => d.isConnected && render());
     d.addEventListener('change', (e) => {
+      if (e.target.id === 'vizSource') {
+        const v = e.target.value;
+        if (v === 'player') vizInput.set('player');
+        else vizInput.set('mic', v.slice(4));
+        return;
+      }
       const t = e.target.closest('input[data-k]');
       if (!t) return;
       const k = t.dataset.k;
@@ -8795,7 +8941,8 @@ function updateStats(now) {
   const fmt = (db) => (db <= -89 ? '−∞' : db.toFixed(1).replace('-', '−'));
   $('#stLevel').textContent = fmt(s.level);
   $('#stPeak').textContent = fmt(s.peak);
-  const note = !media.paused ? dominantNote() : null;
+  const sounds = vizInput.live() || !media.paused; // an input sounds while the player stands
+  const note = sounds ? dominantNote() : null;
   $('#stNote').textContent = note ? note.name : '–';
   $('#stFreq').textContent = note ? `${Math.round(note.f)} Hz` : 'Hz';
   $('#stWidth').textContent = !media.paused && s.level > -80 ? `${s.width} %` : '–';
@@ -13686,6 +13833,7 @@ async function init() {
   document.body.classList.add(`platform-${api.platform}`);
   await loadState();
   setTimeout(() => offline.sync(), 6000); // what kept playlists still miss, once the player is up
+  if (vizInput.wanted) setTimeout(() => vizInput.start(), 1500); // the Visualizer listens to an input again
   // Android: the access to single files no list needs any more goes back (the system's limit)
   if (api.releaseUnusedGrants) setTimeout(() => Promise.resolve(api.releaseUnusedGrants()).catch(() => {}), 20000);
   window.addEventListener('offline', () => offline.render());

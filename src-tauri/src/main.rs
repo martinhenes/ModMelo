@@ -830,6 +830,13 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let handle = app.handle().clone();
     let count = std::sync::atomic::AtomicUsize::new(0);
     let win = tauri::WebviewWindowBuilder::from_config(app, &config)?
+        // The Visualizer's Source: a microphone or another audio input, asked for by the page
+        // only when the user chooses it (the system asks once more: Info.plist on macOS, the
+        // privacy settings on Windows)
+        .on_permission_request(|_, kind| match kind {
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .on_new_window(move |url, features| {
             if url.as_str() != "about:blank" {
                 eprintln!("[window] refused: {url}");
