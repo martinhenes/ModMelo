@@ -341,7 +341,8 @@ async function archiveFetch(id, entry, { signal } = {}) {
       /* keep the entry name */
     }
     const name = safeName(entry.fileName || urlName || entry.name);
-    const dir = `${safeName(id)}/${urlKey(url)}`;
+    // kept for offline: files/offline (keep/…), which the system does not clear like its cache
+    const dir = `${entry.keep ? 'keep/' : ''}${safeName(id)}/${urlKey(url)}`;
     const cached = entry.fresh ? { files: [] } : await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
     if (cached.files && cached.files.length) return { ok: true, tracks: toTracks(cached.files) };
     const ext = formats.extOf(name);
@@ -387,6 +388,7 @@ async function archiveFetch(id, entry, { signal } = {}) {
 // Tracks up to 1.7.6 point to filesDir/archive-cache; the native plugin has moved the files
 const OLD_CACHE = '/files/archive-cache/';
 const NEW_CACHE = '/cache/archive-cache/';
+const OFFLINE_DIR = '/files/offline/'; // kept for offline playlists (archiveFile "keep/…")
 
 const cacheRel = (uri) => {
   const i = typeof uri === 'string' ? uri.indexOf(NEW_CACHE) : -1;
@@ -520,6 +522,16 @@ window.api = {
   archiveSearch: (id, query, page, opts) => archives.search(id, query, page, opts || {}),
   archiveGet,
   ensureFile,
+  // a file the system may clear (the cache): an offline playlist keeps a copy of its own
+  volatileFile: (uri) => cacheRel(uri) != null,
+  // an offline copy no kept playlist needs any more: its folder goes
+  offlineRemove: async (f) => {
+    const uri = String((f && (f.uri || f.path)) || '');
+    const i = uri.indexOf(OFFLINE_DIR);
+    if (i < 0) return;
+    const rel = decodeName(uri.slice(i + OFFLINE_DIR.length));
+    if (rel.includes('/')) await Sampl.archiveRemove({ dir: `keep/${rel.slice(0, rel.lastIndexOf('/'))}` });
+  },
   radioInfo: (radioId, channelId) => radios.info(radioId, channelId),
   loadState: async () => {
     try {

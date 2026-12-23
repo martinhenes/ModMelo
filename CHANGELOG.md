@@ -4,6 +4,11 @@
 
 ### New
 
+- **Offline playlists.** The cloud button by the playlist picker keeps a playlist on the device: every song of it
+  from an archive or an online list is downloaded ahead, and the playlist plays without the internet (a plane,
+  a car, a cottage). Works for your own playlists, Favorites and the online ones, on every platform; songs added
+  later download too, and turning it off frees the room. The line under the picker shows how much is on the
+  device. **All offline songs** is a list of everything that is.
 - **Now playing tells the file's size and folder.** The details under More list the size of the song's file and
   the folder it is in (Folder: /Tim Follin/); for a song from an archive the folder in the archive.
 

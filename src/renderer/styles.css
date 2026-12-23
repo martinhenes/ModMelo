@@ -2780,6 +2780,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .ext-name { font-weight: 650; font-size: 14px; }
 .ext-ver { font-weight: 500; font-size: 11.5px; color: var(--text-3); margin-left: 4px; font-family: var(--mono); }
 .ext-desc { color: var(--text-2); font-size: 12.5px; margin-top: 3px; }
+.pl-offline.on { color: var(--accent); background: var(--accent-soft); }
+.pl-offline-state { margin: -4px calc(var(--gap) + 4px) 10px; font-size: 12px; line-height: 1.45; }
 .ext-desc .ext-more { padding: 0; margin-left: 2px; font-size: 12px; vertical-align: baseline; }
 .ext-meta { margin-top: 5px; }
 .ext-meta a { color: var(--accent-2); }

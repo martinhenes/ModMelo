@@ -10,4 +10,5 @@
     <exclude domain="root" path="app_webview/BrowserMetrics-spare.pma" />
     <exclude domain="root" path="app_webview/BrowserMetrics/" />
     <exclude domain="file" path="archive-cache/" />
+    <exclude domain="file" path="offline/" />
 </full-backup-content>

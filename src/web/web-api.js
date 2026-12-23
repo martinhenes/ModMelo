@@ -94,6 +94,7 @@ function collectGarbage(state) {
     (state.favorites || []).forEach(add);
     (state.playlists || []).forEach((p) => (p.tracks || []).forEach(add));
     (state.keep || []).forEach(add); // a song that plays without being in a list (from an archive)
+    Object.values((state.offline && state.offline.files) || {}).forEach(add); // kept for offline
     for (const [id, f] of files) {
       if (used.has(id) || (id.endsWith(SAMPLES_SUFFIX) && used.has(id.slice(0, -SAMPLES_SUFFIX.length)))) continue;
       if (f.at && f.at >= taken - 1000) continue;
@@ -407,6 +408,8 @@ window.api = {
   pathForFile,
   readMeta,
   readTags,
+  // Offline playlists: the browser is asked not to clear the stored songs under storage pressure
+  keepStorage: () => navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => false),
   fileSize: async (path) => {
     const f = fileOf(path);
     return f ? f.blob.size : 0;

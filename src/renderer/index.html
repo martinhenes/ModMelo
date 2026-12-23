@@ -28,6 +28,7 @@
     <symbol id="i-vol" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-offline" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-1 9.5"/><path d="M12 11v9M8.5 16.5 12 20l3.5-3.5"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -258,9 +259,11 @@
           <select class="select" id="plSelect" title="Saved playlists" data-i18n-title="pls.choose"></select>
           <button class="icon-btn" id="plSave" title="Save playlist" data-i18n-title="pls.save"><svg><use href="#i-save"/></svg></button>
           <button class="icon-btn" id="plRename" title="Rename playlist" data-i18n-title="pls.rename"><svg><use href="#i-pencil"/></svg></button>
+          <button class="icon-btn pl-offline hidden" id="plOffline" title="Keep offline" aria-pressed="false"><svg><use href="#i-offline"/></svg></button>
           <button class="icon-btn danger" id="plDelete" title="Delete saved playlist" data-i18n-title="pls.delete"><svg><use href="#i-x"/></svg></button>
         </div>
         <p class="pl-online muted hidden" id="plOnline"></p>
+        <p class="pl-offline-state muted hidden" id="plOfflineState"></p>
 
         <div class="list-wrap" id="listWrap">
           <div class="track-list" id="playlistBody" role="listbox" aria-multiselectable="true"></div>

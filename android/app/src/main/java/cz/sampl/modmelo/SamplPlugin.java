@@ -440,11 +440,13 @@ public class SamplPlugin extends Plugin {
         f.delete();
     }
 
-    /** A file below cacheDir/archive-cache; relative paths only, no "..". */
+    /** A file below cacheDir/archive-cache, or for "keep/…" below filesDir/offline (the songs of
+        offline playlists, which the system does not clear); relative paths only, no "..". */
     private File archiveFile(String rel) throws Exception {
         if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.contains("..")) throw new Exception("bad path");
-        File root = archiveRoot();
-        File f = new File(root, rel);
+        boolean keep = rel.startsWith("keep/");
+        File root = keep ? new File(getContext().getFilesDir(), "offline") : archiveRoot();
+        File f = new File(root, keep ? rel.substring(5) : rel);
         if (!f.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator)) throw new Exception("bad path");
         return f;
     }
@@ -454,6 +456,19 @@ public class SamplPlugin extends Plugin {
         o.put("uri", Uri.fromFile(f).toString());
         o.put("name", f.getName());
         return o;
+    }
+
+    /** An offline copy no kept playlist needs any more: its folder (keep/…) goes. */
+    @PluginMethod
+    public void archiveRemove(PluginCall call) {
+        try {
+            String dir = call.getString("dir");
+            if (dir == null || !dir.startsWith("keep/") || dir.length() < 6) throw new Exception("bad path");
+            deleteTree(archiveFile(dir));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
     }
 
     /** Files already cached in an archive-cache folder (empty if none). */

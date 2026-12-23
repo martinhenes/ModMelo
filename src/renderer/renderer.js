@@ -32,6 +32,9 @@ const state = {
   favorites: [], // track snapshots marked with the heart; shown as the Favorites playlist
   // Google sync bookkeeping: when favorites / playlists were removed, when settings changed
   sync: { favRemoved: {}, plRemoved: {}, settingsAt: 0 },
+  // Offline (this device only, not synced): the playlists kept on the device ({ id: true }) and
+  // the downloaded file of each of their songs from an archive or online list, by trackKey
+  offline: { lists: {}, files: {} },
   activePlaylist: null, // id of the saved playlist currently loaded (null = unsaved)
   mini: false,
   alwaysOnTop: false,
@@ -1005,6 +1008,7 @@ function stateSnapshot() {
     activePlaylist: state.activePlaylist,
     favorites: state.favorites,
     sync: state.sync,
+    offline: state.offline,
     shuffle: state.shuffle,
     shuffleDone: [...state.shuffleDone],
     stats: state.stats,
@@ -1019,6 +1023,7 @@ function stateSnapshot() {
 
 function scheduleSave() {
   syncView.noteSettings();
+  offline.changed();
   clearTimeout(saveTimer);
   if (saveBlocked) return;
   saveTimer = setTimeout(() => api.saveState(stateSnapshot()), 400);
@@ -1045,8 +1050,14 @@ async function loadState() {
   if (s.sync && typeof s.sync === 'object') {
     state.sync = { favRemoved: s.sync.favRemoved || {}, plRemoved: s.sync.plRemoved || {}, settingsAt: Number(s.sync.settingsAt) || 0 };
   }
+  if (s.offline && typeof s.offline === 'object') {
+    state.offline = {
+      lists: s.offline.lists && typeof s.offline.lists === 'object' ? s.offline.lists : {},
+      files: s.offline.files && typeof s.offline.files === 'object' ? s.offline.files : {}
+    };
+  }
   state.activePlaylist =
-    s.activePlaylist === PL_FAV || state.playlists.some((p) => p.id === s.activePlaylist) ? s.activePlaylist : null;
+    s.activePlaylist === PL_FAV || s.activePlaylist === PL_OFFLINE || state.playlists.some((p) => p.id === s.activePlaylist) ? s.activePlaylist : null;
   state.shuffle = !!s.shuffle;
   state.shuffleDone = new Set(Array.isArray(s.shuffleDone) ? s.shuffleDone : []);
   if (s.stats && typeof s.stats === 'object') state.stats = s.stats;
@@ -1129,18 +1140,202 @@ async function clearPlaylist() {
 // ---------------------------------------------------------------------------
 const PL_NEW = '__new__';
 const PL_FAV = '__fav__';
+const PL_OFFLINE = '__offline__'; // All offline songs (offline.tracks)
 
 // Favorites behave like a saved playlist that always exists and cannot be deleted
 const favPlaylist = () => ({ id: PL_FAV, name: T('fav.name'), tracks: state.favorites });
 
 function activeSaved() {
   if (state.activePlaylist === PL_FAV) return favPlaylist();
+  if (state.activePlaylist === PL_OFFLINE) return offlinePlaylist();
   return state.playlists.find((p) => p.id === state.activePlaylist) || null;
 }
 
 const trackSnapshot = (tracks) => tracks.map(({ error, ...t }) => t);
 // The archive URL identifies a song from an online playlist before and after it is downloaded
 const trackKey = (t) => (t.remote && t.remote.url) || t.url || t.path || t.uri || t.src || t.id;
+
+// ---------------------------------------------------------------------------
+// Offline: a playlist kept on the device (the cloud button by the playlist picker) has every
+// song of it downloaded ahead, so it plays without the internet. Local files are on the device
+// already; a song from an archive or an online list is downloaded (api.archiveGet with keep:
+// on Android into files/offline, which the system does not clear like its cache; the desktop
+// app's archive cache and the web version's stored files stay anyway) and its file is kept in
+// state.offline.files by trackKey. A song plays from that file first (offline.apply).
+// All offline songs (PL_OFFLINE) lists the songs of every kept playlist that are on the device.
+// ---------------------------------------------------------------------------
+const offline = {
+  job: null, // { done, total, failed } while downloading
+  again: false,
+  timer: 0,
+
+  on(id) {
+    return !!(id && state.offline.lists[id]);
+  },
+
+  listOf(id) {
+    return id === PL_FAV ? favPlaylist() : state.playlists.find((p) => p.id === id) || null;
+  },
+
+  // where a song comes from, to download it: { archiveId, url, name, fileName } or null
+  source(t) {
+    if (t.type === 'remote') return t.archiveId && t.url ? { archiveId: t.archiveId, url: t.url, name: t.title, fileName: t.fileName } : null;
+    const o = t.remote || t.origin;
+    return o && o.archiveId && o.url ? { archiveId: o.archiveId, url: o.url, name: o.name || t.title, fileName: o.fileName || t.fileName } : null;
+  },
+
+  // must it be downloaded to play without the internet? (a stream never plays offline)
+  needs(t) {
+    if (t.type === 'remote') return true;
+    return !!(isFileTrack(t) && api.volatileFile && api.volatileFile(t.path || t.uri) && this.source(t));
+  },
+
+  file(t) {
+    return (t && state.offline.files[trackKey(t)]) || null;
+  },
+
+  // is it on the device?
+  has(t) {
+    if (!t || t.type === 'stream') return false;
+    return this.needs(t) ? !!this.file(t) : isFileTrack(t);
+  },
+
+  // the songs of the kept playlists, each once (no streams)
+  tracks() {
+    const seen = new Set();
+    const out = [];
+    for (const id of Object.keys(state.offline.lists)) {
+      const l = this.listOf(id);
+      for (const t of (l && l.tracks) || []) {
+        if (t.type === 'stream') continue;
+        const k = trackKey(t);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(t);
+      }
+    }
+    return out;
+  },
+
+  // { total, here } of one playlist: its songs that can be kept, and those on the device
+  count(id) {
+    const l = id === PL_OFFLINE ? { tracks: this.tracks() } : this.listOf(id);
+    const songs = ((l && l.tracks) || []).filter((t) => t.type !== 'stream');
+    return { total: songs.length, here: songs.filter((t) => this.has(t)).length };
+  },
+
+  async set(id, on) {
+    if (!id || id === PL_OFFLINE) return;
+    if (on) {
+      state.offline.lists[id] = true;
+      if (api.keepStorage) api.keepStorage(); // the web version: storage the browser does not clear
+    } else {
+      delete state.offline.lists[id];
+      this.prune();
+    }
+    scheduleSave();
+    renderPlaylistPicker();
+    renderPlaylist();
+    if (on) this.sync();
+  },
+
+  // the files no kept playlist needs any more go (on Android their copies too)
+  prune() {
+    const keep = new Set(this.tracks().map(trackKey));
+    for (const [k, f] of Object.entries(state.offline.files)) {
+      if (keep.has(k)) continue;
+      delete state.offline.files[k];
+      if (api.offlineRemove) Promise.resolve(api.offlineRemove(f)).catch(() => {});
+    }
+  },
+
+  // a playlist changed (any save): what came in is downloaded, what went out is dropped
+  changed() {
+    if (!Object.keys(state.offline.lists).length) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.prune();
+      this.sync();
+    }, 3000);
+  },
+
+  // Downloads what the kept playlists still miss, one song after another
+  async sync() {
+    if (this.job) {
+      this.again = true;
+      return;
+    }
+    if (navigator.onLine === false) return;
+    const todo = this.tracks().filter((t) => this.needs(t) && !this.file(t));
+    if (!todo.length) return;
+    const job = (this.job = { done: 0, total: todo.length, failed: 0 });
+    this.render();
+    for (const t of todo) {
+      const key = trackKey(t);
+      if (!this.tracks().some((x) => trackKey(x) === key)) {
+        job.done++;
+        continue; // its playlist is not kept any more
+      }
+      const src = this.source(t);
+      try {
+        const res = await api.archiveGet(src.archiveId, { url: src.url, name: src.name, fileName: src.fileName, keep: true });
+        const got = res && res.ok && res.tracks && (res.tracks.find((x) => x.fileName === t.fileName) || res.tracks[0]);
+        if (got) {
+          const { id, error, ...f } = got;
+          state.offline.files[key] = f;
+          scheduleSave();
+        } else job.failed++;
+      } catch {
+        job.failed++;
+        if (navigator.onLine === false) break; // the internet went: the rest when it is back
+      }
+      job.done++;
+      this.render();
+    }
+    this.job = null;
+    this.render();
+    renderPlaylistPicker();
+    if (job.failed) toast(T('off.failed', { n: job.failed }), 'error');
+    if (this.again) {
+      this.again = false;
+      this.sync();
+    }
+  },
+
+  // A song of a kept playlist plays from its file on the device: true when it does
+  apply(track) {
+    const f = this.file(track);
+    if (!f) return false;
+    if (track.type === 'remote') adoptFile(track, f);
+    else if (f.path || f.uri) Object.assign(track, { path: f.path, uri: f.uri, src: f.src });
+    return true;
+  },
+
+  // the line under the playlist picker: what of the playlist shown is on the device
+  render() {
+    const btn = $('#plOffline');
+    const line = $('#plOfflineState');
+    if (!btn || !line) return;
+    const id = state.activePlaylist;
+    const can = !!(id && (id === PL_FAV || state.playlists.some((p) => p.id === id)));
+    const on = this.on(id);
+    btn.classList.toggle('hidden', !can);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.title = T(on ? 'off.keepOn' : 'off.keep');
+    let text = '';
+    if (on || id === PL_OFFLINE) {
+      const c = this.count(id);
+      text = this.job ? T('off.downloading', { done: this.job.done, total: this.job.total }) : T('off.state', { here: c.here, total: c.total });
+      if (!this.job && c.here < c.total && navigator.onLine === false) text += ` · ${T('off.waiting')}`;
+    }
+    line.textContent = text;
+    line.classList.toggle('hidden', !text);
+  }
+};
+
+// All offline songs: a list that always exists, as Favorites, of what is on the device
+const offlinePlaylist = () => ({ id: PL_OFFLINE, name: T('off.all'), tracks: offline.tracks().filter((t) => offline.has(t)) });
 
 // True when the playlist on screen differs from what was saved under its name
 function playlistDirty() {
@@ -1294,6 +1489,11 @@ function renderPlaylistPicker() {
   if (!active) mine.push(opt('', mix && mix.name && state.playlist.length ? `🎲 ${mix.name}` : T('pls.unsaved')));
   const favMark = state.activePlaylist === PL_FAV && dirty ? ' •' : '';
   mine.push(opt(PL_FAV, `♥ ${T('fav.name')}${favMark} (${T('pls.count', { n: state.favorites.length })})`));
+  // All offline songs, once a playlist is kept on the device
+  if (Object.keys(state.offline.lists).length || state.activePlaylist === PL_OFFLINE) {
+    const offMark = state.activePlaylist === PL_OFFLINE && dirty ? ' •' : '';
+    mine.push(opt(PL_OFFLINE, `⇣ ${T('off.all')}${offMark} (${T('pls.count', { n: offline.count(PL_OFFLINE).here })})`));
+  }
   const byName = (a, b) => a.name.localeCompare(b.name, I18N.lang, { sensitivity: 'base' });
   for (const p of state.playlists.filter((x) => !x.online).sort(byName)) {
     const mark = p.id === state.activePlaylist && dirty ? ' •' : '';
@@ -1310,9 +1510,10 @@ function renderPlaylistPicker() {
   if (!onlineOpts.length) onlineOpts.push(`<option value="" disabled>${esc(T(online.loading ? 'pls.onlineLoading' : 'pls.onlineNone'))}</option>`);
   sel.innerHTML = `<optgroup label="${esc(T('pls.mine'))}">${mine.join('')}</optgroup><optgroup label="${esc(T('pls.online'))}">${onlineOpts.join('')}</optgroup>`;
   sel.value = active ? active.id : '';
-  $('#plDelete').disabled = !active || active.id === PL_FAV || !!active.online;
+  $('#plDelete').disabled = !active || active.id === PL_FAV || active.id === PL_OFFLINE || !!active.online;
   $('#plRename').disabled = $('#plDelete').disabled;
   renderPlaylistKind(active);
+  offline.render();
 }
 
 // Shows whether the list on screen is one of the user's own or an online one (and where from)
@@ -1436,7 +1637,7 @@ async function loadSavedPlaylist(id) {
     }
     if (!ok) toast(T('pls.onlineOffline'));
   }
-  const target = id === PL_NEW ? null : id === PL_FAV ? favPlaylist() : state.playlists.find((p) => p.id === id);
+  const target = id === PL_NEW ? null : id === PL_FAV ? favPlaylist() : id === PL_OFFLINE ? offlinePlaylist() : state.playlists.find((p) => p.id === id);
   if (id !== PL_NEW && !target) return;
   // An online list is always loaded fresh (it may just have been updated)
   if (!isOnlineId(id) && target && target.id === state.activePlaylist && !playlistDirty()) return;
@@ -4066,6 +4267,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
     if (state.currentId !== id) return;
     renderPlaylist();
   }
+  if (isFileTrack(track)) offline.apply(track); // a song of a kept playlist: its copy on the device
   if (api.ensureFile && isFileTrack(track)) {
     // Android: a song of the archive cache that the system has emptied is fetched again
     try {
@@ -4116,8 +4318,23 @@ function remoteTrack(e, extra = {}) {
   };
 }
 
+// A song of an online list becomes the file it was downloaded to (got: a track of that file),
+// keeping its own title, artist, cover and where it came from
+function adoptFile(track, got) {
+  const keep = { id: track.id, title: track.title || got.title, artist: track.artist || got.artist, info: track.info, curated: true, remote: { archiveId: track.archiveId, url: track.url, fileName: track.fileName } };
+  if (track.art) keep.art = track.art;
+  if (track.album) Object.assign(keep, { album: track.album, albumKept: true });
+  for (const k of Object.keys(track)) delete track[k];
+  Object.assign(track, got, keep);
+}
+
 function resolveRemote(track) {
   if (track.type !== 'remote') return Promise.resolve(track);
+  // kept on the device (offline): no download
+  if (offline.apply(track)) {
+    scheduleSave();
+    return Promise.resolve(track);
+  }
   if (remoteJobs.has(track.id)) return remoteJobs.get(track.id);
   const job = (async () => {
     const res = await api.archiveGet(track.archiveId, { url: track.url, name: track.title, fileName: track.fileName });
@@ -4125,12 +4342,7 @@ function resolveRemote(track) {
       const key = { 'no-music': 'ar.errNoMusic', unsupported: 'ar.unsupported', 'too-large': 'ar.errTooLarge', missing: 'ar.errMissing' }[res && res.error];
       throw new Error(key ? T(key) : (res && res.error) || '?');
     }
-    const got = res.tracks[0];
-    const keep = { id: track.id, title: track.title || got.title, artist: track.artist || got.artist, info: track.info, curated: true, remote: { archiveId: track.archiveId, url: track.url, fileName: track.fileName } };
-    if (track.art) keep.art = track.art;
-    if (track.album) Object.assign(keep, { album: track.album, albumKept: true });
-    for (const k of Object.keys(track)) delete track[k];
-    Object.assign(track, got, keep);
+    adoptFile(track, res.tracks[0]);
     scheduleSave();
     queueMetadata();
     return track;
@@ -4629,6 +4841,8 @@ function reconnectStream() {
 
 // The network is back: the waiting reconnect goes now
 window.addEventListener('online', () => {
+  offline.sync(); // what kept playlists still miss
+  offline.render();
   if (!streamRetry.timer || !streamRetry.run) return;
   clearTimeout(streamRetry.timer);
   streamRetry.run();
@@ -13312,6 +13526,7 @@ function bindEvents() {
   $('#plSave').addEventListener('click', openSavePlaylistDialog);
   $('#plDelete').addEventListener('click', deleteSavedPlaylist);
   $('#plRename').addEventListener('click', openRenamePlaylistDialog);
+  $('#plOffline').addEventListener('click', () => offline.set(state.activePlaylist, !offline.on(state.activePlaylist)));
   $('#plCancel').addEventListener('click', () => plDlg.close());
   $('#plForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -13460,6 +13675,8 @@ function refreshPlayingRow() {
 async function init() {
   document.body.classList.add(`platform-${api.platform}`);
   await loadState();
+  setTimeout(() => offline.sync(), 6000); // what kept playlists still miss, once the player is up
+  window.addEventListener('offline', () => offline.render());
   fillLanguageSelect();
   FX.init(); // before the engines get their volume: it takes over the <audio> volume in Chromium
   FX.useFor(currentTrack());
