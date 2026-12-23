@@ -1311,6 +1311,7 @@ function renderPlaylistPicker() {
   sel.innerHTML = `<optgroup label="${esc(T('pls.mine'))}">${mine.join('')}</optgroup><optgroup label="${esc(T('pls.online'))}">${onlineOpts.join('')}</optgroup>`;
   sel.value = active ? active.id : '';
   $('#plDelete').disabled = !active || active.id === PL_FAV || !!active.online;
+  $('#plRename').disabled = $('#plDelete').disabled;
   renderPlaylistKind(active);
 }
 
@@ -1340,9 +1341,46 @@ function openSavePlaylistDialog() {
   const active = activeSaved();
   // An online playlist is saved as a local copy of its own
   $('#plName').value = active ? (active.online ? T('pls.copyName', { name: active.name }) : active.name) : '';
-  $('#plDialog').showModal();
+  openPlaylistNameDialog('save');
+}
+
+// The name dialog, to save the list (save) or to rename the saved one shown (rename)
+function openPlaylistNameDialog(mode) {
+  const dlg = $('#plDialog');
+  dlg.dataset.mode = mode;
+  $('#plDialogTitle').textContent = T(mode === 'rename' ? 'pls.renameTitle' : 'pls.saveTitle');
+  $('#plDialogBtn').textContent = T(mode === 'rename' ? 'pls.renameBtn' : 'pls.saveBtn');
+  dlg.showModal();
   $('#plName').focus();
   $('#plName').select();
+}
+
+// The saved playlist shown gets a new name (not the favourites, not an online list); the list
+// on screen stays as it is, saved or not
+function openRenamePlaylistDialog() {
+  const active = activeSaved();
+  if (!active || active.id === PL_FAV || active.online) return;
+  $('#plName').value = active.name;
+  openPlaylistNameDialog('rename');
+}
+
+function renameSavedPlaylist(name) {
+  name = name.trim();
+  const active = activeSaved();
+  if (!name || !active || active.id === PL_FAV || active.online) return false;
+  if (name === active.name) return true;
+  const taken = state.playlists.find((p) => p.id !== active.id && !p.online && p.name.toLowerCase() === name.toLowerCase());
+  if (taken || name.toLowerCase() === T('fav.name').toLowerCase()) {
+    toast(T('pls.nameTaken', { name }), 'error');
+    return false;
+  }
+  active.name = name;
+  active.updated = Date.now(); // the newer one wins when syncing (sync-merge.js)
+  renderPlaylistPicker();
+  scheduleSave();
+  syncView.changed();
+  toast(T('pls.renamed', { name }), 'ok');
+  return true;
 }
 
 async function savePlaylistAs(name) {
@@ -13156,9 +13194,14 @@ function bindEvents() {
   $('#plSelect').addEventListener('change', (e) => loadSavedPlaylist(e.target.value));
   $('#plSave').addEventListener('click', openSavePlaylistDialog);
   $('#plDelete').addEventListener('click', deleteSavedPlaylist);
+  $('#plRename').addEventListener('click', openRenamePlaylistDialog);
   $('#plCancel').addEventListener('click', () => plDlg.close());
   $('#plForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (plDlg.dataset.mode === 'rename') {
+      if (renameSavedPlaylist($('#plName').value)) plDlg.close();
+      return;
+    }
     savePlaylistAs($('#plName').value).then((ok) => ok && plDlg.close());
   });
 

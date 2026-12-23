@@ -7,6 +7,8 @@
 - **Chip Keyboard for tracker modules.** The visualizer plugin lights the notes of MOD, XM, S3M and IT files too:
   each channel its key in a colour of its own, as loud as it sounds, with the instrument's name in its box; only
   the channels that play show. Chip Keyboard 1.1.0 needs this ModMelo (plugin API 5).
+- **Rename a playlist.** The pencil next to the playlist picker gives the saved playlist shown a new name; the
+  new name goes to your other devices with the sync.
 
 ## 1.7.7 – 23 December 2026
 
