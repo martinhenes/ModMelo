@@ -1097,9 +1097,10 @@ body.paused .eq i { animation-play-state: paused; }
 .pv-name .fmt-badge { font-family: var(--mono); flex: none; }
 .pv-title { font-weight: 750; font-size: 15px; }
 .pv-type { font-size: 11.5px; color: var(--text-3); }
-.pv-scroll { margin-left: auto; }
-.pv-scroll button { padding: 4px 9px; white-space: nowrap; }
-.pv-scroll button:hover:not(.active) { color: var(--text); }
+/* the scrolling choice (Smooth / Rows / Pages); .pv-scroll is the pattern's scroll area */
+.pv-scroll-seg { margin-left: auto; }
+.pv-scroll-seg button { padding: 4px 9px; white-space: nowrap; }
+.pv-scroll-seg button:hover:not(.active) { color: var(--text); }
 .pv-follow { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); white-space: nowrap; cursor: pointer; }
 .pv-follow input { accent-color: var(--accent); margin: 0; }
 
@@ -2407,7 +2408,7 @@ dialog input:focus { border-color: var(--accent); }
 .pv-mixer.on .pv-mixer-n { background: var(--hover); }
 .pv-mixer-n:empty { display: none; }
 .mx { display: none; }
-.pv.mixer-on .pv-statusbar, .pv.mixer-on .pv-body, .pv.mixer-on .pv-scroll, .pv.mixer-on .pv-follow { display: none; }
+.pv.mixer-on .pv-statusbar, .pv.mixer-on .pv-body, .pv.mixer-on .pv-scroll-seg, .pv.mixer-on .pv-follow { display: none; }
 .pv.mixer-on .mx {
   --amber: #ff9b2f;
   --mx-bg: #1b1b1c;
