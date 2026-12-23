@@ -14,6 +14,8 @@
 
 - **Patterns on a phone held sideways:** the bar with Smooth / Rows / Pages took the whole height and the notes
   could not be seen.
+- **Archives on a narrow screen:** the path of where you are (archive / folder / search) was cut to one letter
+  per level beside the search field; it has a line of its own now, with the search under it.
 
 ## 1.7.7 – 23 December 2026
 

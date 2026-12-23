@@ -2385,9 +2385,14 @@ dialog input:focus { border-color: var(--accent); }
 .ar-pager.hidden { display: none; }
 @media (hover: none) { .ar-add { opacity: 1; } }
 @container main (max-width: 560px) {
-  .ar-search input { width: 120px; }
   .ar-bar .btn span { display: none; }
   .ar-size { display: none; }
+  /* the path on a line of its own with Back (beside the search it was cut to a letter per
+     level), the search under it as wide as it goes */
+  .ar-bar { flex-wrap: wrap; row-gap: 6px; }
+  .ar-crumb:not(:empty) { flex: 1 1 calc(100% - 50px); }
+  .ar-search { flex: 1 1 180px; min-width: 0; }
+  .ar-search input[type="search"] { flex: 1; width: auto; min-width: 0; }
 }
 
 /* Pattern view: live analysis of ordinary audio (experimental) */
