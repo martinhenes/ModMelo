@@ -6,7 +6,9 @@
 
 - **A title bar for the mini player and the thin bar.** A thin bar on top, in the colours of the theme: drag the
   window by it, pin it over the other windows, minimize or close it. On Windows and Linux it takes the place of
-  the system's frame, which was taller.
+  the system's frame, which was taller. Its buttons also switch between the thin bar, the mini player and the
+  full window (they were next to the volume), and the full window's top bar has the thin bar next to the mini
+  player.
 
 ## 1.7.8 – 23 December 2026
 

@@ -218,6 +218,11 @@ body { --wb-h: 18px; }
 .wb-close:hover { color: #fff; background: #c42b1c; }
 body.has-winbar.mini .app, body.has-winbar.strip .app { height: calc(100vh - var(--wb-h)); }
 body.has-winbar .strip-close { display: none !important; }
+/* the modes from the title bar (the thin bar in the mini player, the mini player in the thin
+   bar, the full window in both), not from the player's row any more */
+body.mini #wbMini, body.strip #wbStrip { display: none; }
+.wb-sep { width: 1px; height: 10px; margin: 0 3px; background: var(--line-2); }
+body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMiniExit { display: none !important; }
 
 .search {
   display: flex;

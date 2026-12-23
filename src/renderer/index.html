@@ -66,6 +66,10 @@
   <!-- The mini player's and the thin bar's own title bar (desktop app): the window moves by it -->
   <div class="win-bar" id="winBar">
     <span class="wb-title">ModMelo</span>
+    <button class="wb-btn" id="wbStrip" title="Thin bar (Ctrl/Cmd+Shift+M)" data-i18n-title="tip.strip"><svg><use href="#i-strip"/></svg></button>
+    <button class="wb-btn" id="wbMini" title="Mini player" data-i18n-title="tip.mini"><svg><use href="#i-mini"/></svg></button>
+    <button class="wb-btn" id="wbFull" title="Back to the full window" data-i18n-title="tip.miniExit"><svg><use href="#i-expand"/></svg></button>
+    <span class="wb-sep"></span>
     <button class="wb-btn" id="wbPin" title="Always on top" data-i18n-title="tip.pin"><svg><use href="#i-pin"/></svg></button>
     <button class="wb-btn" id="wbMin" title="Minimize" data-i18n-title="tip.minimize"><svg><use href="#i-minus"/></svg></button>
     <button class="wb-btn wb-close" id="wbClose" title="Close" data-i18n-title="tip.close"><svg><use href="#i-x"/></svg></button>
@@ -92,6 +96,9 @@
       </button>
       <button class="tb-btn no-drag" id="btnMini" title="Mini player" data-i18n-title="tip.mini">
         <svg><use href="#i-mini"/></svg>
+      </button>
+      <button class="tb-btn no-drag desktop-only" id="btnStripTop" title="Thin bar (Ctrl/Cmd+Shift+M)" data-i18n-title="tip.strip">
+        <svg><use href="#i-strip"/></svg>
       </button>
     </header>
 

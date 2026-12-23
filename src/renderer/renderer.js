@@ -12708,6 +12708,10 @@ function bindEvents() {
   // the mini player's and the thin bar's own title bar
   document.body.classList.toggle('has-winbar', !!api.minimizeWindow);
   $('#wbPin').addEventListener('click', () => api.setAlwaysOnTop(!state.alwaysOnTop));
+  $('#wbStrip').addEventListener('click', () => api.setStrip && api.setStrip(true));
+  $('#wbMini').addEventListener('click', () => api.setStrip && api.setStrip(false));
+  $('#wbFull').addEventListener('click', () => api.setMini(false));
+  $('#btnStripTop').addEventListener('click', () => api.setStrip && api.setStrip(true));
   $('#wbMin').addEventListener('click', () => api.minimizeWindow && api.minimizeWindow());
   $('#wbClose').addEventListener('click', () => api.closeWindow && api.closeWindow());
   $('#cover').addEventListener('click', () => showView('now'));
