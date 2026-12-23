@@ -10,8 +10,15 @@
   full window (they were next to the volume), and the full window's top bar has the thin bar next to the mini
   player.
 
+- **Your own plugins, for plugin developers.** Plugins → External plugins → Your own plugin → Import from files:
+  pick plugin.json together with its code, and the plugin runs as if it came from the list; import it again
+  after a change. The ModMelo website has a new page, Plugin development, on making plugins, with an example
+  visualizer and an example theme to start from.
+
 ### Fixed
 
+- **Visualizer plugins got the player's default colours** instead of those of the theme and the accent colour
+  chosen.
 - **Amiga Workbench in the mini player and the thin bar:** they showed a piece of the Workbench desktop instead
   of the player. The desktop now waits for the full window; the mini player and the thin bar are the player in
   the theme's look.

@@ -1,0 +1,14 @@
+{
+  "id": "hello-bars",
+  "name": "Hello Bars",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "Your name",
+  "license": "MIT",
+  "main": "main.js",
+  "description": {
+    "en": "An example visualizer: the spectrum as bars, in the player's colour or a rainbow.",
+    "cs": "Ukázkový vizualizér: spektrum jako sloupce, v barvě přehrávače nebo v duze."
+  }
+}

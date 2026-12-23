@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Plugin development – ModMelo</title>
+<meta name="description" content="How to make a plugin for the ModMelo player: a visualizer or a theme, with two examples to start from." />
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+<!-- Built by scripts/build-plugins.mjs from docs/plugin-dev in the ModMelo source: an include
+     comment is the text of that example file, and the examples are copied next to this page. -->
+<style>
+  :root { color-scheme: dark; --bg: #0b0b10; --panel: #14141c; --line: #262634; --text: #ececf2; --muted: #9a9aae; --accent: #2dd4bf; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 20px 80px; }
+  a { color: var(--accent); }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 44px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 26px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 26px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; margin: 0 0 10px; padding: 0; list-style: none; }
+  code { font: 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  pre { background: #07070b; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre code { background: none; border: 0; padding: 0; font: inherit; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 4px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; }
+  td code { white-space: nowrap; }
+  .steps { padding-left: 22px; }
+  .steps li { margin: 6px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 14px 0; }
+  .card h3 { margin-top: 0; }
+  .dl { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 14px; }
+  .dl a.btn { display: inline-block; padding: 6px 12px; border-radius: 8px; background: var(--accent); color: #04110f; font-weight: 650; text-decoration: none; }
+  .note { color: var(--muted); font-size: 14px; }
+  details { margin: 8px 0; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+<p class="note"><a href="../">ModMelo</a> · <a href="./">Plugins</a></p>
+<h1>Plugin development</h1>
+<p class="lead">A plugin adds to <a href="../">ModMelo</a>: a visualizer of the music, a theme for the whole
+player, or a player for a new format. It is plain JavaScript (a theme is plain CSS), no build step, no
+libraries needed. Start from one of the two examples below, try it in the player straight from your files,
+and send it in when it is ready.</p>
+<ul class="toc">
+  <li><a href="#start">Quick start</a></li>
+  <li><a href="#examples">Examples</a></li>
+  <li><a href="#manifest">plugin.json</a></li>
+  <li><a href="#visualizer">A visualizer</a></li>
+  <li><a href="#theme">A theme</a></li>
+  <li><a href="#input">An input plugin</a></li>
+  <li><a href="#api">API levels</a></li>
+  <li><a href="#publish">Publishing</a></li>
+</ul>
+
+<h2 id="start">Quick start</h2>
+<ol class="steps">
+  <li>Download one of the <a href="#examples">examples</a> and unpack it: a folder with <code>plugin.json</code> and
+    <code>main.js</code> (a theme has <code>theme.css</code>).</li>
+  <li>In ModMelo 1.7.9 or newer open <b>Plugins → External plugins</b>. At the bottom, under <b>Your own plugin</b>,
+    press <b>Import from files…</b> and pick all the files of the folder at once.</li>
+  <li>The plugin shows among the others, marked <i>Your own · from your files</i>. Turn it on: a visualizer
+    opens in a window of its own, or add it as a panel of the Visualizer screen (the button with the
+    sliders in its top bar); a theme changes the player at once.</li>
+  <li>Change its files and import them again: the plugin is replaced, its open windows start again with the
+    new code, its settings stay.</li>
+</ol>
+<p class="note">Give your plugin an <code>id</code> of its own first (in <code>plugin.json</code>), so it does not replace the
+example. Errors of a plugin show in the console of the player's developer tools, and the plugin's page
+says what went wrong.</p>
+
+<h2 id="examples">Examples</h2>
+<div class="card">
+  <h3>Hello Bars – a visualizer</h3>
+  <p>The spectrum as bars, in the player's colour or a rainbow, with a settings window of three fields. About
+  80 lines: a canvas, an analyser on the music and a loop that draws.</p>
+  <div class="dl"><a class="btn" href="examples/hello-bars.zip" download>Download hello-bars.zip</a>
+    <a href="examples/hello-bars/plugin.json">plugin.json</a> <a href="examples/hello-bars/main.js">main.js</a></div>
+  <details><summary>plugin.json</summary><pre><code><!--include:examples/hello-bars/plugin.json--></code></pre></details>
+  <details open><summary>main.js</summary><pre><code><!--include:examples/hello-bars/main.js--></code></pre></details>
+</div>
+<div class="card">
+  <h3>Hello Sunset – a theme</h3>
+  <p>Warm sunset colours for the whole player and a glowing player bar: the colour variables first, then a few
+  rules of its own.</p>
+  <div class="dl"><a class="btn" href="examples/hello-sunset.zip" download>Download hello-sunset.zip</a>
+    <a href="examples/hello-sunset/plugin.json">plugin.json</a> <a href="examples/hello-sunset/theme.css">theme.css</a></div>
+  <details><summary>plugin.json</summary><pre><code><!--include:examples/hello-sunset/plugin.json--></code></pre></details>
+  <details open><summary>theme.css</summary><pre><code><!--include:examples/hello-sunset/theme.css--></code></pre></details>
+</div>
+
+<h2 id="manifest">plugin.json</h2>
+<table>
+  <tr><th>Field</th><th>What it is</th></tr>
+  <tr><td><code>id</code></td><td>Its name for the player: small letters, digits, <code>.</code> <code>_</code> <code>-</code>. Unique on the list.</td></tr>
+  <tr><td><code>name</code></td><td>Its name for people.</td></tr>
+  <tr><td><code>type</code></td><td><code>visualizer</code>, <code>theme</code>, <code>input</code> (a player of new file types) or <code>other</code>.</td></tr>
+  <tr><td><code>version</code></td><td><code>1.0.0</code>; a higher one on the list offers the users Update.</td></tr>
+  <tr><td><code>api</code></td><td>The <a href="#api">API level</a> it needs: <code>4</code> or more.</td></tr>
+  <tr><td><code>main</code></td><td>Its code: <code>main.js</code>, for a theme <code>theme.css</code>.</td></tr>
+  <tr><td><code>description</code></td><td><code>{ "en": "…", "cs": "…" }</code>: what it does, in as many languages as you like (English first).</td></tr>
+  <tr><td><code>author</code>, <code>license</code>, <code>homepage</code></td><td>Who made it, under which licence, and where to read more.</td></tr>
+  <tr><td><code>vendor</code></td><td>Optional: a library put before <code>main</code> (its ES module <code>export</code> lines are taken out).</td></tr>
+  <tr><td><code>formats</code>, <code>formatName</code></td><td>An input plugin: the file extensions it plays (<code>["aon", "aon8"]</code>) and the format's name.</td></tr>
+  <tr><td><code>screenshots</code></td><td>For the list: <code>[{ "src": "shots/1.jpg", "full": "shots/full/1.jpg", "alt": "…" }]</code>, about 1280 px wide.</td></tr>
+</table>
+
+<h2 id="visualizer">A visualizer</h2>
+<p>The plugin's code calls <code>ModMelo.register</code> once:</p>
+<pre><code>ModMelo.register({
+  defaults: { bars: 48 },   // its settings when nothing was set yet
+  view(host) {              // its window, or its panel of the Visualizer screen
+    // draw into host.root; host.audio.source is what plays
+  },
+  settings: [ /* the fields of its settings window */ ]
+});</code></pre>
+<p>It runs in a page of its own, apart from the player (a sandboxed frame of no origin): it can reach neither the
+player nor your files, and talks to the player through <code>host</code> only. In a panel the page runs only while the
+panel is on the screen, so <code>view</code> must fit any size and start from nothing.</p>
+<h3>host</h3>
+<table>
+  <tr><th>Member</th><th>What it gives</th></tr>
+  <tr><td><code>root</code></td><td>The element to draw into; it fills the window or the panel.</td></tr>
+  <tr><td><code>audio</code></td><td><code>{ context, source }</code>: an AudioContext of the page and an AudioNode with what plays, to analyse (<code>createAnalyser()</code>). Nothing of it reaches the speakers.</td></tr>
+  <tr><td><code>settings</code>, <code>onSettings(fn)</code>, <code>set(patch)</code></td><td>Its settings now, a function called when they change (returns a function that stops it), and a way to change them.</td></tr>
+  <tr><td><code>theme</code></td><td>The player's colours: <code>accent</code>, <code>bg</code>, <code>panel</code>, <code>line</code>, <code>text</code>, <code>text2</code>, <code>text3</code>, <code>font</code>…</td></tr>
+  <tr><td><code>lang</code>, <code>t({ en, cs })</code></td><td>The player's language, and the text in it from such an object.</td></tr>
+  <tr><td><code>onVoices(fn)</code></td><td>The notes of the voices of chip music (SID, AY) and of tracker modules, about 30 times a second (see <a href="https://github.com/martinhenes/ModMelo/blob/main/docs/plugins.md">docs/plugins.md</a>).</td></tr>
+  <tr><td><code>openSettings()</code>, <code>appVersion</code>, <code>id</code>, <code>mode</code></td><td>Its settings window, the player's version, its id, and <code>view</code> or <code>settings</code>.</td></tr>
+</table>
+<h3>The settings window</h3>
+<p><code>settings</code> lists fields; the player draws the form and keeps the values:</p>
+<table>
+  <tr><th>type</th><th>Fields</th></tr>
+  <tr><td><code>heading</code></td><td><code>label</code></td></tr>
+  <tr><td><code>select</code></td><td><code>key</code>, <code>label</code>, <code>options: [{ value, label }]</code></td></tr>
+  <tr><td><code>toggle</code></td><td><code>key</code>, <code>label</code></td></tr>
+  <tr><td><code>range</code></td><td><code>key</code>, <code>label</code>, <code>min</code>, <code>max</code>, <code>step</code>, <code>format(v)</code></td></tr>
+  <tr><td><code>color</code></td><td><code>key</code>, <code>label</code></td></tr>
+</table>
+<p class="note">Each may have a <code>hint</code>, <code>show(settings)</code> (shown only when it returns true) and <code>apply(value)</code>
+(more settings to change with it, e.g. a preset). Labels and hints are <code>{ en, cs, … }</code>.</p>
+
+<h2 id="theme">A theme</h2>
+<p>A theme is CSS only. The player puts it into its page and marks <code>&lt;html class="ext-theme"&gt;</code>, so every rule
+starts with <code>html.ext-theme body</code>. Most of the player is drawn from colour variables; set them and you have a
+theme, then add rules of your own. The plugin windows take the theme's colours too.</p>
+<table>
+  <tr><th>Variable</th><th>For</th></tr>
+  <tr><td><code>--bg</code></td><td>the window</td></tr>
+  <tr><td><code>--panel</code>, <code>--panel-2</code></td><td>panels, the side bar, the player bar; fields and cards</td></tr>
+  <tr><td><code>--hover</code>, <code>--active</code></td><td>under the pointer, picked</td></tr>
+  <tr><td><code>--line</code>, <code>--line-2</code></td><td>thin lines</td></tr>
+  <tr><td><code>--text</code>, <code>--text-2</code>, <code>--text-3</code></td><td>text, quieter text, the quietest</td></tr>
+  <tr><td><code>--accent</code>, <code>--accent-2</code>, <code>--accent-soft</code>, <code>--on-accent</code></td><td>buttons, the position, what is on; text on it</td></tr>
+  <tr><td><code>--danger</code>, <code>--ok</code>, <code>--warn</code>, <code>--heart</code></td><td>errors, success, warnings, favourites</td></tr>
+  <tr><td><code>--radius</code>, <code>--radius-sm</code></td><td>rounded corners</td></tr>
+</table>
+<p class="note">The player cuts <code>@import</code> and every <code>url()</code> that is not <code>data:</code>. A font or a picture in the plugin's folder:
+<code>url("embed:myfont.ttf")</code>, which becomes a data: URL when the plugin is put on the list (and when you import
+it with that file picked too).</p>
+
+<h2 id="input">An input plugin</h2>
+<p>An input plugin plays file types of its own: the player gives it the file, it gives back the sound in blocks,
+and seeking, pausing, the length and the Visualizer work as with every other format. See
+<a href="https://github.com/martinhenes/ModMelo/blob/main/docs/plugins.md#input-plugins">docs/plugins.md</a> and the Art of
+Noise plugin in <a href="https://github.com/martinhenes/ModMelo/tree/main/plugins/artofnoise">plugins/artofnoise</a>.</p>
+
+<h2 id="api">API levels</h2>
+<p>A plugin's <code>api</code> is the oldest ModMelo it works in; an older player does not import it and says which version
+to update to.</p>
+<table>
+  <tr><th>api</th><th>ModMelo</th><th>What came with it</th></tr>
+  <tr><td>4</td><td>1.7.7</td><td>plugins on Windows; the oldest level a plugin on the list can have</td></tr>
+  <tr><td>5</td><td>1.7.8</td><td><code>host.onVoices</code> for tracker modules too</td></tr>
+</table>
+<p class="note">Use the lowest level that has what your plugin needs. Import from files works from ModMelo 1.7.9.</p>
+
+<h2 id="publish">Publishing</h2>
+<p>The list in the player is built from the <a href="https://github.com/martinhenes/ModMelo/tree/main/plugins">plugins folder</a>
+of ModMelo's source: open a pull request with your plugin in <code>plugins/&lt;id&gt;/</code> (its <code>plugin.json</code>, its code, a
+<code>LICENSE</code> of a library it uses and a few screenshots), or write to the author. Once it is in, it is on this page and
+in every player, which checks each download against the list.</p>
+</main>
+</body>
+</html>

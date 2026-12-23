@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const out = process.argv[2];
@@ -165,7 +166,7 @@ const html = `<!doctype html>
 <body>
 <main>
 <h1>ModMelo plugins</h1>
-<p class="lead">External plugins for <a href="../">ModMelo</a>. In the player: <b>Plugins → External plugins</b>, then <b>Import</b>. Each plugin runs in a window of its own, apart from the rest of the player.</p>
+<p class="lead">External plugins for <a href="../">ModMelo</a>. In the player: <b>Plugins → External plugins</b>, then <b>Import</b>. Each plugin runs in a window of its own, apart from the rest of the player. Make your own: <a href="develop.html">Plugin development</a>.</p>
 <nav class="tabs" role="tablist">${SECTIONS.map(([type, title]) => {
   const n = list.filter((p) => p.type === type).length;
   return `<a href="#${type}" role="tab" data-tab="${type}">${esc(title)}${n ? ` <span>${n}</span>` : ''}</a>`;
@@ -253,3 +254,28 @@ ${json}
 `;
 fs.writeFileSync(path.join(out, 'index.html'), html);
 console.log(`index.html: ${list.length} plugin(s)`);
+
+// The page for plugin developers (docs/plugin-dev/develop.html) and its examples: each example's
+// folder next to the page and as a .zip, and the text of its files in the page where an
+// "include" comment names one
+{
+  const dev = path.join(root, 'docs', 'plugin-dev');
+  const exDir = path.join(dev, 'examples');
+  const outEx = path.join(out, 'examples');
+  fs.mkdirSync(outEx, { recursive: true });
+  for (const ex of fs.readdirSync(exDir)) {
+    const src = path.join(exDir, ex);
+    if (!fs.statSync(src).isDirectory()) continue;
+    fs.cpSync(src, path.join(outEx, ex), { recursive: true });
+    const zip = path.join(outEx, `${ex}.zip`);
+    fs.rmSync(zip, { force: true });
+    // the folder itself in the archive, so it unpacks as one folder (-X: without the extra file
+    // attributes of the system)
+    execFileSync('zip', ['-qrX', zip, ex], { cwd: exDir });
+  }
+  const page = fs.readFileSync(path.join(dev, 'develop.html'), 'utf8').replace(/<!--include:([^>]+?)-->/g, (_, f) =>
+    esc(fs.readFileSync(path.join(dev, f.trim()), 'utf8').replace(/\n$/, ''))
+  );
+  fs.writeFileSync(path.join(out, 'develop.html'), page);
+  console.log('develop.html and the examples');
+}

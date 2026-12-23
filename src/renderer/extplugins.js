@@ -42,6 +42,7 @@
       options: [{ value, label }], min, max, step, show(settings) -> bool, apply(value) -> patch }
 */
 const EXT_INDEX = 'https://sampl.cz/modmelo/plugins/index.html';
+const EXT_DEV_GUIDE = 'https://sampl.cz/modmelo/plugins/develop.html';
 const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // The plugin API, and the ModMelo that brought each level: a plugin's "api" says the oldest
 // ModMelo it works in. 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js); 3: the
@@ -230,7 +231,8 @@ const extPlugins = {
     if (p.homepage) meta.push(`<a href="#" data-ext-web="${esc(p.homepage)}">${esc(T('ext.web'))}</a>`);
     const fmts = (rec && rec.formats) || p.formats || [];
     if (p.type === 'input' && fmts.length) meta.push(esc(T('ext.formats', { list: fmts.map((x) => x.toUpperCase()).join(', ') })));
-    if (p.gone) meta.push(esc(T('ext.notListed')));
+    if (rec && rec.local) meta.push(`<span class="ext-own-tag">${esc(T('ext.ownTag'))}</span>`);
+    else if (p.gone) meta.push(esc(T('ext.notListed')));
     let act = '';
     const why = !p.gone && this.blocked(listed || p);
     if (!rec && why) {
@@ -238,7 +240,7 @@ const extPlugins = {
     } else if (!rec) {
       act = `<button type="button" class="btn primary" data-ext-import="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}><svg><use href="#i-plus"/></svg><span>${esc(T(this.busy === p.id ? 'ext.importing' : 'ext.import'))}</span></button>`;
     } else {
-      const upd = listed && this.newer(listed.version, rec.version);
+      const upd = listed && !rec.local && this.newer(listed.version, rec.version);
       if (upd && why) act += `<span class="ext-needs muted tiny" title="${esc(T('ext.update', { v: listed.version }))}">${esc(why)}</span>`;
       else if (upd) act += `<button type="button" class="btn" data-ext-update="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}>${esc(T('ext.update', { v: listed.version }))}</button>`;
       if (p.type !== 'theme' || rec.layout === 'hifi') act += `<button type="button" class="icon-btn" data-ext-settings="${esc(p.id)}" title="${esc(T('ext.settings'))}" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>`;
@@ -255,6 +257,16 @@ const extPlugins = {
 
   bind() {
     $('#extRefresh').addEventListener('click', () => this.loadIndex());
+    $('#extOwn').addEventListener('click', () => $('#extOwnFile').click());
+    $('#extOwnFile').addEventListener('change', (e) => {
+      const files = [...e.target.files];
+      e.target.value = ''; // the same files again next time
+      this.importOwn(files).catch((err) => toast(String((err && err.message) || err), 'error'));
+    });
+    $('#extDevGuide').addEventListener('click', (e) => {
+      e.preventDefault();
+      extOpenUrl(EXT_DEV_GUIDE);
+    });
     $('#extSource').addEventListener('click', (e) => {
       e.preventDefault();
       extOpenUrl(this.indexUrl());
@@ -358,6 +370,87 @@ const extPlugins = {
       this.busy = null;
       this.render();
     }
+  },
+
+  // ------------------------------------------------------------------ own plugins
+  // A plugin from the user's own files, for its developer: plugin.json with its code (main.js,
+  // theme.css, the vendor library) and what a theme embeds (url("embed:file")), picked
+  // together. It is put together as scripts/build-plugins.mjs does for the list, kept as an
+  // imported plugin marked local (no list entry, no checksum) and replaced by the next import.
+  async importOwn(files) {
+    files = [...(files || [])];
+    if (!files.length) return;
+    const byName = new Map(files.map((f) => [f.name.toLowerCase(), f]));
+    const pick = (path) => byName.get(String(path || '').split('/').pop().toLowerCase());
+    const fail = (key, vars) => toast(T(key, vars), 'error');
+    const jsonFile = byName.get('plugin.json') || files.find((f) => /\.json$/i.test(f.name));
+    if (!jsonFile) return fail('ext.ownMissing', { file: 'plugin.json' });
+    let meta;
+    try {
+      meta = JSON.parse(await jsonFile.text());
+    } catch (err) {
+      return fail('ext.ownBad', { err: `plugin.json: ${(err && err.message) || err}` });
+    }
+    const id = String((meta && meta.id) || '');
+    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id)) return fail('ext.ownBad', { err: 'id (a-z, 0-9, . _ -)' });
+    if (!EXT_TYPES.includes(meta.type)) return fail('ext.ownBad', { err: `type (${EXT_TYPES.join(', ')})` });
+    const api = Number(meta.api) || 1;
+    const why = this.blocked({ api, modmelo: '' });
+    if (why) return fail('ext.ownBad', { err: why });
+    const mainName = meta.main || (meta.type === 'theme' ? 'theme.css' : 'main.js');
+    const main = pick(mainName);
+    if (!main) return fail('ext.ownMissing', { file: mainName });
+    let code = '';
+    if (meta.vendor) {
+      const lib = pick(meta.vendor);
+      if (!lib) return fail('ext.ownMissing', { file: meta.vendor });
+      code += (await lib.text()).replace(/^export\s+(default\s+)?[^\n]*$/gm, '') + '\n';
+    }
+    let body = await main.text();
+    // a theme's own files (fonts, pictures) as data: URLs; one not picked stays out
+    const embeds = [...body.matchAll(/url\(\s*["']?embed:([^"')]+)["']?\s*\)/g)].map((m) => m[1]);
+    const data = new Map();
+    for (const f of new Set(embeds)) {
+      const file = pick(f);
+      if (file) data.set(f, await new Promise((res) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.onerror = () => res('');
+        r.readAsDataURL(file);
+      }));
+    }
+    body = body.replace(/url\(\s*["']?embed:([^"')]+)["']?\s*\)/g, (all, f) => (data.get(f) ? `url("${data.get(f)}")` : 'none'));
+    code += body;
+    const old = this.rec(id);
+    try {
+      localStorage.setItem(extCodeKey(id), code);
+    } catch (err) {
+      return fail('ext.ownBad', { err: String((err && err.message) || err) });
+    }
+    const name = String(meta.name || id);
+    this.saveRec(id, {
+      name,
+      type: meta.type,
+      version: String(meta.version || '0'),
+      src: '',
+      sha256: '',
+      local: true,
+      description: meta.description || '',
+      author: meta.author ? String(meta.author) : '',
+      formats: Array.isArray(meta.formats) ? meta.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
+      formatName: meta.formatName ? String(meta.formatName) : '',
+      layout: ['amiga', 'hifi'].includes(meta.layout) ? meta.layout : '',
+      enabled: old ? old.enabled : meta.type === 'input' || meta.type === 'theme',
+      settings: old ? old.settings || {} : {}
+    });
+    this.syncFormats();
+    if (meta.type === 'theme' && this.rec(id).enabled) this.onlyTheme(id);
+    this.applyTheme();
+    // its open windows start again with the new code
+    for (const p of Object.values(this.wins)) if (p.id === id) this.reload(p);
+    setSetting('extTab', meta.type);
+    this.render();
+    toast(T('ext.ownDone', { name }));
   },
 
   remove(id) {
@@ -636,7 +729,8 @@ const extPlugins = {
   },
 
   theme() {
-    const css = getComputedStyle(document.documentElement);
+    // from body: themes (html.ext-theme body) and the accent colours (body.accent-*) set them there
+    const css = getComputedStyle(document.body);
     const v = (n, d) => css.getPropertyValue(n).trim() || d;
     return {
       accent: v('--accent', '#2f7bff'),

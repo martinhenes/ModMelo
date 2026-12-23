@@ -5,6 +5,19 @@ https://sampl.cz/modmelo/plugins/index.html (localStorage `MODMELO_PLUGINS_URL` 
 elsewhere, for tests). The player side is `src/renderer/extplugins.js`; the runtime of a plugin's
 page is `src/renderer/ext-boot.js`.
 
+## For plugin developers
+
+The page https://sampl.cz/modmelo/plugins/develop.html tells how to make a plugin, with two
+examples to start from (a visualizer and a theme). Its source is `docs/plugin-dev/develop.html`
+and `docs/plugin-dev/examples/<id>/`; `build-plugins.mjs` copies them next to the list, makes a
+.zip of each example and puts the text of their files into the page (`<!--include:file-->`).
+
+From ModMelo 1.7.9 a developer tries a plugin from their own files: Plugins → External plugins →
+Your own plugin → Import from files…, plugin.json picked together with its code
+(`extPlugins.importOwn`). It is put together as the build does (vendor before main, a theme's
+`url("embed:file")` from the files picked), kept as an imported plugin marked `local` (no list
+entry, no checksum, no Update) and replaced by the next import; its open windows start again.
+
 ## Publishing
 
 Each plugin has a folder `plugins/<id>/`:

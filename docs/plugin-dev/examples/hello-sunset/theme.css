@@ -1,0 +1,33 @@
+/* Hello Sunset – an example theme for ModMelo (MIT licence: use it as you like).
+   A theme is CSS only. The player puts it into its page and marks <html class="ext-theme">,
+   so every rule starts with "html.ext-theme body". */
+
+/* 1. The colours: most of the player is drawn from these variables */
+html.ext-theme body {
+  --bg: #1a1020;          /* the window */
+  --panel: #241628;       /* panels, the side bar, the player bar */
+  --panel-2: #2e1c31;     /* fields, cards */
+  --hover: #3a2340;
+  --active: #46294d;
+  --line: #3b2540;        /* thin lines */
+  --line-2: #4d3053;
+  --text: #fff1e6;
+  --text-2: #e0bfae;
+  --text-3: #a3807a;
+  --accent: #ff8a3d;      /* buttons, the position, what is on */
+  --accent-2: #ffb26b;
+  --accent-soft: rgba(255, 138, 61, .16);
+  --on-accent: #22120a;   /* text on the accent colour */
+  --radius: 14px;
+}
+
+/* 2. A few touches of its own */
+html.ext-theme body .player {
+  background: linear-gradient(180deg, #3a1d36, #241628);
+  box-shadow: 0 -1px 0 rgba(255, 138, 61, .35), 0 -12px 30px rgba(255, 90, 60, .12);
+}
+html.ext-theme body .play-btn {
+  background: linear-gradient(180deg, #ffb26b, #ff6a3d);
+  box-shadow: 0 0 18px rgba(255, 120, 60, .55);
+}
+html.ext-theme body .topbar { background: linear-gradient(90deg, #2a1730, #3a1d36 60%, #4a2235); }

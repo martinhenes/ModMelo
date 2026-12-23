@@ -1,0 +1,14 @@
+{
+  "id": "hello-sunset",
+  "name": "Hello Sunset",
+  "type": "theme",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "Your name",
+  "license": "MIT",
+  "main": "theme.css",
+  "description": {
+    "en": "An example theme: warm sunset colours, a glowing player bar.",
+    "cs": "Ukázkové téma: teplé barvy západu slunce, zářící lišta přehrávače."
+  }
+}
