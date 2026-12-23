@@ -4649,6 +4649,15 @@ function cancelFade() {
   clearTimeout(fadeTimer);
   fadeTimer = null;
 }
+// A fade that never ended (its play() did not come back, another action stopped it, Android
+// held the page's timers) left the sound at its start, 0, while the bar showed the volume:
+// the music played silently until the bar was touched. While something plays and no fade
+// runs, the sound is brought back to the bar's volume (from updateTime, a few times a second).
+function keepVolume() {
+  if (fadeTimer || media.paused || !hasSource()) return;
+  if (Math.abs((media.volume || 0) - state.volume) > 0.002) media.volume = state.volume;
+}
+
 function fadeTo(target, ms) {
   cancelFade();
   if (document.hidden) {
@@ -5909,6 +5918,7 @@ function updateTime() {
     cur = Math.max(0, cur - (liveOffset || 0));
   }
   const hasSrc = hasSource();
+  keepVolume();
   prefetchLoose();
   countPlay();
   setText($('#timeCur'), fmtTime(cur));

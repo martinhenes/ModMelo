@@ -14,6 +14,12 @@
   can open in ModMelo. Only the archive songs go in: your own files, Android's picked songs and streams never
   do, and a song twice is written once.
 
+### Fixed
+
+- **Music that played silently with the volume bar up** (seen on Android): a fade-in that never finished – its
+  play came back late, another action stopped it, or the system held the app's timers – left the sound at
+  zero until the bar was touched. The player now brings the sound back to the bar's volume by itself.
+
 ## 1.7.10 – 23 December 2026
 
 ### New
