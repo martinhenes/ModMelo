@@ -196,7 +196,7 @@ public class PlaybackService extends Service {
         PendingIntent content = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String sub = artist != null && !artist.isEmpty() ? artist : album;
         return new NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_sampl)
+            .setSmallIcon(R.drawable.ic_stat_modmelo)
             .setContentTitle(title != null && !title.isEmpty() ? title : getString(R.string.app_name))
             .setContentText(sub)
             .setContentIntent(content)

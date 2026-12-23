@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: the waveform bars of the app icon (white, alpha only) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M1.6,7.24a0.8,0.8 0,0 1,1.6,0V16.76a0.8,0.8 0,0 1,-1.6,0ZM4,8.89a0.8,0.8 0,0 1,1.6,0V15.11a0.8,0.8 0,0 1,-1.6,0ZM6.4,5.47a0.8,0.8 0,0 1,1.6,0V18.53a0.8,0.8 0,0 1,-1.6,0ZM8.8,7.56a0.8,0.8 0,0 1,1.6,0V16.44a0.8,0.8 0,0 1,-1.6,0ZM11.2,2.8a0.8,0.8 0,0 1,1.6,0V21.2a0.8,0.8 0,0 1,-1.6,0ZM13.6,7.56a0.8,0.8 0,0 1,1.6,0V16.44a0.8,0.8 0,0 1,-1.6,0ZM16,5.47a0.8,0.8 0,0 1,1.6,0V18.53a0.8,0.8 0,0 1,-1.6,0ZM18.4,8.89a0.8,0.8 0,0 1,1.6,0V15.11a0.8,0.8 0,0 1,-1.6,0ZM20.8,7.24a0.8,0.8 0,0 1,1.6,0V16.76a0.8,0.8 0,0 1,-1.6,0Z"/>
+</vector>

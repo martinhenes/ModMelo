@@ -212,7 +212,7 @@ public class Updater {
             PendingIntent tap = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             try {
                 nm.notify(7301, new NotificationCompat.Builder(ctx, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_stat_sampl)
+                    .setSmallIcon(R.drawable.ic_stat_modmelo)
                     .setContentTitle(ctx.getString(R.string.update_done, version))
                     .setContentText(ctx.getString(R.string.update_open))
                     .setContentIntent(tap)

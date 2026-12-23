@@ -19,6 +19,10 @@
 - **Panel sizes of your own.** Drag the border between two graphs, or the one before the VU meter, to share the
   space differently; a double click on a border brings the sizes back.
 
+### Fixed
+
+- **Android: the player's notification shows the ModMelo icon** (the waveform) instead of an old S.
+
 ## 1.7.5 – 22 December 2026
 
 ### New
