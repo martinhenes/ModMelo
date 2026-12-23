@@ -8,9 +8,9 @@
   "license": "GPL-2.0-or-later",
   "main": "main.js",
   "description": {
-    "en": "The notes of SID and AY music on piano keyboards: each voice lights its key in a colour of its own, as bright as it sounds, and leaves a trail above the keys at its exact pitch, slides and vibrato included. The notes come straight from the chip's registers. A keyboard per chip, per voice or one for all; modern, retro 8-bit or neon look; C64 and ZX Spectrum colours.",
-    "cs": "Noty hudby pro SID a AY na klaviaturách: každý hlas rozsvítí svou klávesu vlastní barvou, tak jasně, jak zní, a nad klávesami nechává stopu v přesné výšce tónu včetně glissand a vibrát. Noty se berou přímo z registrů čipu. Klaviatura pro každý čip, pro každý hlas nebo jedna pro všechny; moderní, retro 8bitový nebo neonový vzhled; barvy C64 a ZX Spectra.",
-    "de": "Die Noten von SID- und AY-Musik auf Klaviaturen: jede Stimme lässt ihre Taste in eigener Farbe leuchten, so hell, wie sie klingt, und zieht über den Tasten eine Spur in genauer Tonhöhe, mit Glissandi und Vibrato. Die Noten kommen direkt aus den Registern des Chips. Eine Klaviatur pro Chip, pro Stimme oder eine für alle; modern, Retro-8-Bit oder Neon; Farben von C64 und ZX Spectrum."
+    "en": "The notes of SID and AY music on piano keyboards: each voice lights its key in a colour of its own, as bright as it sounds, and leaves a trail above the keys at its exact pitch, slides and vibrato included. The notes come straight from the chip's registers (needs a ModMelo newer than 1.7.5). A keyboard per chip, per voice or one for all; modern, retro 8-bit or neon look; C64 and ZX Spectrum colours.",
+    "cs": "Noty hudby pro SID a AY na klaviaturách: každý hlas rozsvítí svou klávesu vlastní barvou, tak jasně, jak zní, a nad klávesami nechává stopu v přesné výšce tónu včetně glissand a vibrát. Noty se berou přímo z registrů čipu (potřebuje ModMelo novější než 1.7.5). Klaviatura pro každý čip, pro každý hlas nebo jedna pro všechny; moderní, retro 8bitový nebo neonový vzhled; barvy C64 a ZX Spectra.",
+    "de": "Die Noten von SID- und AY-Musik auf Klaviaturen: jede Stimme lässt ihre Taste in eigener Farbe leuchten, so hell, wie sie klingt, und zieht über den Tasten eine Spur in genauer Tonhöhe, mit Glissandi und Vibrato. Die Noten kommen direkt aus den Registern des Chips (benötigt ModMelo neuer als 1.7.5). Eine Klaviatur pro Chip, pro Stimme oder eine für alle; modern, Retro-8-Bit oder Neon; Farben von C64 und ZX Spectrum."
   },
   "screenshots": [
     {
