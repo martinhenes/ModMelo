@@ -467,6 +467,37 @@ public class SamplPlugin extends Plugin {
         }).start();
     }
 
+    // A text file the user saves (a playlist to share): the system's "save as" picker, then
+    // the text written to the document picked; resolves { uri } or {} when cancelled
+    @PluginMethod
+    public void saveText(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(call.getString("mime", "application/octet-stream"));
+        i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "file"));
+        startActivityForResult(call, i, "onSaveText");
+    }
+
+    @ActivityCallback
+    private void onSaveText(PluginCall call, ActivityResult result) {
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            call.resolve(new JSObject());
+            return;
+        }
+        final Uri doc = data.getData();
+        new Thread(() -> {
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(doc, "wt")) {
+                out.write(call.getString("text", "").getBytes("UTF-8"));
+                JSObject ret = new JSObject();
+                ret.put("uri", doc.toString());
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("The file cannot be written: " + e.getMessage());
+            }
+        }).start();
+    }
+
     @PluginMethod
     public void syncRemove(PluginCall call) {
         new Thread(() -> {

@@ -9,7 +9,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow, LogicalSize, LogicalPosition, availableMonitors } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { Menu, MenuItem, CheckMenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
-import { configDir, audioDir, homeDir } from '@tauri-apps/api/path';
+import { configDir, audioDir, homeDir, documentDir } from '@tauri-apps/api/path';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { fetch as tfetch } from '@tauri-apps/plugin-http';
 import { readTextFile, writeTextFile, writeFile, mkdir, rename, remove, exists, readDir } from '@tauri-apps/plugin-fs';
@@ -1272,6 +1272,15 @@ window.api = {
     return path || null;
   },
   writeBytes: (path, bytes) => writeFile(path, bytes),
+  // A text file the user saves (a playlist to share): asks where (starting in Documents);
+  // returns the path, or null when cancelled
+  saveText: async (name, text) => {
+    const dir = await documentDir().catch(() => '');
+    const path = await saveDialog({ defaultPath: dir ? join(dir, name) : name, filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (!path) return null;
+    await writeTextFile(path, text);
+    return path;
+  },
   // Export of several files (stems by instrument): ask for a folder (starting in Music) and
   // make `name` in it, "name (2)" when that exists; returns its path or null
   exportFolder: async (name) => {

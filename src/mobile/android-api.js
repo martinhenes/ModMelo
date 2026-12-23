@@ -567,6 +567,9 @@ window.api = {
       return false;
     }
   },
+  // A text file the user saves (a playlist to share): the system's "save as" picker;
+  // returns where it went, or null when cancelled
+  saveText: async (name, text) => (await Sampl.saveText({ name, text, mime: 'application/json' })).uri || null,
   showItem: async () => {},
   openExternal: async (url) => {
     if (/^https?:\/\//i.test(url)) window.open(url, '_blank');

@@ -454,6 +454,11 @@ window.api = {
   },
   saveDialog: async (name) => name,
   writeBytes,
+  // A text file the user saves (a playlist to share): downloaded by the browser
+  saveText: async (name, text) => {
+    await writeBytes(name, new TextEncoder().encode(text), 'application/json');
+    return name;
+  },
   showItem: async () => {},
   openExternal: async (url) => {
     if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener');

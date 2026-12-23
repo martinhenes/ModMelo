@@ -1514,6 +1514,7 @@ function renderPlaylistPicker() {
   sel.value = active ? active.id : '';
   $('#plDelete').disabled = !active || active.id === PL_FAV || active.id === PL_OFFLINE || !!active.online;
   $('#plRename').disabled = $('#plDelete').disabled;
+  $('#plShare').disabled = !state.playlist.some((t) => shareSource(t));
   renderPlaylistKind(active);
   offline.render();
 }
@@ -2078,6 +2079,62 @@ function toggleFavorite() {
   renderPlaylistPicker();
   scheduleSave();
   syncView.changed();
+}
+
+// ---------------------------------------------------------------------------
+// Sharing a playlist: the songs on screen that come from an archive are written to a JSON file
+// that the upload page on sampl.cz (SHARE_URL) takes and, once it has checked it, publishes as
+// an online playlist. Only the archive's address of a song goes in: a local file (a path, a
+// content:// URI, a file of the web version) is left out, even when it was downloaded from an
+// archive and still knows where from (track.remote). The same song twice is written once.
+// ---------------------------------------------------------------------------
+const SHARE_URL = 'https://sampl.cz/modmelo/playlist/upload/';
+const SHARE_FORMAT = 'modmelo-playlist';
+
+// { archiveId, url, fileName } of a song an archive has, or null (a local file, a stream)
+function shareSource(t) {
+  if (!t || t.type === 'stream') return null;
+  const o = t.type === 'remote' ? t : t.remote;
+  if (!o || typeof o.archiveId !== 'string' || typeof o.url !== 'string' || !/^https:\/\//i.test(o.url)) return null;
+  return { archiveId: o.archiveId, url: o.url, fileName: o.fileName || '' };
+}
+
+function sharePlaylistDoc(name, tracks) {
+  const seen = new Set();
+  const out = [];
+  for (const t of tracks) {
+    const src = shareSource(t);
+    if (!src || seen.has(src.url)) continue;
+    seen.add(src.url);
+    out.push({ archiveId: src.archiveId, url: src.url, fileName: src.fileName, title: String(t.title || '').slice(0, 200), artist: String(t.artist || '').slice(0, 200) });
+  }
+  return {
+    doc: { format: SHARE_FORMAT, version: 1, app: `ModMelo ${(appInfo && appInfo.version) || ''}`.trim(), name, exported: new Date().toISOString(), tracks: out },
+    left: tracks.filter((t) => !shareSource(t)).length // local files and streams (a song twice is not counted)
+  };
+}
+
+async function exportSharedPlaylist() {
+  const active = activeSaved();
+  const mix = state.settings.randomMix;
+  const name = (active && active.name) || (mix && mix.name) || T('pls.unsaved');
+  const { doc, left } = sharePlaylistDoc(name, state.playlist);
+  if (!doc.tracks.length) {
+    toast(T('pls.shareNone'), 'error');
+    return;
+  }
+  const file = `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() || 'playlist'}.modmelo.json`;
+  const text = JSON.stringify(doc, null, 1);
+  try {
+    if (!api.saveText) throw new Error('?');
+    const where = await api.saveText(file, text);
+    if (!where) return; // cancelled
+  } catch (err) {
+    toast(T('pls.shareFail', { err: (err && err.message) || String(err) }), 'error');
+    return;
+  }
+  const msg = T('pls.shareDone', { n: doc.tracks.length }) + (left ? ` ${T('pls.shareLeft', { n: left })}` : '');
+  if (await ask(`${msg}\n\n${T('pls.shareOpen')}`)) api.openExternal(SHARE_URL);
 }
 
 async function deleteSavedPlaylist() {
@@ -8945,7 +9002,7 @@ function updateStats(now) {
   const note = sounds ? dominantNote() : null;
   $('#stNote').textContent = note ? note.name : '–';
   $('#stFreq').textContent = note ? `${Math.round(note.f)} Hz` : 'Hz';
-  $('#stWidth').textContent = !media.paused && s.level > -80 ? `${s.width} %` : '–';
+  $('#stWidth').textContent = sounds && s.level > -80 ? `${s.width} %` : '–';
 }
 
 function drawSpectrum(c, ready, pal, compact) {
@@ -13683,6 +13740,7 @@ function bindEvents() {
   $('#plSave').addEventListener('click', openSavePlaylistDialog);
   $('#plDelete').addEventListener('click', deleteSavedPlaylist);
   $('#plRename').addEventListener('click', openRenamePlaylistDialog);
+  $('#plShare').addEventListener('click', exportSharedPlaylist);
   $('#plOffline').addEventListener('click', () => offline.set(state.activePlaylist, !offline.on(state.activePlaylist)));
   $('#plCancel').addEventListener('click', () => plDlg.close());
   $('#plForm').addEventListener('submit', (e) => {
