@@ -1111,6 +1111,7 @@ I18N.add('sv', {
   "ext.enable": "På / av",
   "ext.badHash": "Det hämtade tillägget stämmer inte med listan (kontrollsumma) och importerades inte.",
   "ext.tooNew": "Det här tillägget kräver ett nyare ModMelo.",
+  "ext.needs": "Kräver ModMelo {v} eller senare: uppdatera ModMelo först",
   "ext.web": "Webbplats",
   "ext.by": "av {a}",
   "ext.notListed": "Finns inte längre i listan",

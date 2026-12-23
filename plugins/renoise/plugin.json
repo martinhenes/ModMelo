@@ -3,7 +3,7 @@
   "name": "Renoise",
   "type": "input",
   "version": "1.0.0",
-  "api": 1,
+  "api": 4,
   "author": "Christopher Hines (xrns-player), ModMelo",
   "license": "Public domain (Unlicense)",
   "homepage": "https://github.com/xtopher-xyz/xrns-player",

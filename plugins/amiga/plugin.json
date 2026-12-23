@@ -3,7 +3,7 @@
   "name": "Amiga Workbench",
   "type": "theme",
   "version": "1.1.0",
-  "api": 1,
+  "api": 4,
   "author": "ModMelo",
   "license": "GPL-2.0-or-later; Topaz font GPL with font exception",
   "main": "theme.css",

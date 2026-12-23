@@ -3,7 +3,7 @@
   "name": "Art of Noise",
   "type": "input",
   "version": "1.0.0",
-  "api": 1,
+  "api": 4,
   "author": "Thomas Neumann (NostalgicPlayer), ModMelo",
   "license": "MIT",
   "homepage": "https://github.com/neumatho/NostalgicPlayer",

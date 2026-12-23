@@ -9,8 +9,8 @@ page is `src/renderer/ext-boot.js`.
 
 Each plugin has a folder `plugins/<id>/`:
 
-- `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (1; 2 for a theme with `"layout": "hifi"`, which needs ModMelo 1.7.5; 3 for a visualizer that uses `host.onVoices`, which needs ModMelo 1.7.6),
-  author, license, homepage, description (`{ en, cs, … }`), `main` (its code) and optionally
+- `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (see
+  "API levels" below; 4 or more), author, license, homepage, description (`{ en, cs, … }`), `main` (its code) and optionally
   `vendor` (a library put before it; the ES module `export` lines are taken out; a `LICENSE`
   next to it is published too).
 - its code.
@@ -66,6 +66,28 @@ ModMelo.register({
 panel, line, text, …), `appVersion`, `root`, `settings` (a copy), `set(patch)`,
 `onSettings(fn)` (returns a function that stops it), `openSettings()`, `audio`, `t({ en, cs })`,
 `ui.form(root, fields)`, `onVoices(fn)` (API 3, below).
+
+### API levels: the oldest ModMelo a plugin works in
+
+A plugin's `api` says which ModMelo it needs. The levels and the release that brought each
+are `EXT_API_SINCE` in `src/renderer/extplugins.js`:
+
+| api | ModMelo | What came with it |
+| --- | --- | --- |
+| 1 | 1.7.4 | the first external plugins |
+| 2 | 1.7.5 | themes with `"layout": "hifi"` |
+| 3 | 1.7.6 | `host.onVoices`, the voices of chip music |
+| 4 | 1.7.7 | plugins on Windows (the runtime was blocked there before) |
+
+A player imports only plugins of its own level or lower; one of a higher level stays on the
+list with "Needs ModMelo 1.7.7 or newer" (the build adds that version to the list as `modmelo`,
+so an older player can say it). The plugin page shows it on each card. The build refuses a
+plugin below api 4 (an older player would import it, and on Windows it would not run) and an
+api that is not in the table.
+
+When a release changes something a plugin relies on (a new host function, a fix a plugin
+needs), add a level to `EXT_API_SINCE`, raise `EXT_API` and `apiVersion` in `ext-boot.js`, and
+give the plugins that need it the new level.
 
 ### The voices of chip music (API 3)
 

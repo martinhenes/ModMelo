@@ -1108,6 +1108,7 @@ I18N.add('hu', {
   "ext.enable": "Be / ki",
   "ext.badHash": "A letöltött bővítmény nem egyezik a listával (ellenőrzőösszeg), ezért nem lett importálva.",
   "ext.tooNew": "Ehhez a bővítményhez újabb ModMelo kell.",
+  "ext.needs": "ModMelo {v} vagy újabb kell: előbb frissítsd a ModMelót",
   "ext.web": "Weboldal",
   "ext.by": "készítő: {a}",
   "ext.notListed": "Már nincs a listán",

@@ -1108,6 +1108,7 @@ I18N.add('pl', {
   "ext.enable": "Włącz / wyłącz",
   "ext.badHash": "Pobrana wtyczka nie zgadza się z listą (suma kontrolna), więc nie została zaimportowana.",
   "ext.tooNew": "Ta wtyczka wymaga nowszego ModMelo.",
+  "ext.needs": "Wymaga ModMelo {v} lub nowszego: najpierw zaktualizuj ModMelo",
   "ext.web": "Strona",
   "ext.by": "autor: {a}",
   "ext.notListed": "Nie ma jej już na liście",

@@ -5,6 +5,9 @@
 // out, then its main.js; one unminified file, which is also its source) and the licence file
 // next to the vendor library. Then <out>/index.html: the list for people, by section, with the
 // same list as JSON for the player (id="modmelo-plugins", read by extplugins.js).
+// A plugin's "api" says the oldest ModMelo it works in (EXT_API_SINCE in src/renderer/extplugins.js,
+// read here; the page shows it on the plugin's card). It must be MIN_API or more: up to 1.7.6
+// the plugins did not run on Windows, and an older player would import them all the same.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -24,6 +27,10 @@ const SECTIONS = [
   ['theme', 'Themes', 'The look of the whole player, one at a time.'],
   ['other', 'Other', 'Everything else.']
 ];
+const MIN_API = 4;
+const apiSince = Object.fromEntries(
+  [...(/const EXT_API_SINCE = \{([^}]*)\}/.exec(fs.readFileSync(path.join(root, 'src/renderer/extplugins.js'), 'utf8')) || [])[1].matchAll(/(\d+):\s*'([\d.]+)'/g)].map((m) => [Number(m[1]), m[2]])
+);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 const list = [];
@@ -33,6 +40,8 @@ for (const id of fs.readdirSync(dir).sort()) {
   if (!fs.existsSync(metaFile)) continue;
   const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
   if (meta.id !== id) throw new Error(`${id}: id in plugin.json differs`);
+  if (!(Number(meta.api) >= MIN_API)) throw new Error(`${id}: plugin.json needs "api": ${MIN_API} or more`);
+  if (!apiSince[meta.api]) throw new Error(`${id}: api ${meta.api} is not in EXT_API_SINCE (src/renderer/extplugins.js)`);
   fs.mkdirSync(path.join(out, id), { recursive: true });
   let code = '';
   if (meta.vendor) {
@@ -76,7 +85,8 @@ for (const id of fs.readdirSync(dir).sort()) {
     shots.push(shot);
   }
   const { vendor, main, screenshots, ...pub } = meta;
-  list.push({ ...pub, src: `${id}/plugin.js`, sha256, size: Buffer.byteLength(code), ...(shots.length ? { screenshots: shots } : {}) });
+  // modmelo: the version of its API, for a player that does not know that API yet (its message)
+  list.push({ ...pub, modmelo: apiSince[meta.api], src: `${id}/plugin.js`, sha256, size: Buffer.byteLength(code), ...(shots.length ? { screenshots: shots } : {}) });
   console.log(`${id} ${meta.version}  ${sha256}  ${Buffer.byteLength(code)} B`);
 }
 
@@ -95,7 +105,7 @@ const cards = (type) => {
             .map((s, i) => `<img src="${esc(s.src)}" data-full="${esc(s.full || s.src)}" alt="${esc(s.alt)}" title="${esc(s.alt)}" loading="${i ? 'lazy' : 'eager'}"${i ? '' : ' class="on"'} />`)
             .join('')}${shots.length > 1 ? `<div class="dots">${shots.map((s, i) => `<button type="button" aria-label="${esc(s.alt || `Picture ${i + 1}`)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : ''}</div>`
         : '';
-      return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3><p>${esc(d)}</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
+      return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3><p>${esc(d)}</p><p class="needs">Needs ModMelo ${esc(p.modmelo)} or newer</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
     })
     .join('\n');
 };
@@ -123,6 +133,7 @@ const html = `<!doctype html>
   .plugin h3 span { color: var(--muted); font-size: 12.5px; font-weight: 500; font-family: ui-monospace, Menlo, monospace; }
   .plugin p { margin: 0; }
   .plugin .meta { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .plugin .needs { color: var(--accent); font-size: 12.5px; margin-top: 8px; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 22px; }
   .tabs a { padding: 9px 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs a:hover { color: var(--text); }

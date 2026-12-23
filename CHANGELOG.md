@@ -8,6 +8,9 @@
   of the song that plays; the music fades out over the last seconds. The moon shows the minutes left.
 - **Next and Previous change the radio channel.** While a radio from the Radio screen plays, Next goes to the next
   channel and then the next radio, in the screen's order (Previous back), also from a car's or headset's buttons.
+- **Plugins say which ModMelo they need.** The plugin list shows on each plugin the oldest ModMelo it works in,
+  and a ModMelo that is too old no longer imports it: it says which version to update to. All plugins now need
+  1.7.7, so older versions (on Windows they ran no plugin at all) keep away from them.
 
 ### Fixed
 

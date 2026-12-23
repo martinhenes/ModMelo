@@ -1111,6 +1111,7 @@ I18N.add('nb', {
   "ext.enable": "På / av",
   "ext.badHash": "Det nedlastede programtillegget stemmer ikke med listen (kontrollsum) og ble ikke importert.",
   "ext.tooNew": "Dette programtillegget krever en nyere ModMelo.",
+  "ext.needs": "Krever ModMelo {v} eller nyere: oppdater ModMelo først",
   "ext.web": "Nettsted",
   "ext.by": "av {a}",
   "ext.notListed": "Ikke lenger på listen",

@@ -1111,6 +1111,7 @@ I18N.add('da', {
   "ext.enable": "Til / fra",
   "ext.badHash": "Det hentede plugin passer ikke med listen (kontrolsum) og blev ikke importeret.",
   "ext.tooNew": "Dette plugin kræver en nyere ModMelo.",
+  "ext.needs": "Kræver ModMelo {v} eller nyere: opdater ModMelo først",
   "ext.web": "Websted",
   "ext.by": "af {a}",
   "ext.notListed": "Ikke længere på listen",

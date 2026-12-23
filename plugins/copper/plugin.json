@@ -3,7 +3,7 @@
   "name": "Copper",
   "type": "theme",
   "version": "1.0.0",
-  "api": 1,
+  "api": 4,
   "author": "ModMelo",
   "license": "MIT",
   "main": "theme.css",

@@ -2731,6 +2731,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .ext-meta { margin-top: 5px; }
 .ext-meta a { color: var(--accent-2); }
 .ext-act { display: flex; align-items: center; gap: 6px; flex: none; }
+.ext-needs { max-width: 190px; text-align: right; line-height: 1.35; }
 .ext-act .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @container main (max-width: 520px) {
   .ext-card { flex-direction: column; align-items: stretch; }

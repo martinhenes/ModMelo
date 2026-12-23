@@ -3,7 +3,7 @@
   "name": "audioMotion",
   "type": "visualizer",
   "version": "1.2.0",
-  "api": 1,
+  "api": 4,
   "author": "Henrique Avila Vianna (audioMotion-analyzer), ModMelo",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://audiomotion.dev/",

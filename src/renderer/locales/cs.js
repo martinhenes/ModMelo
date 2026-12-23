@@ -1092,6 +1092,7 @@ I18N.add('cs', {
   "ext.enable": "Zapnout / vypnout",
   "ext.badHash": "Stažený plugin neodpovídá seznamu (kontrolní součet), proto nebyl importován.",
   "ext.tooNew": "Tento plugin potřebuje novější ModMelo.",
+  "ext.needs": "Potřebuje ModMelo {v} nebo novější: nejdřív aktualizujte ModMelo",
   "ext.web": "Web",
   "ext.by": "autor: {a}",
   "ext.notListed": "Už není v seznamu",

@@ -43,10 +43,16 @@
 */
 const EXT_INDEX = 'https://sampl.cz/modmelo/plugins/index.html';
 const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
-// 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js, ModMelo 1.7.5); 3: the voices
-// of chip music for visualizers (host.onVoices, syncVoices). A plugin of a newer API stays on the
-// list but is not imported (ext.tooNew).
-const EXT_API = 3;
+// The plugin API, and the ModMelo that brought each level: a plugin's "api" says the oldest
+// ModMelo it works in. 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js); 3: the
+// voices of chip music for visualizers (host.onVoices, syncVoices); 4: plugins on Windows (the
+// runtime was blocked there up to 1.7.6). A release that changes something a plugin relies on,
+// a fix included, adds a level here. A plugin of a newer API stays on the list but is not
+// imported (ext.needs). scripts/build-plugins.mjs reads this table: the plugin page shows the
+// version, and the list gives it with each plugin ("modmelo"), for a player that does not know
+// that API level yet.
+const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7' };
+const EXT_API = 4;
 const extCodeKey = (id) => `modmelo.ext.${id}`;
 const EXT_ICON_GEAR =
   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -140,6 +146,7 @@ const extPlugins = {
         homepage: /^https?:\/\//.test(p.homepage || '') ? p.homepage : '',
         description: p.description || '',
         api: Number(p.api) || 1,
+        modmelo: /^\d+(\.\d+){0,2}$/.test(p.modmelo || '') ? p.modmelo : '',
         // an input plugin's file types (extensions) and the name of its format
         formats: Array.isArray(p.formats) ? p.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
         formatName: p.formatName ? String(p.formatName) : '',
@@ -173,6 +180,13 @@ const extPlugins = {
     if (!v || typeof v !== 'object') return v ? String(v) : '';
     const lang = I18N.lang;
     return String(v[lang] != null ? v[lang] : v.en != null ? v.en : Object.values(v)[0] || '');
+  },
+
+  // Why this player cannot import a listed plugin: it needs a newer ModMelo ('' = it can)
+  blocked(entry) {
+    if (!entry || !(entry.api > EXT_API)) return '';
+    const v = entry.modmelo || EXT_API_SINCE[entry.api];
+    return v ? T('ext.needs', { v }) : T('ext.tooNew');
   },
 
   newer(a, b) {
@@ -217,11 +231,15 @@ const extPlugins = {
     if (p.type === 'input' && fmts.length) meta.push(esc(T('ext.formats', { list: fmts.map((x) => x.toUpperCase()).join(', ') })));
     if (p.gone) meta.push(esc(T('ext.notListed')));
     let act = '';
-    if (!rec) {
+    const why = !p.gone && this.blocked(listed || p);
+    if (!rec && why) {
+      act = `<span class="ext-needs muted tiny">${esc(why)}</span>`;
+    } else if (!rec) {
       act = `<button type="button" class="btn primary" data-ext-import="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}><svg><use href="#i-plus"/></svg><span>${esc(T(this.busy === p.id ? 'ext.importing' : 'ext.import'))}</span></button>`;
     } else {
       const upd = listed && this.newer(listed.version, rec.version);
-      if (upd) act += `<button type="button" class="btn" data-ext-update="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}>${esc(T('ext.update', { v: listed.version }))}</button>`;
+      if (upd && why) act += `<span class="ext-needs muted tiny" title="${esc(T('ext.update', { v: listed.version }))}">${esc(why)}</span>`;
+      else if (upd) act += `<button type="button" class="btn" data-ext-update="${esc(p.id)}"${this.busy === p.id ? ' disabled' : ''}>${esc(T('ext.update', { v: listed.version }))}</button>`;
       if (p.type !== 'theme' || rec.layout === 'hifi') act += `<button type="button" class="icon-btn" data-ext-settings="${esc(p.id)}" title="${esc(T('ext.settings'))}" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>`;
       act += `<button type="button" class="icon-btn" data-ext-remove="${esc(p.id)}" title="${esc(T('ext.remove'))}" aria-label="${esc(T('ext.remove'))}"><svg><use href="#i-trash"/></svg></button>`;
       act += `<label class="switch" title="${esc(T('ext.enable'))}"><input type="checkbox" data-ext-toggle="${esc(p.id)}"${rec.enabled ? ' checked' : ''} aria-label="${esc(T('ext.enable'))}" /><span></span></label>`;
@@ -300,8 +318,9 @@ const extPlugins = {
   async install(id, update = false) {
     const entry = (this.list || []).find((p) => p.id === id);
     if (!entry || this.busy) return;
-    if (entry.api > EXT_API) {
-      toast(T('ext.tooNew'), 'error');
+    const why = this.blocked(entry);
+    if (why) {
+      toast(why, 'error');
       return;
     }
     this.busy = id;

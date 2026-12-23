@@ -3,7 +3,7 @@
   "name": "Wave Terrain",
   "type": "visualizer",
   "version": "1.0.0",
-  "api": 1,
+  "api": 4,
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
   "main": "main.js",

@@ -1112,6 +1112,7 @@ I18N.add('en', {
   "ext.enable": "On / off",
   "ext.badHash": "The downloaded plugin does not match the list (checksum); it was not imported.",
   "ext.tooNew": "This plugin needs a newer ModMelo.",
+  "ext.needs": "Needs ModMelo {v} or newer: update ModMelo first",
   "ext.web": "Website",
   "ext.by": "by {a}",
   "ext.notListed": "No longer on the list",
