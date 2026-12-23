@@ -1116,7 +1116,7 @@ I18N.add('hu', {
   "ext.tooNew": "Ehhez a bővítményhez újabb ModMelo kell.",
   "ext.needs": "ModMelo {v} vagy újabb kell: előbb frissítsd a ModMelót",
   "ext.ownTitle": "Saját bővítmény",
-  "ext.ownHint": "Bővítményfejlesztőknek: válaszd ki a plugin.json-t a fájljaival együtt (main.js, témánál theme.css). Módosítás után importáld újra.",
+  "ext.ownHint": "Bővítményfejlesztőknek: válaszd ki a bővítmény .zip fájlját, vagy a plugin.json-t a fájljaival együtt (main.js, témánál theme.css). Módosítás után importáld újra.",
   "ext.devGuide": "Hogyan készíts bővítményt",
   "ext.own": "Importálás fájlokból…",
   "ext.ownTag": "Saját · a fájljaidból",

@@ -1119,7 +1119,7 @@ I18N.add('sv', {
   "ext.tooNew": "Det här tillägget kräver ett nyare ModMelo.",
   "ext.needs": "Kräver ModMelo {v} eller senare: uppdatera ModMelo först",
   "ext.ownTitle": "Eget tillägg",
-  "ext.ownHint": "För tilläggsutvecklare: välj plugin.json tillsammans med dess filer (main.js, eller theme.css för ett tema). Importera igen efter en ändring.",
+  "ext.ownHint": "För tilläggsutvecklare: välj tilläggets .zip, eller plugin.json tillsammans med dess filer (main.js, eller theme.css för ett tema). Importera igen efter en ändring.",
   "ext.devGuide": "Hur man gör ett tillägg",
   "ext.own": "Importera från filer…",
   "ext.ownTag": "Eget · från dina filer",

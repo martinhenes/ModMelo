@@ -1119,7 +1119,7 @@ I18N.add('da', {
   "ext.tooNew": "Dette plugin kræver en nyere ModMelo.",
   "ext.needs": "Kræver ModMelo {v} eller nyere: opdater ModMelo først",
   "ext.ownTitle": "Eget plugin",
-  "ext.ownHint": "Til plugin-udviklere: vælg plugin.json sammen med dets filer (main.js, eller theme.css til et tema). Importér igen efter en ændring.",
+  "ext.ownHint": "Til plugin-udviklere: vælg pluginets .zip, eller plugin.json sammen med dets filer (main.js, eller theme.css til et tema). Importér igen efter en ændring.",
   "ext.devGuide": "Sådan laver du et plugin",
   "ext.own": "Importér fra filer…",
   "ext.ownTag": "Eget · fra dine filer",

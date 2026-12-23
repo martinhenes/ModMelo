@@ -13,8 +13,8 @@ and `docs/plugin-dev/examples/<id>/`; `build-plugins.mjs` copies them next to th
 .zip of each example and puts the text of their files into the page (`<!--include:file-->`).
 
 From ModMelo 1.7.9 a developer tries a plugin from their own files: Plugins → External plugins →
-Your own plugin → Import from files…, plugin.json picked together with its code
-(`extPlugins.importOwn`). It is put together as the build does (vendor before main, a theme's
+Your own plugin → Import from files…, the plugin's .zip or plugin.json picked together with its
+code (`extPlugins.importOwn`; `unzipFiles` reads a .zip, stored or deflated). It is put together as the build does (vendor before main, a theme's
 `url("embed:file")` from the files picked), kept as an imported plugin marked `local` (no list
 entry, no checksum, no Update) and replaced by the next import; its open windows start again.
 

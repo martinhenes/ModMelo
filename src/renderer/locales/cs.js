@@ -1100,7 +1100,7 @@ I18N.add('cs', {
   "ext.tooNew": "Tento plugin potřebuje novější ModMelo.",
   "ext.needs": "Potřebuje ModMelo {v} nebo novější: nejdřív aktualizujte ModMelo",
   "ext.ownTitle": "Vlastní plugin",
-  "ext.ownHint": "Pro vývojáře pluginů: vyberte plugin.json spolu s jeho soubory (main.js, u tématu theme.css). Po změně ho naimportujte znovu.",
+  "ext.ownHint": "Pro vývojáře pluginů: vyberte .zip pluginu, nebo plugin.json spolu s jeho soubory (main.js, u tématu theme.css). Po změně ho naimportujte znovu.",
   "ext.devGuide": "Jak udělat plugin",
   "ext.own": "Importovat ze souborů…",
   "ext.ownTag": "Vlastní · z vašich souborů",

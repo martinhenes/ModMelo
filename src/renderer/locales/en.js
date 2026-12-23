@@ -1120,7 +1120,7 @@ I18N.add('en', {
   "ext.tooNew": "This plugin needs a newer ModMelo.",
   "ext.needs": "Needs ModMelo {v} or newer: update ModMelo first",
   "ext.ownTitle": "Your own plugin",
-  "ext.ownHint": "For plugin developers: pick plugin.json together with its files (main.js, or theme.css for a theme). Import it again after a change.",
+  "ext.ownHint": "For plugin developers: pick the plugin’s .zip, or plugin.json together with its files (main.js, or theme.css for a theme). Import it again after a change.",
   "ext.devGuide": "How to make a plugin",
   "ext.own": "Import from files…",
   "ext.ownTag": "Your own · from your files",

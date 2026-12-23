@@ -377,8 +377,46 @@ const extPlugins = {
   // theme.css, the vendor library) and what a theme embeds (url("embed:file")), picked
   // together. It is put together as scripts/build-plugins.mjs does for the list, kept as an
   // imported plugin marked local (no list entry, no checksum) and replaced by the next import.
+  // The files of a .zip (an example from the Plugin development page, a plugin as a developer
+  // sends it): stored or deflated entries, as Files named without their folder
+  async unzipFiles(file) {
+    const b = new Uint8Array(await file.arrayBuffer());
+    const u16 = (o) => b[o] | (b[o + 1] << 8);
+    const u32 = (o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+    let end = -1;
+    for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (u32(i) === 0x06054b50) { end = i; break; }
+    if (end < 0) throw new Error(`${file.name}: not a zip`);
+    const out = [];
+    let at = u32(end + 16);
+    for (let n = u16(end + 10); n > 0 && u32(at) === 0x02014b50; n--) {
+      const method = u16(at + 10);
+      const size = u32(at + 20);
+      const nameLen = u16(at + 28);
+      const next = at + 46 + nameLen + u16(at + 30) + u16(at + 32);
+      const name = new TextDecoder().decode(b.subarray(at + 46, at + 46 + nameLen));
+      const local = u32(at + 42);
+      at = next;
+      if (name.endsWith('/') || /(^|\/)(__MACOSX|\.)/.test(name)) continue; // folders, the Mac's extra files
+      const start = local + 30 + u16(local + 26) + u16(local + 28);
+      let data = b.subarray(start, start + size);
+      if (method === 8) {
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        data = new Uint8Array(await new Response(stream).arrayBuffer());
+      } else if (method !== 0) continue;
+      out.push(new File([data], name.split('/').pop()));
+    }
+    return out;
+  },
+
   async importOwn(files) {
     files = [...(files || [])];
+    // a .zip stands for the files in it
+    const unpacked = [];
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name)) unpacked.push(...(await this.unzipFiles(f)));
+      else unpacked.push(f);
+    }
+    files = unpacked;
     if (!files.length) return;
     const byName = new Map(files.map((f) => [f.name.toLowerCase(), f]));
     const pick = (path) => byName.get(String(path || '').split('/').pop().toLowerCase());

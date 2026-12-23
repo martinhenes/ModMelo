@@ -11,7 +11,7 @@
   player.
 
 - **Your own plugins, for plugin developers.** Plugins → External plugins → Your own plugin → Import from files:
-  pick plugin.json together with its code, and the plugin runs as if it came from the list; import it again
+  pick the plugin's .zip, or plugin.json together with its code, and the plugin runs as if it came from the list; import it again
   after a change. The ModMelo website has a new page, Plugin development, on making plugins, with an example
   visualizer and an example theme to start from.
 

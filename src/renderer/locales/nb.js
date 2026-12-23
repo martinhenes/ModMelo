@@ -1119,7 +1119,7 @@ I18N.add('nb', {
   "ext.tooNew": "Dette programtillegget krever en nyere ModMelo.",
   "ext.needs": "Krever ModMelo {v} eller nyere: oppdater ModMelo først",
   "ext.ownTitle": "Eget tillegg",
-  "ext.ownHint": "For tilleggsutviklere: velg plugin.json sammen med filene (main.js, eller theme.css for et tema). Importer på nytt etter en endring.",
+  "ext.ownHint": "For tilleggsutviklere: velg tilleggets .zip, eller plugin.json sammen med filene (main.js, eller theme.css for et tema). Importer på nytt etter en endring.",
   "ext.devGuide": "Slik lager du et tillegg",
   "ext.own": "Importer fra filer…",
   "ext.ownTag": "Eget · fra filene dine",

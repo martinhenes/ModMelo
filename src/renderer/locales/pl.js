@@ -1116,7 +1116,7 @@ I18N.add('pl', {
   "ext.tooNew": "Ta wtyczka wymaga nowszego ModMelo.",
   "ext.needs": "Wymaga ModMelo {v} lub nowszego: najpierw zaktualizuj ModMelo",
   "ext.ownTitle": "Własny plugin",
-  "ext.ownHint": "Dla twórców pluginów: wybierz plugin.json razem z jego plikami (main.js, a dla motywu theme.css). Po zmianie zaimportuj go ponownie.",
+  "ext.ownHint": "Dla twórców pluginów: wybierz plik .zip pluginu albo plugin.json razem z jego plikami (main.js, a dla motywu theme.css). Po zmianie zaimportuj go ponownie.",
   "ext.devGuide": "Jak zrobić plugin",
   "ext.own": "Importuj z plików…",
   "ext.ownTag": "Własny · z twoich plików",
