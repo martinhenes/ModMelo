@@ -273,9 +273,14 @@ console.log(`index.html: ${list.length} plugin(s)`);
     // attributes of the system)
     execFileSync('zip', ['-qrX', zip, ex], { cwd: exDir });
   }
-  const page = fs.readFileSync(path.join(dev, 'develop.html'), 'utf8').replace(/<!--include:([^>]+?)-->/g, (_, f) =>
-    esc(fs.readFileSync(path.join(dev, f.trim()), 'utf8').replace(/\n$/, ''))
+  // between <!--include:file--> and <!--/include-->: that file's text, so the page shows the
+  // code as the examples have it now; the source page gets it too (it shows the code by itself)
+  const pageFile = path.join(dev, 'develop.html');
+  const before = fs.readFileSync(pageFile, 'utf8');
+  const page = before.replace(/<!--include:([^>]+?)-->[\s\S]*?<!--\/include-->/g, (_, f) =>
+    `<!--include:${f}-->${esc(fs.readFileSync(path.join(dev, f.trim()), 'utf8').replace(/\n$/, ''))}<!--/include-->`
   );
+  if (page !== before) fs.writeFileSync(pageFile, page);
   fs.writeFileSync(path.join(out, 'develop.html'), page);
   console.log('develop.html and the examples');
 }

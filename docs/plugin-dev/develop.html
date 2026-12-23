@@ -6,8 +6,9 @@
 <title>Plugin development – ModMelo</title>
 <meta name="description" content="How to make a plugin for the ModMelo player: a visualizer or a theme, with two examples to start from." />
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
-<!-- Built by scripts/build-plugins.mjs from docs/plugin-dev in the ModMelo source: an include
-     comment is the text of that example file, and the examples are copied next to this page. -->
+<!-- Copied next to the list of plugins by scripts/build-plugins.mjs (docs/plugin-dev in the
+     ModMelo source): between an include comment and its end the build puts that example file's
+     text, here too, and the examples are copied next to this page. -->
 <style>
   :root { color-scheme: dark; --bg: #0b0b10; --panel: #14141c; --line: #262634; --text: #ececf2; --muted: #9a9aae; --accent: #2dd4bf; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -78,8 +79,96 @@ says what went wrong.</p>
   80 lines: a canvas, an analyser on the music and a loop that draws.</p>
   <div class="dl"><a class="btn" href="examples/hello-bars.zip" download>Download hello-bars.zip</a>
     <a href="examples/hello-bars/plugin.json">plugin.json</a> <a href="examples/hello-bars/main.js">main.js</a></div>
-  <details><summary>plugin.json</summary><pre><code><!--include:examples/hello-bars/plugin.json--></code></pre></details>
-  <details open><summary>main.js</summary><pre><code><!--include:examples/hello-bars/main.js--></code></pre></details>
+  <details><summary>plugin.json</summary><pre><code><!--include:examples/hello-bars/plugin.json-->{
+  &quot;id&quot;: &quot;hello-bars&quot;,
+  &quot;name&quot;: &quot;Hello Bars&quot;,
+  &quot;type&quot;: &quot;visualizer&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;api&quot;: 4,
+  &quot;author&quot;: &quot;Your name&quot;,
+  &quot;license&quot;: &quot;MIT&quot;,
+  &quot;main&quot;: &quot;main.js&quot;,
+  &quot;description&quot;: {
+    &quot;en&quot;: &quot;An example visualizer: the spectrum as bars, in the player's colour or a rainbow.&quot;,
+    &quot;cs&quot;: &quot;Ukázkový vizualizér: spektrum jako sloupce, v barvě přehrávače nebo v duze.&quot;
+  }
+}<!--/include--></code></pre></details>
+  <details open><summary>main.js</summary><pre><code><!--include:examples/hello-bars/main.js-->/* Hello Bars – an example visualizer for ModMelo (MIT licence: use it as you like).
+   The plugin runs in a page of its own. ModMelo.register gives the player three things:
+   its settings (defaults), what it draws (view) and its settings window (settings). */
+ModMelo.register({
+  // the settings the plugin starts with; the player keeps what the user changes
+  defaults: { bars: 48, colours: 'accent', mirror: false },
+
+  // the visualizer: called once with `host`, in its window or in a panel of the Visualizer
+  view(host) {
+    // a canvas that fills the plugin's area (host.root)
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+    host.root.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+
+    // what plays: host.audio.source is an AudioNode in the page's own AudioContext
+    const { context, source } = host.audio;
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.75;
+    source.connect(analyser);
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+
+    // the settings now, and whenever the user changes them
+    let s = host.settings;
+    host.onSettings((next) =&gt; (s = next));
+
+    // the size of the canvas follows the area (sharp on high-density screens too)
+    const fit = () =&gt; {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(host.root.clientWidth * dpr));
+      canvas.height = Math.max(1, Math.round(host.root.clientHeight * dpr));
+    };
+    new ResizeObserver(fit).observe(host.root);
+    fit();
+
+    function draw() {
+      analyser.getByteFrequencyData(bins);
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = host.theme.bg; // the player's colours: bg, panel, accent, text…
+      ctx.fillRect(0, 0, w, h);
+      const n = s.bars;
+      const gap = Math.max(1, (w / n) * 0.15);
+      const bw = w / n - gap;
+      for (let i = 0; i &lt; n; i++) {
+        // the bars spread over the bins on a logarithmic scale (more room for the bass)
+        const from = Math.floor(Math.pow(bins.length, i / n));
+        const to = Math.max(from + 1, Math.floor(Math.pow(bins.length, (i + 1) / n)));
+        let v = 0;
+        for (let b = from; b &lt; to; b++) v = Math.max(v, bins[b]);
+        const bh = (v / 255) * h * (s.mirror ? 0.5 : 1);
+        ctx.fillStyle = s.colours === 'rainbow' ? `hsl(${(i / n) * 300}, 90%, 60%)` : host.theme.accent;
+        const x = i * (bw + gap) + gap / 2;
+        if (s.mirror) ctx.fillRect(x, h / 2 - bh, bw, bh * 2);
+        else ctx.fillRect(x, h - bh, bw, bh);
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  },
+
+  // the settings window: a form the player draws from these fields
+  settings: [
+    { type: 'heading', label: { en: 'Look', cs: 'Vzhled' } },
+    { key: 'bars', type: 'range', min: 8, max: 128, step: 4, label: { en: 'Bars', cs: 'Sloupce' } },
+    {
+      key: 'colours', type: 'select', label: { en: 'Colours', cs: 'Barvy' },
+      options: [
+        { value: 'accent', label: { en: &quot;The player's colour&quot;, cs: 'Barva přehrávače' } },
+        { value: 'rainbow', label: { en: 'Rainbow', cs: 'Duha' } }
+      ]
+    },
+    { key: 'mirror', type: 'toggle', label: { en: 'Mirrored', cs: 'Zrcadlově' }, hint: { en: 'From the middle up and down', cs: 'Od středu nahoru i dolů' } }
+  ]
+});<!--/include--></code></pre></details>
 </div>
 <div class="card">
   <h3>Hello Sunset – a theme</h3>
@@ -87,8 +176,53 @@ says what went wrong.</p>
   rules of its own.</p>
   <div class="dl"><a class="btn" href="examples/hello-sunset.zip" download>Download hello-sunset.zip</a>
     <a href="examples/hello-sunset/plugin.json">plugin.json</a> <a href="examples/hello-sunset/theme.css">theme.css</a></div>
-  <details><summary>plugin.json</summary><pre><code><!--include:examples/hello-sunset/plugin.json--></code></pre></details>
-  <details open><summary>theme.css</summary><pre><code><!--include:examples/hello-sunset/theme.css--></code></pre></details>
+  <details><summary>plugin.json</summary><pre><code><!--include:examples/hello-sunset/plugin.json-->{
+  &quot;id&quot;: &quot;hello-sunset&quot;,
+  &quot;name&quot;: &quot;Hello Sunset&quot;,
+  &quot;type&quot;: &quot;theme&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;api&quot;: 4,
+  &quot;author&quot;: &quot;Your name&quot;,
+  &quot;license&quot;: &quot;MIT&quot;,
+  &quot;main&quot;: &quot;theme.css&quot;,
+  &quot;description&quot;: {
+    &quot;en&quot;: &quot;An example theme: warm sunset colours, a glowing player bar.&quot;,
+    &quot;cs&quot;: &quot;Ukázkové téma: teplé barvy západu slunce, zářící lišta přehrávače.&quot;
+  }
+}<!--/include--></code></pre></details>
+  <details open><summary>theme.css</summary><pre><code><!--include:examples/hello-sunset/theme.css-->/* Hello Sunset – an example theme for ModMelo (MIT licence: use it as you like).
+   A theme is CSS only. The player puts it into its page and marks &lt;html class=&quot;ext-theme&quot;&gt;,
+   so every rule starts with &quot;html.ext-theme body&quot;. */
+
+/* 1. The colours: most of the player is drawn from these variables */
+html.ext-theme body {
+  --bg: #1a1020;          /* the window */
+  --panel: #241628;       /* panels, the side bar, the player bar */
+  --panel-2: #2e1c31;     /* fields, cards */
+  --hover: #3a2340;
+  --active: #46294d;
+  --line: #3b2540;        /* thin lines */
+  --line-2: #4d3053;
+  --text: #fff1e6;
+  --text-2: #e0bfae;
+  --text-3: #a3807a;
+  --accent: #ff8a3d;      /* buttons, the position, what is on */
+  --accent-2: #ffb26b;
+  --accent-soft: rgba(255, 138, 61, .16);
+  --on-accent: #22120a;   /* text on the accent colour */
+  --radius: 14px;
+}
+
+/* 2. A few touches of its own */
+html.ext-theme body .player {
+  background: linear-gradient(180deg, #3a1d36, #241628);
+  box-shadow: 0 -1px 0 rgba(255, 138, 61, .35), 0 -12px 30px rgba(255, 90, 60, .12);
+}
+html.ext-theme body .play-btn {
+  background: linear-gradient(180deg, #ffb26b, #ff6a3d);
+  box-shadow: 0 0 18px rgba(255, 120, 60, .55);
+}
+html.ext-theme body .topbar { background: linear-gradient(90deg, #2a1730, #3a1d36 60%, #4a2235); }<!--/include--></code></pre></details>
 </div>
 
 <h2 id="manifest">plugin.json</h2>
