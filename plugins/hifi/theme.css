@@ -380,3 +380,23 @@ html.ext-theme body .player .pl-controls .icon-btn,
 html.ext-theme body .player .play-btn { flex: 0 1 52px; min-width: 32px; height: 34px; }
 html.ext-theme body .player .play-btn { flex-basis: 64px; }
 html.ext-theme body .player .pl-right { gap: 6px; }
+
+/* ---------------------------------------------------------------- mini player and thin bar */
+/* their title bar (ModMelo 1.7.9 and newer): a strip of the same brushed aluminium, the keys
+   engraved into it like the small keys of the player bar */
+html.ext-theme body.has-winbar .win-bar {
+  background: var(--hf-brush), var(--hf-metal);
+  border-bottom: 1px solid #6f7378;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55);
+  color: #3a3f44;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .45);
+}
+html.ext-theme body.has-winbar .win-bar .wb-btn { color: #2b3034; background: transparent; box-shadow: none; border: 0; }
+html.ext-theme body.has-winbar .win-bar .wb-btn:hover { color: #000; background: rgba(0, 0, 0, .08); }
+html.ext-theme body.has-winbar .win-bar .wb-btn.on { color: #0b8a76; }
+html.ext-theme body.has-winbar .win-bar .wb-close:hover { color: #fff; background: #c42b1c; }
+html.ext-theme body.has-winbar .win-bar .wb-sep { background: rgba(0, 0, 0, .25); }
+/* the thin bar's one row: a knob that fits in it */
+@media (max-height: 80px) {
+  .hifi-knob { width: 32px; height: 32px; }
+}

@@ -10,6 +10,15 @@
   full window (they were next to the volume), and the full window's top bar has the thin bar next to the mini
   player.
 
+### Fixed
+
+- **Amiga Workbench in the mini player and the thin bar:** they showed a piece of the Workbench desktop instead
+  of the player. The desktop now waits for the full window; the mini player and the thin bar are the player in
+  the theme's look.
+- The **Hi-Fi Stereo System** (1.2.0) and **Amiga Workbench** (1.2.0) themes give the new title bar their own look:
+  brushed aluminium, and the Workbench screen's white title bar with Topaz. The Hi-Fi volume knob fits the thin
+  bar.
+
 ## 1.7.8 – 23 December 2026
 
 ### New

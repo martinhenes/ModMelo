@@ -257,3 +257,28 @@ html.ext-theme body .ctx-menu button:hover { background: var(--wb-blue); color: 
 
 html.ext-theme body a { color: #20407a; }
 html.ext-theme body ::selection { background: var(--wb-blue); color: var(--wb-light); }
+
+/* ---------------------------------------------------------------- mini player and thin bar */
+/* their title bar (ModMelo 1.7.9 and newer): the Workbench screen's title bar, white with
+   black Topaz and a black line under it, its keys drawn in black */
+html.ext-theme body.has-winbar .win-bar {
+  background: var(--wb-light);
+  border-bottom: 2px solid var(--wb-dark);
+  color: var(--wb-dark);
+  letter-spacing: 0;
+  padding-left: 6px;
+}
+/* as tall as the Workbench screen's title bar, so that Topaz fits */
+html.ext-theme body.has-winbar { --wb-h: 22px; }
+html.ext-theme body.has-winbar .win-bar .wb-title { line-height: 20px; }
+html.ext-theme body.has-winbar .win-bar .wb-btn {
+  height: 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--wb-dark);
+}
+html.ext-theme body.has-winbar .win-bar .wb-btn:hover { background: var(--wb-blue); color: var(--wb-light); }
+html.ext-theme body.has-winbar .win-bar .wb-btn.on { background: var(--wb-dark); color: var(--wb-light); }
+html.ext-theme body.has-winbar .win-bar .wb-sep { background: var(--wb-dark); }

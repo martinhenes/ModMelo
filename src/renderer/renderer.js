@@ -12637,6 +12637,7 @@ function applyWindowState(s) {
   state.alwaysOnTop = !!s.alwaysOnTop;
   document.body.classList.toggle('mini', state.mini);
   document.body.classList.toggle('strip', state.strip);
+  if (amigaMode.on) amigaMode.show(); // no desktop in the mini player and the thin bar
   $('#btnPin').classList.toggle('on', state.alwaysOnTop);
   $('#wbPin').classList.toggle('on', state.alwaysOnTop);
   $('#setOnTop').checked = state.alwaysOnTop;

@@ -92,8 +92,18 @@ const amigaMode = {
     this.show();
   },
 
+  // The mini player and the thin bar (and any window as short as they are) have no room for
+  // the desktop: there the theme's player shows as it is, the desktop waits for the full window
+  compact() {
+    return document.body.classList.contains('mini') || document.body.classList.contains('strip') || matchMedia(MINI_MQ).matches;
+  },
+
   show() {
-    const desk = this.on && !this.out;
+    if (!this.mq) {
+      this.mq = matchMedia(MINI_MQ);
+      this.mq.addEventListener('change', () => this.on && this.show());
+    }
+    const desk = this.on && !this.out && !this.compact();
     document.documentElement.classList.toggle('amiga-desk', desk);
     if (this.el) this.el.classList.toggle('hidden', !desk);
     const b = document.getElementById('btnWorkbench');
