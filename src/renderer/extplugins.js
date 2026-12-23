@@ -147,6 +147,7 @@ const extPlugins = {
         license: p.license ? String(p.license) : '',
         homepage: /^https?:\/\//.test(p.homepage || '') ? p.homepage : '',
         description: p.description || '',
+        summary: p.summary || '', // one sentence: what it does (the description is behind More)
         api: Number(p.api) || 1,
         modmelo: /^\d+(\.\d+){0,2}$/.test(p.modmelo || '') ? p.modmelo : '',
         // an input plugin's file types (extensions) and the name of its format
@@ -225,8 +226,21 @@ const extPlugins = {
     box.innerHTML = html;
   },
 
+  // A plugin without a summary (one of the user's own): its description up to the first colon,
+  // dash or full stop, when that is short enough to read at a glance
+  shortOf(text) {
+    const m = /^(.{20,140}?)(?::\s|\s[–—]\s|[.!?](?=\s|$))/.exec(text);
+    return m ? m[1] + (/[.!?]$/.test(m[1]) ? '' : '.') : text;
+  },
+
   cardHtml(p, rec, listed) {
-    const desc = this.txt(p.description);
+    const full = this.txt(p.description);
+    const sum = this.txt(p.summary) || this.shortOf(full);
+    const open = !!(this.descOpen && this.descOpen.has(p.id));
+    const more = !!full && full !== sum;
+    const desc = more
+      ? `${esc(open ? full : sum)} <button type="button" class="link-btn ext-more" data-ext-more="${esc(p.id)}" aria-expanded="${open}">${esc(T(open ? 'ext.less' : 'ext.more'))}</button>`
+      : esc(full);
     const meta = [p.author ? T('ext.by', { a: p.author }) : '', p.license || ''].filter(Boolean).map(esc);
     if (p.homepage) meta.push(`<a href="#" data-ext-web="${esc(p.homepage)}">${esc(T('ext.web'))}</a>`);
     const fmts = (rec && rec.formats) || p.formats || [];
@@ -250,7 +264,7 @@ const extPlugins = {
     const ver = rec ? rec.version : p.version;
     return `<div class="ext-card${rec ? ' on' : ''}" data-id="${esc(p.id)}">
       <div class="ext-main"><div class="ext-name">${esc(p.name)} <span class="ext-ver">${esc(ver)}</span></div>
-      ${desc ? `<div class="ext-desc">${esc(desc)}</div>` : ''}
+      ${desc ? `<div class="ext-desc">${desc}</div>` : ''}
       <div class="ext-meta muted tiny">${meta.join(' · ')}</div></div>
       <div class="ext-act">${act}</div></div>`;
   },
@@ -272,6 +286,14 @@ const extPlugins = {
       extOpenUrl(this.indexUrl());
     });
     $('#extList').addEventListener('click', (e) => {
+      const mb = e.target.closest('[data-ext-more]');
+      if (mb) {
+        this.descOpen ||= new Set();
+        const id = mb.dataset.extMore;
+        if (!this.descOpen.delete(id)) this.descOpen.add(id);
+        this.render();
+        return;
+      }
       const tb = e.target.closest('[data-ext-tab]');
       if (tb) {
         setSetting('extTab', tb.dataset.extTab);
@@ -474,6 +496,7 @@ const extPlugins = {
       sha256: '',
       local: true,
       description: meta.description || '',
+      summary: meta.summary || '',
       author: meta.author ? String(meta.author) : '',
       formats: Array.isArray(meta.formats) ? meta.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
       formatName: meta.formatName ? String(meta.formatName) : '',

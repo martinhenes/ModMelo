@@ -9,6 +9,7 @@
   "homepage": "https://audiomotion.dev/",
   "vendor": "vendor/audioMotion-analyzer.js",
   "main": "main.js",
+  "summary": { "en": "The high-resolution spectrum analyzer audioMotion.", "cs": "Spektrální analyzátor audioMotion ve vysokém rozlišení.", "de": "Der hochauflösende Spektrumanalysator audioMotion." },
   "description": {
     "en": "The high-resolution spectrum analyzer of audioMotion: octave bands, LED and luminance bars, radial and mirrored views, reflections, stereo layouts and many colour gradients. With all the variants of audioMotion’s own demos, among them three analyzers in one window. Animated backgrounds behind the spectrum that move with the bass: space, the sea at night, northern lights, plasma, a synthwave sunset and fire.",
     "cs": "Spektrální analyzátor audioMotion ve vysokém rozlišení: oktávová pásma, LED a svítící sloupce, kruhové a zrcadlové zobrazení, odrazy, stereo rozložení a mnoho barevných přechodů. Se všemi variantami z vlastních dem audioMotion, mezi nimi tři analyzátory v jednom okně. Animovaná pozadí za spektrem, která se hýbou s basy: vesmír, noční moře, polární záře, plasma, synthwave západ slunce a oheň.",

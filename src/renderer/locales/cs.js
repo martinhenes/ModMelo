@@ -1099,6 +1099,8 @@ I18N.add('cs', {
   "ext.badHash": "Stažený plugin neodpovídá seznamu (kontrolní součet), proto nebyl importován.",
   "ext.tooNew": "Tento plugin potřebuje novější ModMelo.",
   "ext.needs": "Potřebuje ModMelo {v} nebo novější: nejdřív aktualizujte ModMelo",
+  "ext.more": "Více",
+  "ext.less": "Méně",
   "ext.ownTitle": "Vlastní plugin",
   "ext.ownHint": "Pro vývojáře pluginů: vyberte .zip pluginu, nebo plugin.json spolu s jeho soubory (main.js, u tématu theme.css). Po změně ho naimportujte znovu.",
   "ext.devGuide": "Jak udělat plugin",

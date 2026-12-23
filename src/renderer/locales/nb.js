@@ -1118,6 +1118,8 @@ I18N.add('nb', {
   "ext.badHash": "Det nedlastede programtillegget stemmer ikke med listen (kontrollsum) og ble ikke importert.",
   "ext.tooNew": "Dette programtillegget krever en nyere ModMelo.",
   "ext.needs": "Krever ModMelo {v} eller nyere: oppdater ModMelo først",
+  "ext.more": "Mer",
+  "ext.less": "Mindre",
   "ext.ownTitle": "Eget tillegg",
   "ext.ownHint": "For tilleggsutviklere: velg tilleggets .zip, eller plugin.json sammen med filene (main.js, eller theme.css for et tema). Importer på nytt etter en endring.",
   "ext.devGuide": "Slik lager du et tillegg",

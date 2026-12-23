@@ -7,6 +7,7 @@
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
   "main": "main.js",
+  "summary": { "en": "The notes of chip music and modules on piano keyboards.", "cs": "Noty čipové hudby a modulů na klaviaturách.", "de": "Die Noten von Chipmusik und Modulen auf Klaviaturen." },
   "description": {
     "en": "The notes of SID and AY music on piano keyboards: each voice lights its key in a colour of its own, as bright as it sounds, and leaves a trail above the keys at its exact pitch, slides and vibrato included. The notes come straight from the chip's registers. A keyboard per chip, per voice or one for all; modern, retro 8-bit or neon look; C64 and ZX Spectrum colours. Tracker modules (MOD, XM, S3M, IT) too: each channel lights the note its pattern plays.",
     "cs": "Noty hudby pro SID a AY na klaviaturách: každý hlas rozsvítí svou klávesu vlastní barvou, tak jasně, jak zní, a nad klávesami nechává stopu v přesné výšce tónu včetně glissand a vibrát. Noty se berou přímo z registrů čipu. Klaviatura pro každý čip, pro každý hlas nebo jedna pro všechny; moderní, retro 8bitový nebo neonový vzhled; barvy C64 a ZX Spectra. Také moduly z trackerů (MOD, XM, S3M, IT): každý kanál rozsvítí notu, kterou mu hraje pattern.",

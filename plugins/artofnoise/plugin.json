@@ -15,6 +15,7 @@
     "aon8"
   ],
   "formatName": "Art of Noise",
+  "summary": { "en": "Plays Art of Noise modules (AON4, AON8) from the Amiga.", "cs": "Přehrává moduly Art of Noise (AON4, AON8) z Amigy.", "de": "Spielt Art-of-Noise-Module (AON4, AON8) vom Amiga." },
   "description": {
     "en": "Plays Art of Noise modules (AON4 and AON8), the Amiga tracker of Twice/Lego with samples and wave table synths, as on Modland. A port of NostalgicPlayer's replayer with a Paula mixer.",
     "cs": "Přehrává moduly Art of Noise (AON4 a AON8), amigového trackeru od Twice/Lego se samply a syntézou z tabulek vln, jak je má Modland. Port přehrávače z NostalgicPlayeru s mixérem Pauly.",

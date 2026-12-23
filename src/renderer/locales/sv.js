@@ -1118,6 +1118,8 @@ I18N.add('sv', {
   "ext.badHash": "Det hämtade tillägget stämmer inte med listan (kontrollsumma) och importerades inte.",
   "ext.tooNew": "Det här tillägget kräver ett nyare ModMelo.",
   "ext.needs": "Kräver ModMelo {v} eller senare: uppdatera ModMelo först",
+  "ext.more": "Mer",
+  "ext.less": "Mindre",
   "ext.ownTitle": "Eget tillägg",
   "ext.ownHint": "För tilläggsutvecklare: välj tilläggets .zip, eller plugin.json tillsammans med dess filer (main.js, eller theme.css för ett tema). Importera igen efter en ändring.",
   "ext.devGuide": "Hur man gör ett tillägg",

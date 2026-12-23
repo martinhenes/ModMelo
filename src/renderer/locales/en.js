@@ -1119,6 +1119,8 @@ I18N.add('en', {
   "ext.badHash": "The downloaded plugin does not match the list (checksum); it was not imported.",
   "ext.tooNew": "This plugin needs a newer ModMelo.",
   "ext.needs": "Needs ModMelo {v} or newer: update ModMelo first",
+  "ext.more": "More",
+  "ext.less": "Less",
   "ext.ownTitle": "Your own plugin",
   "ext.ownHint": "For plugin developers: pick the plugin’s .zip, or plugin.json together with its files (main.js, or theme.css for a theme). Import it again after a change.",
   "ext.devGuide": "How to make a plugin",

@@ -7,6 +7,7 @@
   "author": "Your name",
   "license": "MIT",
   "main": "theme.css",
+  "summary": { "en": "Warm sunset colours for the player.", "cs": "Teplé barvy západu slunce pro přehrávač." },
   "description": {
     "en": "An example theme: warm sunset colours, a glowing player bar.",
     "cs": "Ukázkové téma: teplé barvy západu slunce, zářící lišta přehrávače."

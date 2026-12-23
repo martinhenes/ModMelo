@@ -1096,6 +1096,8 @@ I18N.add('fr', {
   "ext.badHash": "Le plugin téléchargé ne correspond pas à la liste (somme de contrôle) ; il n’a pas été importé.",
   "ext.tooNew": "Ce plugin nécessite une version plus récente de ModMelo.",
   "ext.needs": "Nécessite ModMelo {v} ou plus récent : mettez d’abord ModMelo à jour",
+  "ext.more": "Plus",
+  "ext.less": "Moins",
   "ext.ownTitle": "Votre propre plugin",
   "ext.ownHint": "Pour les développeurs : choisissez le .zip du plugin, ou plugin.json avec ses fichiers (main.js, ou theme.css pour un thème). Importez-le de nouveau après une modification.",
   "ext.devGuide": "Comment faire un plugin",

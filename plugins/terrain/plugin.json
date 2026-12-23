@@ -7,6 +7,7 @@
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
   "main": "main.js",
+  "summary": { "en": "A 3D landscape of glowing points raised by the music.", "cs": "3D krajina zářících bodů, kterou zvedá hudba.", "de": "Eine 3D-Landschaft leuchtender Punkte, gehoben von der Musik." },
   "description": {
     "en": "A 3D landscape of glowing points and lines, raised by the music: the spectrum rolls from the front to the back, with waves of its own. Eight variants, colour palettes and your own colours, grid, waves and camera to set.",
     "cs": "3D krajina ze svítících bodů a čar, kterou zvedá hudba: spektrum se valí zepředu dozadu a vlní se po svém. Osm variant, barevné palety i vlastní barvy, nastavitelná mřížka, vlny a kamera.",

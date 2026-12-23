@@ -1118,6 +1118,8 @@ I18N.add('da', {
   "ext.badHash": "Det hentede plugin passer ikke med listen (kontrolsum) og blev ikke importeret.",
   "ext.tooNew": "Dette plugin kræver en nyere ModMelo.",
   "ext.needs": "Kræver ModMelo {v} eller nyere: opdater ModMelo først",
+  "ext.more": "Mere",
+  "ext.less": "Mindre",
   "ext.ownTitle": "Eget plugin",
   "ext.ownHint": "Til plugin-udviklere: vælg pluginets .zip, eller plugin.json sammen med dets filer (main.js, eller theme.css til et tema). Importér igen efter en ændring.",
   "ext.devGuide": "Sådan laver du et plugin",

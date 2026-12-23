@@ -23,7 +23,9 @@ entry, no checksum, no Update) and replaced by the next import; its open windows
 Each plugin has a folder `plugins/<id>/`:
 
 - `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (see
-  "API levels" below; 4 or more), author, license, homepage, description (`{ en, cs, … }`), `main` (its code) and optionally
+  "API levels" below; 4 or more), author, license, homepage, summary (`{ en, cs, … }`: one short
+  sentence of what it does; the player and the list show it, the description behind More),
+  description (`{ en, cs, … }`), `main` (its code) and optionally
   `vendor` (a library put before it; the ES module `export` lines are taken out; a `LICENSE`
   next to it is published too).
 - its code.

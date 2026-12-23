@@ -7,6 +7,7 @@
   "author": "ModMelo",
   "license": "MIT",
   "main": "theme.css",
+  "summary": { "en": "The player as a stereo system of the hi-fi era.", "cs": "Přehrávač jako stereo věž z doby hi-fi.", "de": "Der Player als Stereoanlage der Hi-Fi-Zeit." },
   "description": {
     "en": "The player as a stereo system of the hi-fi era: a brushed aluminium front, dark panels with a teal glow and chrome keys. The Analyzer gets two analogue VU meters with real needle ballistics and its readings on an LCD panel, the player a big volume knob (drag, wheel or arrow keys; a double click mutes). The gear on its card chooses what the Visualizer shows: VU meters, readings, spectrum, oscilloscope.",
     "cs": "Přehrávač jako stereo věž z doby hi-fi: přední panel z kartáčovaného hliníku, tmavé panely s tyrkysovým podsvícením a chromová tlačítka. Analyzátor dostane dva analogové VU metry se skutečnou setrvačností ručky a hodnoty na LCD panelu, přehrávač velký knoflík hlasitosti (tažením, kolečkem nebo šipkami; dvojklik ztlumí). Ozubené kolečko na jeho kartě vybere, co Vizualizace zobrazí: VU metry, hodnoty, spektrum, osciloskop.",

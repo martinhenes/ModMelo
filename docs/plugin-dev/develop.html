@@ -89,6 +89,7 @@ says what went wrong.</p>
   &quot;author&quot;: &quot;Your name&quot;,
   &quot;license&quot;: &quot;MIT&quot;,
   &quot;main&quot;: &quot;main.js&quot;,
+  &quot;summary&quot;: { &quot;en&quot;: &quot;The spectrum as bars.&quot;, &quot;cs&quot;: &quot;Spektrum jako sloupce.&quot; },
   &quot;description&quot;: {
     &quot;en&quot;: &quot;An example visualizer: the spectrum as bars, in the player's colour or a rainbow.&quot;,
     &quot;cs&quot;: &quot;Ukázkový vizualizér: spektrum jako sloupce, v barvě přehrávače nebo v duze.&quot;
@@ -186,6 +187,7 @@ ModMelo.register({
   &quot;author&quot;: &quot;Your name&quot;,
   &quot;license&quot;: &quot;MIT&quot;,
   &quot;main&quot;: &quot;theme.css&quot;,
+  &quot;summary&quot;: { &quot;en&quot;: &quot;Warm sunset colours for the player.&quot;, &quot;cs&quot;: &quot;Teplé barvy západu slunce pro přehrávač.&quot; },
   &quot;description&quot;: {
     &quot;en&quot;: &quot;An example theme: warm sunset colours, a glowing player bar.&quot;,
     &quot;cs&quot;: &quot;Ukázkové téma: teplé barvy západu slunce, zářící lišta přehrávače.&quot;
@@ -235,7 +237,8 @@ html.ext-theme body .topbar { background: linear-gradient(90deg, #2a1730, #3a1d3
   <tr><td><code>version</code></td><td><code>1.0.0</code>; a higher one on the list offers the users Update.</td></tr>
   <tr><td><code>api</code></td><td>The <a href="#api">API level</a> it needs: <code>4</code> or more.</td></tr>
   <tr><td><code>main</code></td><td>Its code: <code>main.js</code>, for a theme <code>theme.css</code>.</td></tr>
-  <tr><td><code>description</code></td><td><code>{ "en": "…", "cs": "…" }</code>: what it does, in as many languages as you like (English first).</td></tr>
+  <tr><td><code>summary</code></td><td><code>{ "en": "…", "cs": "…" }</code>: one short sentence of what it does, in as many languages as you like (English first). The player and the list show it; the description comes with More.</td></tr>
+  <tr><td><code>description</code></td><td>The same, as long as it needs: what it does and how.</td></tr>
   <tr><td><code>author</code>, <code>license</code>, <code>homepage</code></td><td>Who made it, under which licence, and where to read more.</td></tr>
   <tr><td><code>vendor</code></td><td>Optional: a library put before <code>main</code> (its ES module <code>export</code> lines are taken out).</td></tr>
   <tr><td><code>formats</code>, <code>formatName</code></td><td>An input plugin: the file extensions it plays (<code>["aon", "aon8"]</code>) and the format's name.</td></tr>

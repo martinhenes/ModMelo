@@ -7,6 +7,7 @@
   "author": "ModMelo",
   "license": "MIT",
   "main": "theme.css",
+  "summary": { "en": "Amiga cracktro look: copper bars, a starfield, neon on black.", "cs": "Vzhled cracktra z Amigy: copper pruhy, hvězdné pole, neon na černé.", "de": "Amiga-Cracktro-Look: Copper-Balken, Sternenfeld, Neon auf Schwarz." },
   "description": {
     "en": "The cracktros and demos of the Amiga: copper raster bars in every colour of the rainbow under the top bar, over the player and through the song that plays, a chrome logo, a starfield drifting behind the music, neon on black and the faint lines of a CRT. Everything moves slowly; with reduced motion on, nothing moves.",
     "cs": "Cracktra a dema z Amigy: duhové copper raster bary pod horní lištou, nad přehrávačem i v řádku skladby, která hraje, chromové logo, hvězdné pole plující za hudbou, neon na černé a jemné řádky CRT obrazovky. Všechno se hýbe pomalu; se zapnutým omezením pohybu se nehýbe nic.",

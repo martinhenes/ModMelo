@@ -15,6 +15,9 @@
   after a change. The ModMelo website has a new page, Plugin development, on making plugins, with an example
   visualizer and an example theme to start from.
 
+- **Plugins in one sentence.** Each plugin in the list says what it does in one short sentence; More shows its
+  whole description, Less folds it again (in the player and on the website's list).
+
 ### Fixed
 
 - **Visualizer plugins got the player's default colours** instead of those of the theme and the accent colour

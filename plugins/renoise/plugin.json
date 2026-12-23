@@ -13,6 +13,7 @@
     "xrns"
   ],
   "formatName": "Renoise",
+  "summary": { "en": "Plays Renoise songs (.xrns) with their samples.", "cs": "Přehrává skladby z Renoise (.xrns) s jejich samply.", "de": "Spielt Renoise-Songs (.xrns) mit ihren Samples." },
   "description": {
     "en": "Plays Renoise songs (.xrns) of Renoise 2.7 and newer with their samples, as on Modland: xrns-player in WebAssembly, with pattern commands, automation, envelopes and a basic reverb and delay. Songs of older Renoise versions are not played yet; VST instruments and most track effects of Renoise cannot play.",
     "cs": "Přehrává skladby z Renoise 2.7 a novějšího (.xrns) s jejich samply, jak je má Modland: xrns-player ve WebAssembly s příkazy patternů, automatizací, obálkami a základním reverbem a delayem. Skladby ze starších verzí Renoise zatím nehraje; VST nástroje a většina efektů stop Renoise hrát nemůže.",

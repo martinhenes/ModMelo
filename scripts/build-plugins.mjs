@@ -97,6 +97,11 @@ const cards = (type) => {
   return items
     .map((p) => {
       const d = (p.description && (p.description.en || Object.values(p.description)[0])) || '';
+      // one sentence of what it does (summary), the whole description behind More
+      const sum = (p.summary && (p.summary.en || Object.values(p.summary)[0])) || '';
+      const text = sum && sum !== d
+        ? `<p class="desc"><span class="sum">${esc(sum)}</span><span class="full" hidden>${esc(d)}</span> <button type="button" class="more" aria-expanded="false">More</button></p>`
+        : `<p class="desc">${esc(d)}</p>`;
       const links = [`<a href="${esc(p.src)}">plugin.js</a>`];
       if (fs.existsSync(path.join(out, p.id, 'LICENSE.txt'))) links.push(`<a href="${esc(p.id)}/LICENSE.txt">licence</a>`);
       if (p.homepage) links.push(`<a href="${esc(p.homepage)}">website</a>`);
@@ -106,7 +111,7 @@ const cards = (type) => {
             .map((s, i) => `<img src="${esc(s.src)}" data-full="${esc(s.full || s.src)}" alt="${esc(s.alt)}" title="${esc(s.alt)}" loading="${i ? 'lazy' : 'eager'}"${i ? '' : ' class="on"'} />`)
             .join('')}${shots.length > 1 ? `<div class="dots">${shots.map((s, i) => `<button type="button" aria-label="${esc(s.alt || `Picture ${i + 1}`)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : ''}</div>`
         : '';
-      return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3><p>${esc(d)}</p><p class="needs">Needs ModMelo ${esc(p.modmelo)} or newer</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
+      return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3>${text}<p class="needs">Needs ModMelo ${esc(p.modmelo)} or newer</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
     })
     .join('\n');
 };
@@ -135,6 +140,8 @@ const html = `<!doctype html>
   .plugin p { margin: 0; }
   .plugin .meta { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
   .plugin .needs { color: var(--accent); font-size: 12.5px; margin-top: 8px; }
+  .plugin .more { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .plugin .more:hover { text-decoration: underline; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 22px; }
   .tabs a { padding: 9px 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs a:hover { color: var(--text); }
@@ -190,6 +197,17 @@ ${SECTIONS.map(([type, title, hint]) => `<section class="sec" id="${type}" role=
     tabs.forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.tab); pick(); }));
     window.addEventListener('hashchange', pick);
     pick();
+  }
+  // More: the whole description instead of its one sentence; Less: back
+  for (const b of document.querySelectorAll('.plugin .more')) {
+    b.addEventListener('click', () => {
+      const p = b.closest('.desc');
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      p.querySelector('.sum').hidden = open;
+      p.querySelector('.full').hidden = !open;
+      b.setAttribute('aria-expanded', String(open));
+      b.textContent = open ? 'Less' : 'More';
+    });
   }
   // each plugin's pictures, one at a time: the next every few seconds, a dot shows that one
   for (const box of document.querySelectorAll('.shots')) {

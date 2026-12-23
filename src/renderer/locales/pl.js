@@ -1115,6 +1115,8 @@ I18N.add('pl', {
   "ext.badHash": "Pobrana wtyczka nie zgadza się z listą (suma kontrolna), więc nie została zaimportowana.",
   "ext.tooNew": "Ta wtyczka wymaga nowszego ModMelo.",
   "ext.needs": "Wymaga ModMelo {v} lub nowszego: najpierw zaktualizuj ModMelo",
+  "ext.more": "Więcej",
+  "ext.less": "Mniej",
   "ext.ownTitle": "Własny plugin",
   "ext.ownHint": "Dla twórców pluginów: wybierz plik .zip pluginu albo plugin.json razem z jego plikami (main.js, a dla motywu theme.css). Po zmianie zaimportuj go ponownie.",
   "ext.devGuide": "Jak zrobić plugin",
