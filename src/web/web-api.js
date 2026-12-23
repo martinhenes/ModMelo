@@ -407,6 +407,10 @@ window.api = {
   pathForFile,
   readMeta,
   readTags,
+  fileSize: async (path) => {
+    const f = fileOf(path);
+    return f ? f.blob.size : 0;
+  },
   mediaUrl: (track) => urlOf(track.path) || track.src,
   resolveStream: async (url) => {
     if (typeof url !== 'string') return url;

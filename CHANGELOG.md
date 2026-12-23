@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Now playing tells the file's size and folder.** The details under More list the size of the song's file and
+  the folder it is in (Folder: /Tim Follin/); for a song from an archive the folder in the archive.
+
 ## 1.7.9 – 23 December 2026
 
 ### New

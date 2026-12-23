@@ -136,6 +136,8 @@ I18N.add('da', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Forfatter',
   'tech.length': 'Længde',
+  'tech.size': 'Størrelse',
+  'tech.folder': 'Mappe',
   'tech.limit': 'grænse {time}',
   'tech.channels': 'Kanaler',
   'tech.patterns': 'Patterns',

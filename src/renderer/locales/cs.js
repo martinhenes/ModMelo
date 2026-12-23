@@ -130,6 +130,8 @@ I18N.add('cs', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Autor',
   'tech.length': 'Délka',
+  'tech.size': 'Velikost',
+  'tech.folder': 'Složka',
   'tech.limit': 'limit {time}',
   'tech.channels': 'Kanály',
   'tech.patterns': 'Patterny',

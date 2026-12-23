@@ -493,6 +493,7 @@ window.api = {
   pathForFile: () => '',
   readMeta,
   readTags,
+  fileSize: async (uri) => (await readHead(uri, 1)).size || 0,
   mediaUrl: (track) => Capacitor.convertFileSrc(track.uri || track.path),
   // Streams go through the native loopback proxy so they carry CORS headers: the WebView
   // would otherwise pause them in the background (and the analyzer could not read them)

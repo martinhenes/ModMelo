@@ -136,6 +136,8 @@ I18N.add('hu', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Szerző',
   'tech.length': 'Hossz',
+  'tech.size': 'Méret',
+  'tech.folder': 'Mappa',
   'tech.limit': 'korlát {time}',
   'tech.channels': 'Csatornák',
   'tech.patterns': 'Patternek',

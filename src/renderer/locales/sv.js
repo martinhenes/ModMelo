@@ -136,6 +136,8 @@ I18N.add('sv', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Upphovsperson',
   'tech.length': 'Längd',
+  'tech.size': 'Storlek',
+  'tech.folder': 'Mapp',
   'tech.limit': 'gräns {time}',
   'tech.channels': 'Kanaler',
   'tech.patterns': 'Patterns',

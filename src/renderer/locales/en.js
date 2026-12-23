@@ -137,6 +137,8 @@ I18N.add('en', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Author',
   'tech.length': 'Length',
+  'tech.size': 'Size',
+  'tech.folder': 'Folder',
   'tech.limit': 'limit {time}',
   'tech.channels': 'Channels',
   'tech.patterns': 'Patterns',

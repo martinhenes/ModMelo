@@ -136,6 +136,8 @@ I18N.add('it', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Autore',
   'tech.length': 'Durata',
+  'tech.size': 'Dimensione',
+  'tech.folder': 'Cartella',
   'tech.limit': 'limite {time}',
   'tech.channels': 'Canali',
   'tech.patterns': 'Pattern',

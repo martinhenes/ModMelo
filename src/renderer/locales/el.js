@@ -136,6 +136,8 @@ I18N.add('el', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Δημιουργός',
   'tech.length': 'Διάρκεια',
+  'tech.size': 'Μέγεθος',
+  'tech.folder': 'Φάκελος',
   'tech.limit': 'όριο {time}',
   'tech.channels': 'Κανάλια',
   'tech.patterns': 'Patterns',

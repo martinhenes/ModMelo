@@ -5641,6 +5641,47 @@ function updateTime() {
   }
 }
 
+// The size of a song's file for Now playing: asked for once, then kept on the track
+const sizeAsked = new WeakSet();
+function trackSize(t) {
+  if (!t || !isFileTrack(t) || !api.fileSize) return 0;
+  if (t.size > 0) return t.size;
+  if (!sizeAsked.has(t) && (t.path || t.uri)) {
+    sizeAsked.add(t);
+    Promise.resolve(api.fileSize(t.path || t.uri))
+      .then((n) => {
+        if (!(n > 0)) return;
+        t.size = n;
+        if (currentTrack() === t) renderNow();
+        scheduleSave();
+      })
+      .catch(() => {});
+  }
+  return 0;
+}
+
+// The folder the song is in, its last part ("Tim Follin"): of a song from an archive the folder
+// in the archive (its own file is in the app's cache), else of the file's path or URI ('' when
+// it has none to show, as a file of the website version)
+function trackFolder(t) {
+  if (!t) return '';
+  const url = (t.remote && t.remote.url) || (t.origin && t.origin.url) || '';
+  let p = '';
+  if (url) {
+    try {
+      p = decodeURIComponent(new URL(url).pathname);
+    } catch {
+      return '';
+    }
+  } else {
+    p = safeDecode(String(t.path || t.uri || ''));
+    if (/\/archive-cache\/|^web-file:/.test(p)) return ''; // unpacked from a package, or no path
+  }
+  // Android document URIs end in "primary:Music/Tim Follin/song.mod"
+  const parts = p.replace(/\\/g, '/').split(/[/:]/).filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 2] : '';
+}
+
 // ---------------------------------------------------------------------------
 // Rendering – now playing view
 // ---------------------------------------------------------------------------
@@ -5689,6 +5730,11 @@ function renderNow() {
   $('#npFmtLine').textContent = fmtLine;
 
   const ch = (n) => (n === 1 ? T('ch.mono') : n === 2 ? T('ch.stereo') : n ? T('fmt.channels', { n }) : '—');
+  // the file: its size and the folder it is in
+  const fileRows = () => {
+    const folder = trackFolder(t);
+    return [[T('tech.size'), fmtBytes(trackSize(t)) || '—'], [T('tech.folder'), folder ? `/${folder}/` : '—']];
+  };
   const rows = isChip
     ? [
         [T('tech.format'), ci.format || t.codec || codecName(t)],
@@ -5696,7 +5742,8 @@ function renderNow() {
         [T('tech.chip'), ci.chip || '—'],
         [T('tech.subsong'), cm ? `${cm.sub + 1} / ${cm.subs}` : '—'],
         [T('tech.author'), t.artist || ci.artist || '—'],
-        [T('tech.length'), cm ? (cm.known ? fmtTime(cm.duration) : T('tech.limit', { time: fmtTime(cm.duration) })) : t.duration ? fmtTime(t.duration) : '—']
+        [T('tech.length'), cm ? (cm.known ? fmtTime(cm.duration) : T('tech.limit', { time: fmtTime(cm.duration) })) : t.duration ? fmtTime(t.duration) : '—'],
+        ...fileRows()
       ]
     : mod
     ? [
@@ -5705,7 +5752,8 @@ function renderNow() {
         [T('tech.patterns'), mm ? String(mm.patternRows.length) : '—'],
         [T('tech.orders'), mm ? String(mm.orders.length) : '—'],
         [T('tech.tracker'), (mm && mm.tracker) || t.tracker || '—'],
-        [T('tech.length'), t.duration ? fmtTime(t.duration) : '—']
+        [T('tech.length'), t.duration ? fmtTime(t.duration) : '—'],
+        ...fileRows()
       ]
     : stream
     ? [
@@ -5722,7 +5770,8 @@ function renderNow() {
         [T('tech.bitrate'), t.bitrate ? `${t.bitrate} kbps` : '—'],
         [T('tech.format'), t.container || t.codec || '—'],
         [T('tech.length'), t.duration ? fmtTime(t.duration) : '—'],
-        [T('tech.channels'), ch(t.channels)]
+        [T('tech.channels'), ch(t.channels)],
+        ...fileRows()
       ];
   $('#npTech').innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd title="${esc(v)}">${esc(v)}</dd></div>`).join('');
   renderSignalPath();

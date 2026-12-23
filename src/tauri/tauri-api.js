@@ -1216,6 +1216,7 @@ window.api = {
   },
   readMeta,
   readTags,
+  fileSize: (path) => invoke('file_size', { path }),
   // Sync through a folder of the user's own (a NAS, Syncthing, Nextcloud…): see syncFolder in
   // renderer.js. dir: the folder's path
   syncFolder: {

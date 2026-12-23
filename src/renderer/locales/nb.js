@@ -136,6 +136,8 @@ I18N.add('nb', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Forfatter',
   'tech.length': 'Lengde',
+  'tech.size': 'Størrelse',
+  'tech.folder': 'Mappe',
   'tech.limit': 'grense {time}',
   'tech.channels': 'Kanaler',
   'tech.patterns': 'Patterns',

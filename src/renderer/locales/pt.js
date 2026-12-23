@@ -136,6 +136,8 @@ I18N.add('pt', {
   'tech.subsong': 'Subsong',
   'tech.author': 'Autor',
   'tech.length': 'Duração',
+  'tech.size': 'Tamanho',
+  'tech.folder': 'Pasta',
   'tech.limit': 'limite {time}',
   'tech.channels': 'Canais',
   'tech.patterns': 'Padrões',
