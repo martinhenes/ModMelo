@@ -2268,7 +2268,7 @@ dependencies = [
 
 [[package]]
 name = "modmelo"
-version = "1.7.5"
+version = "1.7.6"
 dependencies = [
  "core-foundation-sys",
  "dispatch2",
