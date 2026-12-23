@@ -36,6 +36,8 @@ I18N.add('de', {
   'tip.prev': 'Zurück (Ctrl/Cmd+←)',
   'tip.play': 'Wiedergabe / Pause (Leertaste)',
   'tip.next': 'Weiter (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Von vorn: {song}',
+  'tip.nextRandom': 'Ein zufälliger Titel',
   'tip.repeat': 'Wiederholen (R)',
   'tip.sleep': 'Sleep-Timer',
   'sleep.off': 'Ausschalten',

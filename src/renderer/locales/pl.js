@@ -38,6 +38,8 @@ I18N.add('pl', {
   'tip.prev': 'Poprzedni (Ctrl/Cmd+←)',
   'tip.play': 'Odtwórz / pauza (Space)',
   'tip.next': 'Następny (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Od początku: {song}',
+  'tip.nextRandom': 'Losowy utwór',
   'tip.repeat': 'Powtarzaj (R)',
   'tip.sleep': 'Wyłącznik czasowy',
   'sleep.off': 'Wyłącz',

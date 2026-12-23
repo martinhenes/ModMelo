@@ -38,6 +38,8 @@ I18N.add('hu', {
   'tip.prev': 'Előző (Ctrl/Cmd+←)',
   'tip.play': 'Lejátszás / szünet (Space)',
   'tip.next': 'Következő (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Elölről: {song}',
+  'tip.nextRandom': 'Egy véletlen dal',
   'tip.repeat': 'Ismétlés (R)',
   'tip.sleep': 'Elalváskapcsoló',
   'sleep.off': 'Kikapcsolás',

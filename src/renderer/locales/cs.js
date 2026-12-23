@@ -36,6 +36,8 @@ I18N.add('cs', {
   'tip.prev': 'Předchozí (Ctrl/Cmd+←)',
   'tip.play': 'Přehrát / pauza (mezerník)',
   'tip.next': 'Další (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Od začátku: {song}',
+  'tip.nextRandom': 'Náhodná skladba',
   'tip.repeat': 'Opakování (R)',
   'tip.sleep': 'Časovač vypnutí',
   'sleep.off': 'Vypnout',

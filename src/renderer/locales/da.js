@@ -38,6 +38,8 @@ I18N.add('da', {
   'tip.prev': 'Forrige (Ctrl/Cmd+←)',
   'tip.play': 'Afspil / pause (mellemrum)',
   'tip.next': 'Næste (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Fra begyndelsen: {song}',
+  'tip.nextRandom': 'En tilfældig sang',
   'tip.repeat': 'Gentag (R)',
   'tip.sleep': 'Sleep-timer',
   'sleep.off': 'Slå fra',

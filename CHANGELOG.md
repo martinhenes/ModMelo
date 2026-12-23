@@ -15,6 +15,9 @@
   after a change. The ModMelo website has a new page, Plugin development, on making plugins, with an example
   visualizer and an example theme to start from.
 
+- **Next and Previous say what they play.** Their tooltips name the song (or the radio channel) a click would
+  start: the next one in the list, the one drawn ahead when shuffling, the archive's next file, or "From the
+  beginning" when Previous only starts the song again.
 - **Plugins in one sentence.** Each plugin in the list says what it does in one short sentence; More shows its
   whole description, Less folds it again (in the player and on the website's list).
 

@@ -38,6 +38,8 @@ I18N.add('nb', {
   'tip.prev': 'Forrige (Ctrl/Cmd+←)',
   'tip.play': 'Spill av / pause (Space)',
   'tip.next': 'Neste (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Fra begynnelsen: {song}',
+  'tip.nextRandom': 'En tilfeldig låt',
   'tip.repeat': 'Gjenta (R)',
   'tip.sleep': 'Sovetimer',
   'sleep.off': 'Slå av',

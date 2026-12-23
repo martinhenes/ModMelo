@@ -4658,6 +4658,52 @@ setInterval(() => {
   }
 }, 2000);
 
+// What Next (dir 1) or Previous (-1) would play now, for their tooltips; the same choices as
+// next() and prev(), without playing (shuffle's song drawn ahead is the one next() takes):
+// { song } | { restart: song } | { random: true } | null
+function skipTarget(dir) {
+  const label = (t) => (t ? [t.artist, t.title || t.name || t.fileName].filter(Boolean).join(' – ') : '');
+  if (currentStation) {
+    const to = stationStep(dir);
+    return to ? { song: to.st.name } : null;
+  }
+  if (dir < 0 && media.currentTime > 3 && !isLive() && currentTrack()) return { restart: label(currentTrack()) };
+  if (isLoose() && looseQueue) {
+    const e = looseQueue.files[looseQueue.at + dir];
+    if (e) return { song: label(e) };
+    if (dir > 0) return null;
+  }
+  const ids = state.playlist.map((t) => t.id);
+  if (!ids.length) return null;
+  const byId = (id) => state.playlist.find((t) => t.id === id);
+  if (dir > 0 && state.shuffle && ids.length > 1) {
+    const { left, newRound } = shuffleLeft(true);
+    if (!left.length) return null;
+    const drawn = newRound ? null : shuffleAhead()[0];
+    return drawn && left.includes(drawn) ? { song: label(byId(drawn)) } : { random: true };
+  }
+  if (dir < 0 && state.shuffle && state.history.length) {
+    const id = state.history[state.history.length - 1];
+    if (ids.includes(id)) return { song: label(byId(id)) };
+  }
+  const idx = ids.indexOf(state.currentId);
+  const id = dir > 0 ? ids[(idx + 1) % ids.length] : idx > 0 ? ids[idx - 1] : ids[ids.length - 1];
+  return { song: label(byId(id)) };
+}
+
+// The tooltip of Next / Previous: the song it would play, then the button and its keys
+function skipTip(btn, dir) {
+  const base = T(dir > 0 ? 'tip.next' : 'tip.prev');
+  let to = null;
+  try {
+    to = skipTarget(dir);
+  } catch {
+    /* the plain tooltip */
+  }
+  const line = !to ? '' : to.restart != null ? T('tip.restartSong', { song: to.restart }) : to.random ? T('tip.nextRandom') : to.song ? to.song : '';
+  btn.title = line ? `${line}\n${base}` : base;
+}
+
 function prev() {
   if (stepStation(-1)) return;
   if (media.currentTime > 3 && !isLive()) {
@@ -6328,16 +6374,23 @@ async function refreshRadios() {
 // Next / Previous while a radio of the Radio screen plays: the next or previous channel, in the
 // screen's order (each radio's channels, then the next radio's), round the end; the Radio
 // screen shows it. False when no such radio plays (the playlist's own Next goes on).
-function stepStation(dir) {
+// The channel Next / Previous goes to from the radio that plays: { radio, ch, stream, st } or null
+function stationStep(dir) {
   const cs = currentStation;
-  if (!cs || !cs.radioId || !radios.length) return false;
+  if (!cs || !cs.radioId || !radios.length) return null;
   const all = radios.flatMap((r) => r.channels.map((ch) => ({ radio: r, ch })));
-  if (all.length < 2) return false;
+  if (all.length < 2) return null;
   const at = all.findIndex((x) => x.radio.id === cs.radioId && x.ch.id === cs.channelId);
   const { radio, ch } = all[(Math.max(at, 0) + dir + all.length) % all.length];
   const stream = lastStream(radio, ch);
   const st = stationFor(radio, ch, stream);
-  if (!st) return false;
+  return st ? { radio, ch, stream, st } : null;
+}
+
+function stepStation(dir) {
+  const to = stationStep(dir);
+  if (!to) return false;
+  const { radio, ch, stream, st } = to;
   state.settings.radio = { id: radio.id, ch: ch.id, stream };
   scheduleSave();
   playStation(st);
@@ -12748,6 +12801,10 @@ function bindEvents() {
   $('#btnPlay').addEventListener('click', togglePlay);
   $('#btnNext').addEventListener('click', () => next(false));
   $('#btnPrev').addEventListener('click', prev);
+  // their tooltips name the song they would play, worked out as the pointer comes
+  for (const [id, dir] of [['#btnNext', 1], ['#btnPrev', -1]]) {
+    for (const ev of ['mouseenter', 'focus']) $(id).addEventListener(ev, (e) => skipTip(e.currentTarget, dir));
+  }
   $('#btnShuffle').addEventListener('click', toggleShuffle);
   $('#btnRepeat').addEventListener('click', cycleRepeat);
   $('#btnMute').addEventListener('click', toggleMute);

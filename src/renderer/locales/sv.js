@@ -38,6 +38,8 @@ I18N.add('sv', {
   'tip.prev': 'Föregående (Ctrl/Cmd+←)',
   'tip.play': 'Spela / pausa (Mellanslag)',
   'tip.next': 'Nästa (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Från början: {song}',
+  'tip.nextRandom': 'En slumpvis låt',
   'tip.repeat': 'Upprepa (R)',
   'tip.sleep': 'Insomningstimer',
   'sleep.off': 'Stäng av',

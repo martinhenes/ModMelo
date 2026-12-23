@@ -38,6 +38,8 @@ I18N.add('el', {
   'tip.prev': 'Προηγούμενο (Ctrl/Cmd+←)',
   'tip.play': 'Αναπαραγωγή / παύση (Space)',
   'tip.next': 'Επόμενο (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Από την αρχή: {song}',
+  'tip.nextRandom': 'Ένα τυχαίο κομμάτι',
   'tip.repeat': 'Επανάληψη (R)',
   'tip.sleep': 'Χρονοδιακόπτης ύπνου',
   'sleep.off': 'Απενεργοποίηση',

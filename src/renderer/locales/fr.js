@@ -36,6 +36,8 @@ I18N.add('fr', {
   'tip.prev': 'Précédent (Ctrl/Cmd+←)',
   'tip.play': 'Lecture / pause (Espace)',
   'tip.next': 'Suivant (Ctrl/Cmd+→)',
+  'tip.restartSong': 'Depuis le début : {song}',
+  'tip.nextRandom': 'Un morceau au hasard',
   'tip.repeat': 'Répéter (R)',
   'tip.sleep': 'Minuterie de sommeil',
   'sleep.off': 'Désactiver',
