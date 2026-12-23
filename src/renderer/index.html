@@ -55,6 +55,7 @@
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.3C1.4 8.2 3.3 4.5 6.9 4.5c2.1 0 3.6 1.2 5.1 3 1.5-1.8 3-3 5.1-3 3.6 0 5.5 3.7 4.3 6.7-1.9 4.7-9.4 9.3-9.4 9.3z"/></symbol>
     <symbol id="i-knob" viewBox="0 0 24 24"><circle cx="12" cy="13" r="6"/><path d="M12 13 9.2 10.2M4.2 18.5l-1.4 1.1M19.8 18.5l1.4 1.1M3.5 9.5 2 8.8M20.5 9.5l1.5-.7M7.5 4.6 6.8 3.2M16.5 4.6l.7-1.4M12 3V1.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
     <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5"/></symbol>
@@ -817,6 +818,7 @@
       <div class="pl-right">
         <button class="icon-btn fav-btn" id="btnFav" title="Favorite (L)" data-i18n-title="tip.fav" aria-pressed="false" disabled><svg><use href="#i-heart"/></svg></button>
         <button class="icon-btn engine-btn" id="btnEngine" title="Player and its settings" data-i18n-title="tip.engine" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-sliders"/></svg></button>
+        <button class="icon-btn sleep-btn" id="btnSleep" title="Sleep timer" data-i18n-title="tip.sleep" aria-haspopup="menu"><svg><use href="#i-moon"/></svg><span class="sleep-left mono hidden" id="sleepLeft"></span></button>
         <canvas class="bar-vu" id="barVu" width="10" height="28"></canvas>
         <button class="icon-btn" id="btnMute" title="Mute (M)" data-i18n-title="tip.mute">
           <svg id="iconVol"><use href="#i-vol"/></svg>

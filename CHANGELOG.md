@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Sleep timer.** The moon next to the player's settings stops the music after 15 to 120 minutes, or at the end
+  of the song that plays; the music fades out over the last seconds. The moon shows the minutes left.
+- **Next and Previous change the radio channel.** While a radio from the Radio screen plays, Next goes to the next
+  channel and then the next radio, in the screen's order (Previous back), also from a car's or headset's buttons.
+
+### Fixed
+
+- **Windows: external plugins did nothing** – visualizers showed neither their picture nor their settings. The
+  check that lets the plugins' runtime in failed on the Windows build (its line endings).
+- **Archives: a search cleared with its × stays cleared**, also on another archive and after a restart, instead of
+  bringing the last search back.
+
 ## 1.7.6 – 23 December 2026
 
 ### New

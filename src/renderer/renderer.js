@@ -51,6 +51,7 @@ const state = {
     arComposer: false, // archive search by composer only
     arYear: '', // archive search only music of these years: '2026' or '1985-1990' ('' any year)
     arHist: [], // the last archive searches, newest first (AR_HIST_MAX)
+    arCleared: false, // the search field was emptied (its ×): it stays empty, no last search in it
     vizPanels: null, // the Visualizer's panels shown, the graphs in their order (vizPanels; null = all)
     vizSizes: null, // the Visualizer's borders dragged: { rows: { panel: share }, vu: px } (vizPanels)
     vizPopTop: {}, // { spec, scope }: the Analyzer's view in a window of its own stays on top
@@ -4475,11 +4476,14 @@ function shuffleAhead() {
 }
 
 function next(auto = false) {
+  if (auto && sleepTimer.atSongEnd()) return; // the sleep timer's "end of this song"
   if (auto && state.repeat === 'one' && state.currentId) {
     media.currentTime = 0;
     media.play();
     return;
   }
+  // a radio played from the Radio screen: the next channel (the car's or headset's Next too)
+  if (!auto && stepStation(1)) return;
   // a song played from an archive: the next one of its list, not the playlist (also when
   // the playlist is empty)
   if (isLoose() && looseQueue && (!auto || state.settings.arAutoNext)) {
@@ -4617,6 +4621,7 @@ setInterval(() => {
 }, 2000);
 
 function prev() {
+  if (stepStation(-1)) return;
   if (media.currentTime > 3 && !isLive()) {
     media.currentTime = 0;
     return;
@@ -5063,6 +5068,91 @@ function songAt(target) {
   }
   return null;
 }
+
+// Sleep timer (the moon next to the player's settings): the music fades out and stops after
+// the minutes chosen, or at the end of the song that plays. Not kept over a restart.
+const SLEEP_MINUTES = [15, 30, 45, 60, 90, 120];
+const SLEEP_FADE_MS = 10000;
+const sleepTimer = {
+  end: 0, // when it stops (Date.now() ms), 0 = off
+  songEnd: false, // at the end of the song that plays
+  timer: null,
+
+  init() {
+    this.btn = $('#btnSleep');
+    this.btn.addEventListener('click', () => this.menu());
+  },
+
+  on() {
+    return !!this.end || this.songEnd;
+  },
+
+  menu() {
+    const live = !!currentStation || isStreamSource();
+    const acts = [
+      this.on() ? { label: T('sleep.off'), hint: this.left(), run: () => this.set(0) } : null,
+      ...SLEEP_MINUTES.map((n) => ({ label: T('sleep.min', { n }), run: () => this.set(n) })),
+      live ? null : { label: T('sleep.songEnd'), run: () => this.set('song') }
+    ];
+    songMenu.render(acts, 0, 0);
+    const r = this.btn.getBoundingClientRect();
+    const m = songMenu.el.getBoundingClientRect();
+    songMenu.el.style.left = `${Math.max(6, Math.min(r.left + r.width / 2 - m.width / 2, innerWidth - m.width - 6))}px`;
+    songMenu.el.style.top = `${Math.max(6, r.top - m.height - 6)}px`;
+  },
+
+  set(v) {
+    clearInterval(this.timer);
+    this.timer = null;
+    this.end = typeof v === 'number' && v > 0 ? Date.now() + v * 60000 : 0;
+    this.songEnd = v === 'song';
+    if (this.end) this.timer = setInterval(() => this.tick(), 1000);
+    if (this.on()) toast(this.songEnd ? T('sleep.setSong') : T('sleep.set', { n: v }));
+    this.render();
+  },
+
+  // Throttled timers in the background still land within a minute, and the fade starts
+  // where it should have (it is shorter then, or none)
+  tick() {
+    if (!this.end) return;
+    const ms = this.end - Date.now();
+    if (ms <= SLEEP_FADE_MS) this.stop(Math.max(0, ms));
+    else this.render();
+  },
+
+  async stop(fadeMs = SLEEP_FADE_MS) {
+    this.set(0);
+    if (media.paused) return;
+    if (fadeMs > 300) await fadeTo(0, fadeMs);
+    await pausePlayback();
+    media.volume = state.volume;
+  },
+
+  // next(auto) at the end of a song: true when the timer stops the music there
+  atSongEnd() {
+    if (!this.songEnd) return false;
+    this.set(0);
+    updatePlayButton();
+    return true;
+  },
+
+  left() {
+    if (this.songEnd) return T('sleep.songEnd');
+    if (!this.end) return '';
+    return fmtTime(Math.max(0, Math.round((this.end - Date.now()) / 1000)));
+  },
+
+  render() {
+    if (!this.btn) return;
+    const on = this.on();
+    this.btn.classList.toggle('on', on);
+    const badge = $('#sleepLeft');
+    const mins = this.end ? Math.max(1, Math.ceil((this.end - Date.now()) / 60000)) : 0;
+    badge.textContent = this.songEnd ? '♪' : mins ? String(mins) : '';
+    badge.classList.toggle('hidden', !on);
+    this.btn.title = on ? `${T('tip.sleep')}: ${this.left()}` : T('tip.sleep');
+  }
+};
 
 const songMenu = {
   el: null,
@@ -6195,6 +6285,25 @@ async function refreshRadios() {
     }
   }
   radioTimer = setTimeout(refreshRadios, keys.size ? delay : 30000);
+}
+
+// Next / Previous while a radio of the Radio screen plays: the next or previous channel, in the
+// screen's order (each radio's channels, then the next radio's), round the end; the Radio
+// screen shows it. False when no such radio plays (the playlist's own Next goes on).
+function stepStation(dir) {
+  const cs = currentStation;
+  if (!cs || !cs.radioId || !radios.length) return false;
+  const all = radios.flatMap((r) => r.channels.map((ch) => ({ radio: r, ch })));
+  if (all.length < 2) return false;
+  const at = all.findIndex((x) => x.radio.id === cs.radioId && x.ch.id === cs.channelId);
+  const { radio, ch } = all[(Math.max(at, 0) + dir + all.length) % all.length];
+  const stream = lastStream(radio, ch);
+  const st = stationFor(radio, ch, stream);
+  if (!st) return false;
+  state.settings.radio = { id: radio.id, ch: ch.id, stream };
+  scheduleSave();
+  playStation(st);
+  return true;
 }
 
 function selectRadio(id, ch) {
@@ -11059,17 +11168,19 @@ const archivesView = {
   // The last few searches, offered under the search field (the system's own form history
   // is off there: it kept every search ever made and grew past the window)
   // The search field: the query of the level shown, else what was typed or searched last
-  // (Settings keeps the last searches: after a restart the newest one is there)
+  // (Settings keeps the last searches: after a restart the newest one is there), unless the
+  // field was emptied (arCleared)
   keepQuery(q = '') {
     const el = $('#arQuery');
     if (q) el.value = q;
-    else if (!el.value.trim()) {
+    else if (!el.value.trim() && !state.settings.arCleared) {
       const hist = Array.isArray(state.settings.arHist) ? state.settings.arHist : [];
       el.value = typeof hist[0] === 'string' ? hist[0] : '';
     }
   },
 
   remember(q) {
+    if (state.settings.arCleared) setSetting('arCleared', false);
     const old = Array.isArray(state.settings.arHist) ? state.settings.arHist : [];
     const k = q.toLowerCase();
     setSetting('arHist', [q, ...old.filter((h) => typeof h === 'string' && h.toLowerCase() !== k)].slice(0, AR_HIST_MAX));
@@ -11535,6 +11646,11 @@ const archivesView = {
       else if (ids.length) this.go({ query: q, label: q, composer, year, archiveId: ids[0] });
     });
     this.renderHist();
+    // Emptied (the field's ×, or the text deleted): it stays so, a new search fills it again
+    $('#arQuery').addEventListener('input', (ev) => {
+      const empty = !ev.target.value.trim();
+      if (empty !== !!state.settings.arCleared) setSetting('arCleared', empty);
+    });
     // Enter searches from the text and from the year (a form with two text fields and no
     // submit button is not sent by Enter on its own)
     for (const id of ['#arQuery', '#arYear']) {
@@ -12798,6 +12914,7 @@ function bindEvents() {
     applyUpNextFold();
   });
   songMenu.init();
+  sleepTimer.init();
   searchSitesView.init();
   $('#rCopy').addEventListener('click', () => {
     const s = radioSongShown();

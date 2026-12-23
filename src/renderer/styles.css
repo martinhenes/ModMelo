@@ -1881,6 +1881,23 @@ kbd {
 
 /* Player for the current format and its settings (button next to the heart) */
 .engine-btn.on { color: var(--accent); background: var(--hover); }
+.sleep-btn { position: relative; }
+.sleep-btn.on { color: var(--accent); }
+.sleep-left {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  padding: 0 2px;
+  font-size: 8.5px;
+  font-weight: 800;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 6px;
+  min-width: 11px;
+  height: 11px;
+  line-height: 11px;
+  text-align: center;
+}
 .engine-pop {
   position: fixed;
   z-index: 60;
@@ -2013,7 +2030,7 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
   #btnNext { order: 4; }
   /* the line break between the second and the third row */
   .player::after { content: ''; order: 5; flex: 0 0 100%; height: 4px; }
-  #btnShuffle, #btnSubPrev, #btnSubNext, #btnRepeat, #btnFav, #btnEngine, #btnMute { order: 6; margin: 0 auto; }
+  #btnShuffle, #btnSubPrev, #btnSubNext, #btnRepeat, #btnFav, #btnEngine, #btnSleep, #btnMute { order: 6; margin: 0 auto; }
   #btnShuffle, #btnRepeat { display: grid; }
   .bar-vu, #volumeBar { display: none; }
 }
@@ -2119,7 +2136,7 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
   .pl-controls { justify-self: center; gap: 0; }
   .pl-controls .icon-btn { width: 24px; height: 24px; }
   .pl-controls .icon-btn svg { width: 14px; height: 14px; }
-  #btnShuffle, #btnRepeat, #btnFav, .engine-btn, #btnMute, #volumeBar, .mini-only:not(.hidden) { display: none; }
+  #btnShuffle, #btnRepeat, #btnFav, .engine-btn, #btnSleep:not(.on), #btnMute, #volumeBar, .mini-only:not(.hidden) { display: none; }
   .sub-count { top: -5px; }
   .play-btn { width: 26px; height: 26px; box-shadow: none; margin: 0 2px; }
   .play-btn svg { width: 12px; height: 12px; }
