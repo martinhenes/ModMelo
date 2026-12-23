@@ -15,6 +15,10 @@
   check that lets the plugins' runtime in failed on the Windows build (its line endings).
 - **Archives: a search cleared with its × stays cleared**, also on another archive and after a restart, instead of
   bringing the last search back.
+- **Android: backups of hundreds of MB.** Songs downloaded from the archives and unpacked from ZIP and LHA files
+  now live in the app's cache, which backups leave out, and so do the archives' search indexes; a backup keeps
+  your settings, playlists and statistics. When Android empties the cache to free space, a song is downloaded or
+  unpacked again the next time it plays.
 
 ## 1.7.6 – 23 December 2026
 

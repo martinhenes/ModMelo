@@ -4,11 +4,15 @@
     <cloud-backup>
         <exclude domain="root" path="app_webview/Default/Service Worker/" />
         <exclude domain="root" path="app_webview/Default/GPUCache/" />
+        <exclude domain="root" path="app_webview/BrowserMetrics-spare.pma" />
+        <exclude domain="root" path="app_webview/BrowserMetrics/" />
         <exclude domain="file" path="archive-cache/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="app_webview/Default/Service Worker/" />
         <exclude domain="root" path="app_webview/Default/GPUCache/" />
+        <exclude domain="root" path="app_webview/BrowserMetrics-spare.pma" />
+        <exclude domain="root" path="app_webview/BrowserMetrics/" />
         <exclude domain="file" path="archive-cache/" />
     </device-transfer>
 </data-extraction-rules>

@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Backups up to Android 11. Kept: settings, playlists, statistics (the WebView's Local Storage)
-     and plugin presets. Left out: what can be downloaded again – the archives' search indexes
-     and analyses (the WebView's Cache Storage under "Service Worker"), its GPU cache, and an
-     archive cache left in files/ by 1.7.6 or older. Downloaded songs are in the cache, which
-     backups leave out anyway. -->
+     and plugin presets. Left out: what is made or downloaded again – the archives' search
+     indexes and analyses (the WebView's Cache Storage under "Service Worker"), its GPU cache,
+     Chromium's 4 MB metrics file, and an archive cache left in files/ by 1.7.6 or older.
+     Downloaded songs are in the cache, which backups leave out anyway. -->
 <full-backup-content>
     <exclude domain="root" path="app_webview/Default/Service Worker/" />
     <exclude domain="root" path="app_webview/Default/GPUCache/" />
+    <exclude domain="root" path="app_webview/BrowserMetrics-spare.pma" />
+    <exclude domain="root" path="app_webview/BrowserMetrics/" />
     <exclude domain="file" path="archive-cache/" />
 </full-backup-content>
