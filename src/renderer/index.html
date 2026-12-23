@@ -28,6 +28,7 @@
     <symbol id="i-vol" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path class="f" d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></symbol>
@@ -62,6 +63,13 @@
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5"/></symbol>
   </svg>
 
+  <!-- The mini player's and the thin bar's own title bar (desktop app): the window moves by it -->
+  <div class="win-bar" id="winBar">
+    <span class="wb-title">ModMelo</span>
+    <button class="wb-btn" id="wbPin" title="Always on top" data-i18n-title="tip.pin"><svg><use href="#i-pin"/></svg></button>
+    <button class="wb-btn" id="wbMin" title="Minimize" data-i18n-title="tip.minimize"><svg><use href="#i-minus"/></svg></button>
+    <button class="wb-btn wb-close" id="wbClose" title="Close" data-i18n-title="tip.close"><svg><use href="#i-x"/></svg></button>
+  </div>
   <div class="app" id="app">
     <!-- ================= Top bar (window drag area) ================= -->
     <header class="topbar">

@@ -52,6 +52,7 @@ I18N.add('hu', {
   'tip.miniVizScope': 'Oszcilloszkóp megjelenítése',
   'tip.palPick': 'Színek választása',
   'tip.close': 'Bezárás',
+  'tip.minimize': 'Kis méret',
   'tip.dblPlay': 'Dupla kattintás a lejátszáshoz',
   'search.ph': 'Keresés…',
   'color.blue': 'Kék',

@@ -12638,6 +12638,7 @@ function applyWindowState(s) {
   document.body.classList.toggle('mini', state.mini);
   document.body.classList.toggle('strip', state.strip);
   $('#btnPin').classList.toggle('on', state.alwaysOnTop);
+  $('#wbPin').classList.toggle('on', state.alwaysOnTop);
   $('#setOnTop').checked = state.alwaysOnTop;
   $('#btnMini').title = T(state.mini ? 'tip.bigWindow' : 'tip.mini');
 }
@@ -12704,6 +12705,11 @@ function bindEvents() {
   renderMiniViz();
   $('#btnStripClose').addEventListener('click', () => api.closeWindow && api.closeWindow());
   $('#btnPin').addEventListener('click', () => api.setAlwaysOnTop(!state.alwaysOnTop));
+  // the mini player's and the thin bar's own title bar
+  document.body.classList.toggle('has-winbar', !!api.minimizeWindow);
+  $('#wbPin').addEventListener('click', () => api.setAlwaysOnTop(!state.alwaysOnTop));
+  $('#wbMin').addEventListener('click', () => api.minimizeWindow && api.minimizeWindow());
+  $('#wbClose').addEventListener('click', () => api.closeWindow && api.closeWindow());
   $('#cover').addEventListener('click', () => showView('now'));
   // A click on Fluke73's picture (wherever it shows) drops a lemming
   document.addEventListener('click', (e) => {

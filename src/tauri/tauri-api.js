@@ -661,13 +661,16 @@ async function pick(directory) {
 // ---------------------------------------------------------------------------
 const win = getCurrentWindow();
 const DEFAULT_SIZE = { width: 880, height: 560 };
-const MINI_SIZE = { width: 440, height: 148 }; // room for the visualization next to the song
-// The thin bar: one row of the player, the window's own frame away (Windows, Linux)
-const STRIP_SIZE = { width: 640, height: 40 };
-// The bar's layout (styles.css, max-height: 64px) ends here: made taller by hand, the window
+// The mini player and the thin bar have no frame of the system's: a title bar of their own
+// (.win-bar in styles.css, 18 px) moves, pins, minimizes and closes the window
+const WINBAR_H = 18;
+const MINI_SIZE = { width: 440, height: 148 + WINBAR_H }; // room for the visualization next to the song
+// The thin bar: one row of the player under its title bar
+const STRIP_SIZE = { width: 640, height: 40 + WINBAR_H };
+// The bar's layout (styles.css, max-height: 80px) ends here: made taller by hand, the window
 // leaves the bar at once for the mini player at its own size, never stopping in between
 // (where the mini player's two rows would be cut off)
-const STRIP_MAX_HEIGHT = 64;
+const STRIP_MAX_HEIGHT = 80;
 // Each mode keeps its own size: normalBounds (the full window, with its place), miniBounds and
 // stripBounds (the size the user last gave the mini player and the thin bar)
 const winState = { mini: false, strip: false, alwaysOnTop: false, normalBounds: null, miniBounds: null, stripBounds: null };
@@ -705,7 +708,8 @@ async function rememberModeBounds() {
     if (stripOk(b)) winState.stripBounds = b;
   } else if (winState.mini && miniOk(b)) winState.miniBounds = b;
 }
-const sizeOf = (b, def) => new LogicalSize(b ? b.width : def.width, b ? b.height : def.height);
+// (a size kept from before the title bar, lower than the mode's own, gets its height)
+const sizeOf = (b, def) => new LogicalSize(b ? b.width : def.width, b ? Math.max(b.height, def.height) : def.height);
 
 let lastBounds = null;
 async function saveWindowState() {
@@ -755,12 +759,14 @@ const setButtons = (visible) => (PLATFORM === 'darwin' ? invoke('set_window_butt
 // for windows up to 240 px high)
 const MINI_MAX_HEIGHT = 300;
 
-// The thin bar's window: no frame on Windows and Linux (its own buttons close it), and a
-// minimum height low enough for one row
+// The thin bar's window: a minimum height low enough for one row
 async function stripWindow(on) {
   await win.setMinSize(new LogicalSize(MIN_SIZE.width, on ? STRIP_SIZE.height : MIN_SIZE.height)).catch(() => {});
-  if (PLATFORM !== 'darwin') await win.setDecorations(!on).catch(() => {});
 }
+
+// The mini player and the thin bar: no frame of the system's on Windows and Linux (their own
+// title bar instead); macOS hides its window buttons (setButtons)
+const syncFrame = () => (PLATFORM !== 'darwin' ? win.setDecorations(!(winState.mini || winState.strip)).catch(() => {}) : null);
 
 async function setStrip(on) {
   on = !!on;
@@ -785,6 +791,7 @@ async function setStrip(on) {
     await win.setSize(sizeOf(winState.miniBounds, MINI_SIZE));
   }
   setButtons(false);
+  await syncFrame();
   emitState();
   saveWindowState();
 }
@@ -808,6 +815,7 @@ async function leaveMiniIfBig() {
       await stripWindow(false);
       winState.mini = false;
       setButtons(true);
+      await syncFrame();
       emitState();
       saveWindowState();
     } finally {
@@ -820,6 +828,7 @@ async function leaveMiniIfBig() {
   if (!b || b.height <= MINI_MAX_HEIGHT) return;
   winState.mini = false;
   setButtons(true);
+  await syncFrame();
   emitState();
   saveWindowState();
 }
@@ -854,6 +863,7 @@ async function setMini(on) {
     else await win.setSize(new LogicalSize(DEFAULT_SIZE.width, DEFAULT_SIZE.height));
   }
   setButtons(!winState.mini);
+  await syncFrame();
   emitState();
   saveWindowState();
 }
@@ -895,7 +905,13 @@ async function initWindow() {
         winState.alwaysOnTop = true;
         await win.setAlwaysOnTop(true);
       }
-      if (winState.mini) setButtons(false);
+      if (winState.mini) {
+        setButtons(false);
+        // a mini player kept from before its title bar: that much taller
+        const b = await currentBounds().catch(() => null);
+        if (b && b.height < MINI_SIZE.height) await win.setSize(new LogicalSize(b.width, MINI_SIZE.height));
+      }
+      await syncFrame();
     }
   } catch {
     /* defaults */
@@ -926,7 +942,7 @@ function initDragging() {
     if (!(t instanceof Element) || t.closest(NO_DRAG)) return;
     const compact = document.body.classList.contains('mini') || document.body.classList.contains('strip');
     // the Amiga mode's screen title bar and its empty desktop too (amiga.js)
-    const bar = t.closest('.topbar') || t.closest('.am-screen-title') || (t.classList.contains('amiga') && t) || (compact && t.closest('.player'));
+    const bar = t.closest('.topbar') || t.closest('.win-bar') || t.closest('.am-screen-title') || (t.classList.contains('amiga') && t) || (compact && t.closest('.player'));
     if (bar) win.startDragging().catch(() => {});
   });
 }
@@ -1399,6 +1415,7 @@ window.api = {
   setMini,
   setStrip,
   closeWindow: () => win.close(),
+  minimizeWindow: () => win.minimize(),
   setAlwaysOnTop,
   toggleMaximize: async () => {
     if (!winState.mini && !winState.strip) await win.toggleMaximize();

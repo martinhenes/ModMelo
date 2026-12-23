@@ -50,6 +50,7 @@ I18N.add('cs', {
   'tip.miniVizScope': 'Zobrazit osciloskop',
   'tip.palPick': 'Vybrat barvy',
   'tip.close': 'Zavřít',
+  'tip.minimize': 'Minimalizovat',
   'tip.dblPlay': 'Dvojklikem přehrát',
   'search.ph': 'Hledat…',
   'color.blue': 'Modrá',

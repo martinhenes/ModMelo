@@ -52,6 +52,7 @@ I18N.add('es', {
   'tip.miniVizScope': 'Mostrar el osciloscopio',
   'tip.palPick': 'Elegir colores',
   'tip.close': 'Cerrar',
+  'tip.minimize': 'Minimizar',
   'tip.dblPlay': 'Doble clic para reproducir',
   'search.ph': 'Buscar…',
   'color.blue': 'Azul',

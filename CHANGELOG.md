@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **A title bar for the mini player and the thin bar.** A thin bar on top, in the colours of the theme: drag the
+  window by it, pin it over the other windows, minimize or close it. On Windows and Linux it takes the place of
+  the system's frame, which was taller.
+
 ## 1.7.8 – 23 December 2026
 
 ### New

@@ -178,6 +178,47 @@ symbol .f { fill: currentColor; stroke: none; }
 .tb-btn:hover { background: var(--hover); color: var(--text); }
 .tb-btn.on { color: var(--accent); background: var(--accent-soft); }
 
+/* The mini player's and the thin bar's title bar (desktop app, body.has-winbar): as thin as
+   it goes, in the theme's colours; the window moves by it (tauri-api.js initDragging) */
+.win-bar { display: none; }
+body.has-winbar.mini .win-bar, body.has-winbar.strip .win-bar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: var(--wb-h);
+  box-sizing: border-box;
+  padding: 0 3px 0 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+body { --wb-h: 18px; }
+.wb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-btn {
+  width: 22px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.wb-btn svg { width: 11px; height: 11px; }
+.wb-btn:hover { color: var(--text); background: var(--hover); }
+.wb-btn.on { color: var(--accent); }
+.wb-close:hover { color: #fff; background: #c42b1c; }
+body.has-winbar.mini .app, body.has-winbar.strip .app { height: calc(100vh - var(--wb-h)); }
+body.has-winbar .strip-close { display: none !important; }
+
 .search {
   display: flex;
   align-items: center;
@@ -2120,7 +2161,7 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
 @media (max-height: 240px) {
   .mini-only:not(.hidden) { display: grid; }
 }
-@media (max-height: 64px) {
+@media (max-height: 80px) {
   .player {
     grid-template-columns: minmax(60px, 1fr) auto minmax(90px, 190px) auto;
     grid-template-rows: minmax(0, 1fr);

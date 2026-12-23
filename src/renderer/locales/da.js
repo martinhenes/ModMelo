@@ -52,6 +52,7 @@ I18N.add('da', {
   'tip.miniVizScope': 'Vis oscilloskopet',
   'tip.palPick': 'Vælg farver',
   'tip.close': 'Luk',
+  'tip.minimize': 'Minimer',
   'tip.dblPlay': 'Dobbeltklik for at afspille',
   'search.ph': 'Søg…',
   'color.blue': 'Blå',

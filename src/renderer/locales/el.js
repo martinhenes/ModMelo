@@ -52,6 +52,7 @@ I18N.add('el', {
   'tip.miniVizScope': 'Εμφάνιση παλμογράφου',
   'tip.palPick': 'Επιλογή χρωμάτων',
   'tip.close': 'Κλείσιμο',
+  'tip.minimize': 'Ελαχιστοποίηση',
   'tip.dblPlay': 'Διπλό κλικ για αναπαραγωγή',
   'search.ph': 'Αναζήτηση…',
   'color.blue': 'Μπλε',
