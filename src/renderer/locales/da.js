@@ -483,6 +483,7 @@ I18N.add('da', {
 
   // Fejl
   'err.cantPlay': 'Kan ikke afspille »{name}«.',
+  'err.noAccess': 'ModMelo kan ikke længere åbne “{name}”: Android tog adgangen tilbage. Tilføj filen igen, eller hellere dens mappe (en mappe beholder adgangen til alle sine sange).',
   'err.format': 'Formatet understøttes ikke, eller kilden er ikke tilgængelig.',
   'err.network': 'Netværksfejl.',
   'err.streamLost': 'Streamen blev afbrudt og kunne ikke forbindes igen',

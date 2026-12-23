@@ -480,6 +480,7 @@ I18N.add('pt', {
 
   // Errors
   'err.cantPlay': 'Não é possível reproduzir “{name}”.',
+  'err.noAccess': 'O ModMelo já não consegue abrir «{name}»: o Android retirou o acesso. Adicione o ficheiro de novo, ou melhor a sua pasta (uma pasta mantém o acesso a todas as suas músicas).',
   'err.format': 'O formato não é suportado ou a origem não está disponível.',
   'err.network': 'Erro de rede.',
   'err.streamLost': 'O stream parou e não foi possível voltar a ligá-lo',

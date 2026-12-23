@@ -465,6 +465,8 @@ I18N.add('cs', {
   'toast.repeatOne': 'Opakovat skladbu',
 
   'err.cantPlay': 'Nelze přehrát „{name}“.',
+
+  'err.noAccess': 'ModMelo už nemůže otevřít „{name}“: Android mu vzal přístup. Přidejte soubor znovu, nebo raději jeho složku (složka si přístup drží pro všechny své skladby).',
   'err.format': 'Formát není podporován nebo je zdroj nedostupný.',
   'err.network': 'Chyba sítě.',
   'err.streamLost': 'Stream se přerušil a nepodařilo se ho znovu připojit',

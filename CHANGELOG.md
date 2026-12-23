@@ -12,6 +12,15 @@
 - **Now playing tells the file's size and folder.** The details under More list the size of the song's file and
   the folder it is in (Folder: /Tim Follin/); for a song from an archive the folder in the archive.
 
+### Fixed
+
+- **Android: songs picked one by one stopped playing after a while** ("Failed to fetch", though the file was
+  there). Android keeps the access to at most a few hundred single files and drops the oldest, and some places
+  (Recent, cloud storage) give no lasting access at all. Modules, chip music and packages you pick are now
+  copied into ModMelo, so they always play; MP3, FLAC and the like keep their access, and the access no list
+  needs any more is given back. A song whose access is gone says so, and that adding it again (or its folder)
+  helps.
+
 ## 1.7.9 – 23 December 2026
 
 ### New

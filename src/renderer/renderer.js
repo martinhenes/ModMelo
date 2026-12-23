@@ -4276,6 +4276,16 @@ async function playTrack(id, { fromHistory = false } = {}) {
         scheduleSave();
       }
     } catch (err) {
+      // Android took the access to the file back: say what to do instead of "Failed to fetch"
+      if (err && err.code === 'noaccess') {
+        if (state.currentId !== id) return;
+        setLoading(false);
+        track.error = true;
+        updateRow(track);
+        updatePlayButton();
+        toast(T('err.noAccess', { name: track.title || fileNameOf(track) }), 'error');
+        return;
+      }
       console.warn('ensureFile', track.title, err);
     }
     if (state.currentId !== id) return;
@@ -13676,6 +13686,8 @@ async function init() {
   document.body.classList.add(`platform-${api.platform}`);
   await loadState();
   setTimeout(() => offline.sync(), 6000); // what kept playlists still miss, once the player is up
+  // Android: the access to single files no list needs any more goes back (the system's limit)
+  if (api.releaseUnusedGrants) setTimeout(() => Promise.resolve(api.releaseUnusedGrants()).catch(() => {}), 20000);
   window.addEventListener('offline', () => offline.render());
   fillLanguageSelect();
   FX.init(); // before the engines get their volume: it takes over the <audio> volume in Chromium

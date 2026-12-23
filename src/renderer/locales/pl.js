@@ -480,6 +480,7 @@ I18N.add('pl', {
 
   // Errors
   'err.cantPlay': 'Nie można odtworzyć „{name}”.',
+  'err.noAccess': 'ModMelo nie może już otworzyć „{name}”: Android odebrał dostęp. Dodaj plik ponownie, a lepiej jego folder (folder zachowuje dostęp do wszystkich swoich utworów).',
   'err.format': 'Format nie jest obsługiwany lub źródło jest niedostępne.',
   'err.network': 'Błąd sieci.',
   'err.streamLost': 'Strumień się przerwał i nie udało się go ponownie połączyć',

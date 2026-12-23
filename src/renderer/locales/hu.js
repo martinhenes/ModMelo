@@ -480,6 +480,7 @@ I18N.add('hu', {
 
   // Errors
   'err.cantPlay': 'Nem lehet lejátszani: „{name}”.',
+  'err.noAccess': 'A ModMelo már nem tudja megnyitni: „{name}”, mert az Android visszavonta a hozzáférést. Add hozzá újra a fájlt, vagy inkább a mappáját (a mappa minden dalához megtartja a hozzáférést).',
   'err.format': 'A formátum nem támogatott, vagy a forrás nem érhető el.',
   'err.network': 'Hálózati hiba.',
   'err.streamLost': 'A stream megszakadt, és nem sikerült újra csatlakozni',

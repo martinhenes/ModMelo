@@ -462,6 +462,8 @@ I18N.add('de', {
   'toast.repeatOne': 'Titel wiederholen',
 
   'err.cantPlay': '„{name}“ kann nicht abgespielt werden.',
+
+  'err.noAccess': 'ModMelo kann „{name}“ nicht mehr öffnen: Android hat den Zugriff entzogen. Datei erneut hinzufügen, besser ihren Ordner (ein Ordner behält den Zugriff auf alle seine Titel).',
   'err.format': 'Das Format wird nicht unterstützt oder die Quelle ist nicht verfügbar.',
   'err.network': 'Netzwerkfehler.',
   'err.streamLost': 'Der Stream ist abgebrochen und ließ sich nicht wieder verbinden',

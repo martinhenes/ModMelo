@@ -483,6 +483,7 @@ I18N.add('sv', {
 
   // Fel
   'err.cantPlay': 'Kan inte spela ”{name}”.',
+  'err.noAccess': 'ModMelo kan inte längre öppna ”{name}”: Android tog tillbaka åtkomsten. Lägg till filen igen, eller hellre dess mapp (en mapp behåller åtkomsten till alla sina låtar).',
   'err.format': 'Formatet stöds inte eller så är källan inte tillgänglig.',
   'err.network': 'Nätverksfel.',
   'err.streamLost': 'Strömmen avbröts och kunde inte anslutas igen',

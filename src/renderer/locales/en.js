@@ -484,6 +484,7 @@ I18N.add('en', {
 
   // Errors
   'err.cantPlay': 'Cannot play “{name}”.',
+  'err.noAccess': 'ModMelo can no longer open “{name}”: Android took the access back. Add the file again, or better add its folder (a folder keeps the access to all its songs).',
   'err.format': 'The format is not supported or the source is unavailable.',
   'err.network': 'Network error.',
   'err.streamLost': 'The stream stopped and could not be connected again',

@@ -462,6 +462,8 @@ I18N.add('fr', {
   'toast.repeatOne': 'Répéter la piste',
 
   'err.cantPlay': 'Impossible de lire « {name} ».',
+
+  'err.noAccess': 'ModMelo ne peut plus ouvrir « {name} » : Android a retiré l’accès. Ajoutez de nouveau le fichier, ou mieux son dossier (un dossier garde l’accès à tous ses morceaux).',
   'err.format': 'Format non pris en charge ou source indisponible.',
   'err.network': 'Erreur réseau.',
   'err.streamLost': 'Le flux s’est interrompu et n’a pas pu être reconnecté',

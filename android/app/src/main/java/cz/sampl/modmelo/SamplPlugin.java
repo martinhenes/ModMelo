@@ -110,8 +110,29 @@ public class SamplPlugin extends Plugin {
 
     // ------------------------------------------------------------------ pickers
 
+    /*
+      Picked files and the limit of Android's persisted access: each file picked one by one takes
+      a grant of its own, and Android keeps only 128 of them (512 from Android 11), dropping the
+      oldest without a word; some providers give none that lasts. So the songs of the formats in
+      "copyExts" (modules, chip music, packages: small files) up to copyMax bytes are copied into
+      filesDir/picked and play from there, and only the other files (MP3, FLAC…) keep a grant;
+      releaseUnusedGrants gives back those no list needs any more.
+    */
+    private Set<String> pickCopyExts = new HashSet<>();
+    private long pickCopyMax = 16L * 1024 * 1024;
+
     @PluginMethod
     public void pickFiles(PluginCall call) {
+        pickCopyExts = new HashSet<>();
+        JSArray ce = call.getArray("copyExts");
+        if (ce != null) {
+            for (int k = 0; k < ce.length(); k++) {
+                try {
+                    pickCopyExts.add(ce.getString(k).toLowerCase(Locale.ROOT));
+                } catch (JSONException ignored) {}
+            }
+        }
+        pickCopyMax = call.getLong("copyMax", 16L * 1024 * 1024);
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); // chip formats have no audio MIME type
@@ -122,27 +143,27 @@ public class SamplPlugin extends Plugin {
 
     @ActivityCallback
     private void onPickFiles(PluginCall call, ActivityResult result) {
-        JSObject ret = new JSObject();
-        JSArray files = new JSArray();
         Intent data = result.getData();
+        final java.util.List<Uri> uris = new java.util.ArrayList<>();
         if (result.getResultCode() == Activity.RESULT_OK && data != null) {
             if (data.getClipData() != null) {
-                for (int k = 0; k < data.getClipData().getItemCount(); k++) addPicked(files, data.getClipData().getItemAt(k).getUri());
+                for (int k = 0; k < data.getClipData().getItemCount(); k++) uris.add(data.getClipData().getItemAt(k).getUri());
             } else if (data.getData() != null) {
-                addPicked(files, data.getData());
+                uris.add(data.getData());
             }
         }
-        ret.put("files", files);
-        call.resolve(ret);
+        // copying can take a moment: off the UI thread (the read grant of the pick lasts meanwhile)
+        new Thread(() -> {
+            JSArray files = new JSArray();
+            for (Uri u : uris) addPicked(files, u);
+            JSObject ret = new JSObject();
+            ret.put("files", files);
+            call.resolve(ret);
+        }).start();
     }
 
     private void addPicked(JSArray files, Uri uri) {
         ContentResolver cr = getContext().getContentResolver();
-        try {
-            cr.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Exception ignored) {
-            // not persistable (e.g. some providers) – still readable in this session
-        }
         String name = null;
         long size = 0;
         try (Cursor c = cr.query(uri, new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE }, null, null, null)) {
@@ -151,11 +172,103 @@ public class SamplPlugin extends Plugin {
                 size = c.isNull(1) ? 0 : c.getLong(1);
             }
         } catch (Exception ignored) {}
+        if (name == null) name = uri.getLastPathSegment();
+        String ext = name != null && name.lastIndexOf('.') >= 0 ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT) : "";
+        // a small song of a format to copy: a copy of its own, no grant needed
+        if (pickCopyExts.contains(ext) && size > 0 && size <= pickCopyMax) {
+            File copy = copyPicked(uri, name);
+            if (copy != null) {
+                JSObject f = new JSObject();
+                f.put("uri", Uri.fromFile(copy).toString());
+                f.put("name", name);
+                f.put("size", copy.length());
+                f.put("source", uri.toString());
+                files.put(f);
+                return;
+            }
+        }
+        try {
+            cr.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+            // not persistable (e.g. some providers) – still readable in this session
+        }
         JSObject f = new JSObject();
         f.put("uri", uri.toString());
-        f.put("name", name != null ? name : uri.getLastPathSegment());
+        f.put("name", name);
         f.put("size", size);
         files.put(f);
+    }
+
+    /** filesDir/picked/<key of the URI>/<name>: the same file picked again is the same copy. */
+    private File copyPicked(Uri uri, String name) {
+        try {
+            String safe = name.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", "_");
+            if (safe.isEmpty() || safe.startsWith(".")) safe = "file" + safe;
+            File dir = new File(new File(getContext().getFilesDir(), "picked"), Integer.toHexString(uri.toString().hashCode()));
+            dir.mkdirs();
+            File out = new File(dir, safe);
+            File part = new File(dir, safe + ".part");
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream o = new FileOutputStream(part)) {
+                if (in == null) return null;
+                byte[] buf = new byte[65536];
+                for (int n = in.read(buf); n >= 0; n = in.read(buf)) o.write(buf, 0, n);
+            }
+            if (out.exists()) out.delete();
+            return part.renameTo(out) ? out : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Can the file still be read? (a content:// URI whose grant went is not) */
+    @PluginMethod
+    public void canRead(PluginCall call) {
+        String s = call.getString("uri", "");
+        boolean ok;
+        try {
+            Uri u = Uri.parse(s);
+            if ("file".equals(u.getScheme())) ok = new File(u.getPath()).canRead();
+            else {
+                try (InputStream in = getContext().getContentResolver().openInputStream(u)) {
+                    ok = in != null;
+                }
+            }
+        } catch (Exception e) {
+            ok = false;
+        }
+        JSObject ret = new JSObject();
+        ret.put("ok", ok);
+        call.resolve(ret);
+    }
+
+    /** Gives back the grants of single files no list needs (keep: the URIs that are used);
+        folders (trees: the library's, the sync folder) always stay. */
+    @PluginMethod
+    public void releaseUnusedGrants(PluginCall call) {
+        Set<String> keep = new HashSet<>();
+        JSArray arr = call.getArray("keep");
+        if (arr != null) {
+            for (int k = 0; k < arr.length(); k++) {
+                try {
+                    keep.add(arr.getString(k));
+                } catch (JSONException ignored) {}
+            }
+        }
+        ContentResolver cr = getContext().getContentResolver();
+        int released = 0, total = 0;
+        for (android.content.UriPermission p : cr.getPersistedUriPermissions()) {
+            total++;
+            Uri u = p.getUri();
+            if (DocumentsContract.isTreeUri(u) || keep.contains(u.toString())) continue;
+            try {
+                cr.releasePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                released++;
+            } catch (Exception ignored) {}
+        }
+        JSObject ret = new JSObject();
+        ret.put("released", released);
+        ret.put("total", total);
+        call.resolve(ret);
     }
 
     @PluginMethod

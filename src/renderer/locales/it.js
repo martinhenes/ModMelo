@@ -480,6 +480,7 @@ I18N.add('it', {
 
   // Errors
   'err.cantPlay': 'Impossibile riprodurre «{name}».',
+  'err.noAccess': 'ModMelo non può più aprire «{name}»: Android ha revocato l’accesso. Aggiungi di nuovo il file, o meglio la sua cartella (una cartella mantiene l’accesso a tutti i suoi brani).',
   'err.format': 'Formato non supportato o sorgente non disponibile.',
   'err.network': 'Errore di rete.',
   'err.streamLost': 'Lo stream si è interrotto e non è stato possibile ricollegarlo',

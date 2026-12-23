@@ -152,6 +152,10 @@ function makeTrack(f) {
 }
 
 const AUDIO_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...Object.keys(formats.NATIVE_AUDIO)];
+// Picked files of these formats (modules, chip music, packages: small) are copied into the app
+// (SamplPlugin.pickFiles): Android keeps only a few hundred grants of single files and drops the
+// oldest, so a song picked long ago could no longer be opened. MP3, FLAC… keep their grant.
+const COPY_EXTS = [...formats.ENGINE_BY_EXT.keys(), ...formats.PACKAGE_EXTS].filter((x) => !formats.NATIVE_AUDIO[x]);
 
 // Song uri -> uri of its sample file (two-file TFMX: "mdat.X" + "smpl.X"), kept across restarts
 const SAMPLES_KEY = 'modmelo-sample-files';
@@ -405,6 +409,13 @@ const decodeName = (s) => {
 // Before a song plays: a file of the archive cache that is gone (the system empties the cache
 // when space runs short) is downloaded or unpacked again. Returns true when the track changed.
 async function ensureFile(track, { onFetch } = {}) {
+  // a file of the device picked one by one: Android may have taken its access back
+  const u = String(track.uri || track.path || '');
+  if (u.startsWith('content://')) {
+    const r = await Sampl.canRead({ uri: u }).catch(() => ({ ok: true }));
+    if (!r.ok) throw Object.assign(new Error('no access'), { code: 'noaccess' });
+    return false;
+  }
   const rel = cacheRel(track.uri || track.path);
   if (!rel || !rel.includes('/')) return false;
   const dir = rel.slice(0, rel.lastIndexOf('/'));
@@ -489,7 +500,14 @@ window.api = {
   },
   platform: 'android',
   mobile: true,
-  openFiles: async () => tracksUnpacking((await Sampl.pickFiles({ exts: [...AUDIO_EXTS, ...formats.PACKAGE_EXTS] })).files),
+  openFiles: async () => tracksUnpacking((await Sampl.pickFiles({ exts: [...AUDIO_EXTS, ...formats.PACKAGE_EXTS], copyExts: COPY_EXTS })).files),
+  // The grants of single files that no list needs any more go back (Android's limit), once a while
+  // after the start: keep = every content:// URI the saved state names
+  releaseUnusedGrants: async () => {
+    const text = localStorage.getItem(STATE_KEY) || '';
+    const keep = [...new Set(text.match(/content:\/\/[^"\\]+/g) || [])];
+    return Sampl.releaseUnusedGrants({ keep });
+  },
   openFolder: async () => tracksUnpacking((await Sampl.pickFolder({ exts: formats.scanPatterns() })).files),
   scanPaths: async () => [],
   pathForFile: () => '',
