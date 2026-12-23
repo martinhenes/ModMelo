@@ -159,9 +159,11 @@ Output plugins need a part of the API of their own.
   font exception (TOPAZ-LICENSE.txt).
 - `keyboard` (Chip Keyboard): the notes of SID and AY music on piano keyboards (`host.onVoices`,
   API 3), a keyboard per chip, per voice or one for all; each voice lights its key in its colour
-  as bright as its level and leaves a trail above the keys at its exact pitch (a new note starts
-  a bar of its own, a slide goes on smoothly). Modern, retro 8-bit and neon looks; C64 and ZX
-  Spectrum colours by the chip. Canvas 2D, no libraries.
+  as bright as its level and leaves a trail above the keys at its exact pitch (each frame of
+  voices a bar, so a held note is a column, an arpeggio its notes side by side, a vibrato fine
+  steps). Modern, retro 8-bit (no glow) and neon looks; C64 and ZX Spectrum colours by the chip.
+  Canvas 2D, no libraries. The screenshots were made from recorded voices of real songs played
+  into the plugin's page in a headless Chrome.
 - `terrain` (Wave Terrain): ModMelo's own 3D visualizer in WebGL 2. A grid of points and lines
   whose height is the spectrum over time (a 256 × 256 texture used as a ring, the newest row at
   the front), with waves of its own; glow by additive blending. Eight variants; a named variant

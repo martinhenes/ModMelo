@@ -11,5 +11,37 @@
     "en": "The notes of SID and AY music on piano keyboards: each voice lights its key in a colour of its own, as bright as it sounds, and leaves a trail above the keys at its exact pitch, slides and vibrato included. The notes come straight from the chip's registers. A keyboard per chip, per voice or one for all; modern, retro 8-bit or neon look; C64 and ZX Spectrum colours.",
     "cs": "Noty hudby pro SID a AY na klaviaturách: každý hlas rozsvítí svou klávesu vlastní barvou, tak jasně, jak zní, a nad klávesami nechává stopu v přesné výšce tónu včetně glissand a vibrát. Noty se berou přímo z registrů čipu. Klaviatura pro každý čip, pro každý hlas nebo jedna pro všechny; moderní, retro 8bitový nebo neonový vzhled; barvy C64 a ZX Spectra.",
     "de": "Die Noten von SID- und AY-Musik auf Klaviaturen: jede Stimme lässt ihre Taste in eigener Farbe leuchten, so hell, wie sie klingt, und zieht über den Tasten eine Spur in genauer Tonhöhe, mit Glissandi und Vibrato. Die Noten kommen direkt aus den Registern des Chips. Eine Klaviatur pro Chip, pro Stimme oder eine für alle; modern, Retro-8-Bit oder Neon; Farben von C64 und ZX Spectrum."
-  }
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "Modern, a C64 tune in C64 colours"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Retro 8-bit, a keyboard for each voice"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "Neon, ZX Spectrum music in ZX Spectrum colours"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Two AY chips (TurboSound), a keyboard for each"
+    },
+    {
+      "src": "shots/5.jpg",
+      "full": "shots/full/5.jpg",
+      "alt": "Atari ST (YM2149), long trails in pastel colours"
+    },
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
 }

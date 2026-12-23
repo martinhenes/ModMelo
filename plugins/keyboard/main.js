@@ -116,6 +116,12 @@
       const hist = []; // per voice: [{ t, n (exact note), a (level) }], oldest first
       let clock = 0; // time of the trails: stands while the music is paused
       let lastNow = performance.now();
+      // the trails' time goes on at each frame drawn and each frame of voices that comes
+      const tick = () => {
+        const now = performance.now();
+        if (!(frame && frame.paused)) clock += Math.min(0.25, (now - lastNow) / 1000);
+        lastNow = now;
+      };
       let W = 0, H = 0, dpr = 1;
       const noVoices = typeof host.onVoices !== 'function';
 
@@ -127,13 +133,17 @@
             lo = 36;
             hi = 95;
           }
+          tick();
           frame = f;
           if (!f) return;
           // the trails get the moment the frame came
           f.voices.forEach((v, i) => {
             const h = (hist[i] ||= []);
             const on = v.note != null && !v.noise && v.level > 0.02;
-            h.push({ t: clock, n: on ? v.note : null, a: on ? v.level : 0 });
+            const pt = { t: clock, n: on ? v.note : null, a: on ? v.level : 0 };
+            // frames that come together (a busy moment): the later one stands for that moment
+            if (h.length && clock - h[h.length - 1].t < 0.012) h[h.length - 1] = pt;
+            else h.push(pt);
             const keep = TRAIL.long + 0.5;
             while (h.length && h[0].t < clock - keep) h.shift();
             // the range by the song: whole octaves around what plays
@@ -200,7 +210,7 @@
           const part = kwid / list.length;
           list.forEach((o, i) => {
             ctx.save();
-            if (S.glow) {
+            if (S.glow && !st.upper) {
               ctx.shadowColor = o.c;
               ctx.shadowBlur = (st.outline ? 18 : 10) * o.a;
             }
@@ -250,8 +260,10 @@
         return { pitchX, kw };
       }
 
-      // ---- the trails above a keyboard: the voices' pitch over time, rising
-      function trails(x, y, w, h, voices, cols, kb) {
+      // ---- the trails above a keyboard: the voices' pitch over time, rising. Each moment is a
+      // bar at its exact pitch, so a held note is a column, an arpeggio its notes side by side
+      // and a vibrato or a slide fine steps
+      function trails(x, y, w, h, voices, cols, kb, st) {
         const span = TRAIL[S.trail] || 0;
         if (!span || h < 8) return;
         ctx.save();
@@ -259,39 +271,47 @@
         ctx.rect(x, y, w, h);
         ctx.clip();
         const lw = Math.max(2, kb.kw * 0.55);
-        ctx.lineCap = 'butt';
-        ctx.lineJoin = 'round';
+        const glow = S.glow && !st.upper;
         for (const v of voices) {
           const pts = hist[v];
           if (!pts || pts.length < 2) continue;
           const c = cols[v % cols.length];
-          if (S.glow) {
-            ctx.shadowColor = c;
-            ctx.shadowBlur = 8;
-          }
-          ctx.lineWidth = lw;
-          for (let i = 1; i < pts.length; i++) {
-            const a = pts[i - 1], b = pts[i];
-            if (a.n == null) continue;
-            const ya = y + h - ((clock - a.t) / span) * h;
-            const yb = y + h - ((clock - b.t) / span) * h;
-            if (ya < y && yb < y) continue;
-            const age = (clock - a.t) / span;
-            ctx.strokeStyle = rgba(c, Math.max(0, (0.25 + 0.75 * a.a) * (1 - age * 0.85)));
-            ctx.beginPath();
-            ctx.moveTo(kb.pitchX(a.n), ya);
-            // a slide or vibrato goes on smoothly; a new note (an arpeggio's next one) starts its
-            // own bar, so the note held until then stays where it was
-            ctx.lineTo(kb.pitchX(b.n != null && Math.abs(a.n - b.n) <= 1.5 ? b.n : a.n), yb);
-            ctx.stroke();
+          // the halos first (the glow), then the bars; edges on whole device pixels, so that
+          // the bars of one voice meet without seams
+          const snap = (v) => Math.round(v * dpr) / dpr;
+          for (const pass of glow ? [0, 1] : [1]) {
+            for (let i = 0; i + 1 < pts.length; i++) {
+              const a = pts[i];
+              if (a.n == null) continue;
+              // from this moment (higher: older) down to the next one
+              const y0 = snap(y + h - ((clock - a.t) / span) * h);
+              const y1 = snap(y + h - ((clock - pts[i + 1].t) / span) * h);
+              if (y1 < y || y1 <= y0) continue;
+              const age = (clock - a.t) / span;
+              const alpha = Math.max(0, (0.3 + 0.7 * a.a) * (1 - age * 0.85));
+              const cx = kb.pitchX(a.n);
+              if (pass === 0) {
+                ctx.fillStyle = rgba(c, alpha * 0.16);
+                ctx.fillRect(snap(cx - lw), y0, snap(lw * 2), y1 - y0);
+              } else {
+                ctx.fillStyle = rgba(c, alpha);
+                ctx.fillRect(snap(cx - lw / 2), y0, snap(lw), y1 - y0);
+              }
+            }
           }
           // where it is now: a bright point at the keys
           const last = pts[pts.length - 1];
-          if (last.n != null) {
+          if (last.n != null && last.a > 0) {
             ctx.fillStyle = rgba(c, 0.5 + 0.5 * last.a);
+            if (glow) {
+              ctx.shadowColor = c;
+              ctx.shadowBlur = 10;
+            }
             ctx.beginPath();
-            ctx.arc(kb.pitchX(last.n), y + h - 1, lw * 0.6, 0, Math.PI * 2);
+            if (st.upper) ctx.rect(kb.pitchX(last.n) - lw / 2, y + h - lw * 0.6, lw, lw * 0.6);
+            else ctx.arc(kb.pitchX(last.n), y + h - 1, lw * 0.6, 0, Math.PI * 2);
             ctx.fill();
+            ctx.shadowBlur = 0;
           }
         }
         ctx.restore();
@@ -332,7 +352,7 @@
             ctx.fillStyle = st.box || rgba(theme.panel || '#14161b', 1);
             ctx.strokeStyle = sounds ? col : st.boxLine || theme.line2 || '#30343e';
             ctx.lineWidth = st.upper ? 2 : 1;
-            if (sounds && S.glow) {
+            if (sounds && S.glow && !st.upper) {
               ctx.shadowColor = col;
               ctx.shadowBlur = 10 * v.level;
             }
@@ -346,7 +366,7 @@
             const text = [
               String(vi + 1),
               v.muted ? '—' : v.noise ? (st.upper ? 'NOISE' : 'noise') : v.note != null && sounds ? noteName(Math.round(v.note)) : '···',
-              bw > 110 ? v.wave || '' : ''
+              bw > 110 && !v.noise ? v.wave || '' : ''
             ].filter(Boolean).join('  ');
             ctx.fillStyle = sounds ? col : fg;
             ctx.globalAlpha = v.muted ? 0.4 : 1;
@@ -376,9 +396,7 @@
       }
 
       function draw() {
-        const now = performance.now();
-        if (!(frame && frame.paused)) clock += Math.min(0.25, (now - lastNow) / 1000);
-        lastNow = now;
+        tick();
         const st = STYLES[S.style] || STYLES.modern;
         const cols = colours();
         const fg = st.text || theme.text3 || '#6b7080';
@@ -403,7 +421,7 @@
           const gy = pad + i * (gh + gGap);
           const ky = gy + gh - keyH;
           const kb = keyboard(pad, ky, w, keyH, g.voices, st, cols, rng);
-          if (span) trails(pad, gy, w, ky - gy - 2, g.voices, cols, kb);
+          if (span) trails(pad, gy, w, ky - gy - 2, g.voices, cols, kb, st);
           // a line under the trails, as on a stage
           if (span && ky - gy > 8) {
             ctx.fillStyle = st.upper ? '#888' : rgba(theme.line2 || '#30343e', 1);
