@@ -466,6 +466,8 @@ class ChipEngine extends EventTarget {
     this.node.port.postMessage({ cmd: 'feed', port: ch.port2 }, [ch.port2]);
     this.worker.onmessage = (e) => this.onWorker(e.data);
     this.worker.onerror = (e) => this.fail(e.message || 'Player error');
+    // a new worker: the snapshots again, if they are wanted
+    if (this.regsUsers && this.regsUsers.size) this.worker.postMessage({ cmd: 'regs', on: true });
   }
 
   // A file that never finished loading may have the engine stuck (it runs synchronously in
@@ -493,10 +495,17 @@ class ChipEngine extends EventTarget {
     }
   }
 
-  // SID / AY view: register snapshots from the worker while it is open
-  setRegs(on) {
-    if (this.worker) this.worker.postMessage({ cmd: 'regs', on });
-    if (!on) {
+  // Register snapshots from the worker while someone wants them: the SID / AY view ('view'),
+  // visualizer plugins that follow the voices ('ext', extPlugins.syncVoices)
+  useRegs(who, on) {
+    this.regsUsers ||= new Set();
+    const was = this.regsUsers.size > 0;
+    if (on) this.regsUsers.add(who);
+    else this.regsUsers.delete(who);
+    const now = this.regsUsers.size > 0;
+    if (now === was) return;
+    if (this.worker) this.worker.postMessage({ cmd: 'regs', on: now });
+    if (!now) {
       sidView.clear();
       ayView.clear();
     }
@@ -8603,7 +8612,7 @@ const sidView = {
     v.classList.remove('is-empty', 'pv-live');
     if (!this.on) {
       this.on = true;
-      chip.setRegs(true);
+      chip.useRegs('view', true);
     }
     this.kick();
   },
@@ -8614,7 +8623,7 @@ const sidView = {
   },
 
   stop() {
-    if (this.on) chip.setRegs(false);
+    if (this.on) chip.useRegs('view', false);
     this.on = false;
     this.built = ''; // the AY view may use the page next
     cancelAnimationFrame(this.raf);
@@ -8974,6 +8983,77 @@ const AY = {
 
 const ayHz = (hz) => (!isFinite(hz) || hz <= 0 ? '—' : hz >= 10000 ? `${(hz / 1000).toFixed(1)} kHz` : hz >= 100 ? `${Math.round(hz)} Hz` : `${hz.toFixed(1)} Hz`);
 const ayMHz = (clock) => `${(clock / 1e6).toFixed(clock % 1000 ? 4 : 2)} MHz`;
+
+// ---------------------------------------------------------------------------
+// The voices of the chip music that is heard, for visualizer plugins (host.onVoices,
+// extPlugins.syncVoices): SID and AY from the register snapshots at the time heard. null when
+// no such music plays. A voice: { chip, ch, note (MIDI number with its fraction; null without
+// a pitch), level 0..1 (the SID's envelope as sidView follows it, the AY's volume or envelope),
+// gate, noise, wave (SID: 'tri' | 'saw' | 'pulse' | 'noise' joined by '+'; AY: 'tone' |
+// 'noise' | 'tone+noise' | 'env'), muted }
+// ---------------------------------------------------------------------------
+function chipVoices() {
+  const midi = (hz) => (hz > 0 ? 69 + 12 * Math.log2(hz / 440) : null);
+  const base = { gen: chip._gen, paused: !!chip.paused };
+  if (sidView.applies()) {
+    const snap = sidView.current();
+    if (!snap) return { ...base, kind: 'sid', chips: 0, models: [], voices: [] };
+    const info = (chip.meta && chip.meta.info) || {};
+    const clock = info.clockUsed === 'NTSC' ? 1022727 : 985248;
+    const sids = Math.max(1, snap.regs.length / 32);
+    const models = Array.from({ length: sids }, (_, s) => ((info.chips && (info.chips[s] || info.chips[0])) || {}).model || '6581');
+    const voices = [];
+    for (let v = 0; v < sids * 3; v++) {
+      const s = (v / 3) | 0;
+      const b = s * 32 + (v % 3) * 7;
+      const R = snap.regs;
+      const ctrl = R[b + 4];
+      const freq = R[b] | (R[b + 1] << 8);
+      const waves = SV.waves.filter(([bit]) => ctrl & bit).map(([, n]) => n.toLowerCase());
+      const muted = chip.sidMuted(s, v % 3);
+      const env = (sidView.env[v] || { lvl: 0 }).lvl;
+      voices.push({
+        chip: s,
+        ch: v % 3,
+        note: freq ? midi((freq * clock) / 16777216) : null,
+        // the test bit (8) or no waveform: silent
+        level: muted || ctrl & 8 || !waves.length ? 0 : env,
+        gate: !!(ctrl & 1),
+        noise: waves.length === 1 && waves[0] === 'noise',
+        wave: waves.join('+'),
+        muted
+      });
+    }
+    return { ...base, kind: 'sid', chips: sids, models, voices };
+  }
+  if (ayView.applies()) {
+    const snap = ayView.current();
+    if (!snap) return { ...base, kind: 'ay', chips: 0, models: [], voices: [] };
+    const n = Math.max(1, snap.regs.length / 20);
+    const models = [];
+    const voices = [];
+    for (let c = 0; c < n; c++) {
+      const st = ayView.parse(snap.regs.subarray(c * 20, c * 20 + 20));
+      models.push(st.ym ? 'YM2149' : 'AY-3-8910');
+      st.ch.forEach((v, i) => {
+        const muted = chip.sidMuted(c, i);
+        const sounds = v.tone || v.noise;
+        voices.push({
+          chip: c,
+          ch: i,
+          note: v.tone && v.period ? midi(st.clock / (16 * v.period)) : null,
+          level: muted || !sounds ? 0 : v.lvl,
+          gate: sounds && v.lvl > 0,
+          noise: v.noise && !v.tone,
+          wave: v.envOn ? 'env' : v.tone && v.noise ? 'tone+noise' : v.tone ? 'tone' : v.noise ? 'noise' : '',
+          muted
+        });
+      });
+    }
+    return { ...base, kind: 'ay', chips: n, models, voices };
+  }
+  return null;
+}
 
 const ayView = Object.assign(Object.create(sidView), {
   on: false,

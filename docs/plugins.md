@@ -9,7 +9,7 @@ page is `src/renderer/ext-boot.js`.
 
 Each plugin has a folder `plugins/<id>/`:
 
-- `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (1; 2 for a theme with `"layout": "hifi"`, which needs ModMelo 1.7.5),
+- `plugin.json`: id, name, type (`input`, `output`, `visualizer`, `other`), version, api (1; 2 for a theme with `"layout": "hifi"`, which needs ModMelo 1.7.5; 3 for a visualizer that uses `host.onVoices`, which needs the version after 1.7.5),
   author, license, homepage, description (`{ en, cs, … }`), `main` (its code) and optionally
   `vendor` (a library put before it; the ES module `export` lines are taken out; a `LICENSE`
   next to it is published too).
@@ -65,7 +65,29 @@ ModMelo.register({
 `host`: `id`, `mode` (`view` | `settings`), `lang`, `theme` (the player's colours: accent, bg,
 panel, line, text, …), `appVersion`, `root`, `settings` (a copy), `set(patch)`,
 `onSettings(fn)` (returns a function that stops it), `openSettings()`, `audio`, `t({ en, cs })`,
-`ui.form(root, fields)`.
+`ui.form(root, fields)`, `onVoices(fn)` (API 3, below).
+
+### The voices of chip music (API 3)
+
+`host.onVoices(fn)` (returns a function that stops it) gives the voices of the chip music that
+is heard, about 30 times a second, straight from the chip's registers (SID: sidplayfp; AY /
+YM: the AY, PT3, YM, SNDH and other AY players). While a plugin asks for them the worker sends
+register snapshots (`chip.useRegs`); `chipVoices()` in renderer.js reads the one of the time
+heard, and `extPlugins.syncVoices` sends it. `fn(frame)`; `frame` is `null` when no such music
+plays (another format, nothing), else:
+
+```js
+{ kind: 'sid' | 'ay', chips: 1, models: ['6581'] /* or 'AY-3-8910', 'YM2149' */, gen, paused,
+  voices: [ { chip: 0, ch: 0,
+    note: 64.02,   // MIDI number with its fraction (slides, vibrato); null without a pitch
+    level: 0.8,    // 0..1: the SID's envelope (followed from gate and ADSR), the AY's volume or envelope
+    gate: true, noise: false, muted: false,
+    wave: 'pulse'  // SID: tri | saw | pulse | noise, joined by '+'; AY: tone | noise | tone+noise | env
+  } ] }
+```
+
+`gen` changes with each song (or subsong). While paused the same frame comes about once a
+second.
 
 Fields: `heading`, `select` (`options`), `toggle`, `range` (`min`, `max`, `step`, `format(v)`),
 `color`; each may have `hint`, `show(settings)` (shown only when true) and `apply(value)` (more
@@ -135,6 +157,11 @@ Output plugins need a part of the API of their own.
 - `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
   into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
   font exception (TOPAZ-LICENSE.txt).
+- `keyboard` (Chip Keyboard): the notes of SID and AY music on piano keyboards (`host.onVoices`,
+  API 3), a keyboard per chip, per voice or one for all; each voice lights its key in its colour
+  as bright as its level and leaves a trail above the keys at its exact pitch (a new note starts
+  a bar of its own, a slide goes on smoothly). Modern, retro 8-bit and neon looks; C64 and ZX
+  Spectrum colours by the chip. Canvas 2D, no libraries.
 - `terrain` (Wave Terrain): ModMelo's own 3D visualizer in WebGL 2. A grid of points and lines
   whose height is the spectrum over time (a 256 × 256 texture used as a ring, the newest row at
   the front), with waves of its own; glow by additive blending. Eight variants; a named variant

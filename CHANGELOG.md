@@ -11,6 +11,11 @@
 - **Visualizer plugins as panels.** An imported visualizer (audioMotion, Wave Terrain) can be a panel of the
   Visualizer, next to the spectrum or in its place, in the order you choose. The gear in its corner opens its
   settings, the button below moves it into a window of its own and back. It runs only while you see it.
+- **Chip Keyboard**, a new visualizer among the external plugins: the notes of SID and AY music (C64, ZX Spectrum,
+  Amstrad CPC, Atari ST…) on piano keyboards. Each voice lights its key in a colour of its own, as bright as it
+  sounds, and leaves a trail above the keys at its exact pitch, so slides and vibrato show. A keyboard per chip,
+  per voice or one for all; modern, retro 8-bit or neon. The notes come straight from the chip's registers:
+  visualizer plugins can now follow the voices of chip music (plugin API 3).
 - **Panel sizes of your own.** Drag the border between two graphs, or the one before the VU meter, to share the
   space differently; a double click on a border brings the sizes back.
 

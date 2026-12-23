@@ -10,6 +10,7 @@
   let B = null; // what the player gives: id, mode, lang, theme, settings, sampleRate, strings, app
   const post = (type, data) => parent.postMessage(Object.assign({ mm: 1, type }, data || {}), '*');
   const subs = new Set();
+  const voiceSubs = new Set(); // host.onVoices
   let settings = {};
   let def = null;
   let audio = null;
@@ -106,6 +107,10 @@
       fire();
     } else if (d.type === 'audio' && d.port) {
       d.port.onmessage = (m) => { if (audio) audio.push(m.data.data, m.data.right); };
+    } else if (d.type === 'voices') {
+      for (const f of voiceSubs) {
+        try { f(d.frame || null); } catch (e) { console.error(e); }
+      }
     } else if (d.type === 'worker' && d.msg) {
       engine.onmessage(d.msg);
     }
@@ -220,12 +225,21 @@
     onSettings(f) { subs.add(f); return () => subs.delete(f); },
     openSettings() { post('openSettings'); },
     get audio() { return ensureAudio(); },
+    // The voices of the chip music that plays (SID, AY), about 30 times a second: f(frame), frame
+    // null when no such music plays (API 3). Returns a function that stops it.
+    onVoices(f) {
+      voiceSubs.add(f);
+      if (voiceSubs.size === 1) post('voices', { on: true });
+      return () => {
+        if (voiceSubs.delete(f) && !voiceSubs.size) post('voices', { on: false });
+      };
+    },
     t: txt,
     ui: { form }
   };
 
   window.ModMelo = {
-    apiVersion: 1,
+    apiVersion: 3,
     register(d) {
       if (def || !d) return;
       def = d;

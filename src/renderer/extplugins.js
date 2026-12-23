@@ -43,9 +43,10 @@
 */
 const EXT_INDEX = 'https://sampl.cz/modmelo/plugins/index.html';
 const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
-// 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js, ModMelo 1.7.5). A plugin of a
-// newer API stays on the list but is not imported (ext.tooNew).
-const EXT_API = 2;
+// 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js, ModMelo 1.7.5); 3: the voices
+// of chip music for visualizers (host.onVoices, syncVoices). A plugin of a newer API stays on the
+// list but is not imported (ext.tooNew).
+const EXT_API = 3;
 const extCodeKey = (id) => `modmelo.ext.${id}`;
 const EXT_ICON_GEAR =
   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -505,6 +506,39 @@ const extPlugins = {
     return worker;
   },
 
+  // ------------------------------------------------------------------ voices
+  // A visualizer that asked for the voices of chip music (host.onVoices) gets them about 30
+  // times a second (chipVoices in renderer.js), while it is open; the worker sends the chip's
+  // registers only while someone wants them. The loop runs on the clock of a plugin window
+  // when there is one, so it keeps going while the player's own window is hidden.
+  syncVoices() {
+    const want = Object.values(this.wins).some((p) => p.voices);
+    chip.useRegs('ext', want);
+    if (want && !this.voicesTimer) this.voicesTick();
+  },
+
+  voicesTick() {
+    this.voicesTimer = 0;
+    const subs = Object.values(this.wins).filter((p) => p.voices && p.frame && p.frame.contentWindow);
+    if (!subs.length) return;
+    let frame = null;
+    try {
+      frame = chipVoices();
+    } catch (err) {
+      console.warn('voices', err);
+    }
+    const key = frame ? `${frame.kind}|${frame.paused}` : 'none';
+    for (const p of subs) {
+      // nothing new while paused or with no chip music: sent once, then only on a change
+      if ((!frame || frame.paused) && p.voicesSent === key && performance.now() - (p.voicesAt || 0) < 1000) continue;
+      p.voicesSent = key;
+      p.voicesAt = performance.now();
+      p.frame.contentWindow.postMessage({ mm: 1, type: 'voices', frame }, '*');
+    }
+    const win = (subs.find((p) => p.w && !p.w.closed) || {}).w || window;
+    this.voicesTimer = atReducedRate(() => this.voicesTick(), win);
+  },
+
   // ------------------------------------------------------------------ panels
   // The visualizer plugins imported, for the Visualizer screen's panels (vizPanels)
   visualizers() {
@@ -794,6 +828,11 @@ const extPlugins = {
         if (o !== p && o.id === p.id && o.frame && o.frame.contentWindow) o.frame.contentWindow.postMessage({ mm: 1, type: 'settings', settings }, '*');
       }
     } else if (d.type === 'openSettings') this.openSettings(p.id);
+    else if (d.type === 'voices') {
+      p.voices = !!d.on;
+      p.voicesSent = undefined;
+      this.syncVoices();
+    }
     else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
   },
 
@@ -884,6 +923,10 @@ const extPlugins = {
   closed(p, keepOn = false) {
     if (this.wins[p.key] !== p) return;
     this.untap(p);
+    if (p.voices) {
+      p.voices = false;
+      setTimeout(() => this.syncVoices());
+    }
     if (p.listener) window.removeEventListener('message', p.listener);
     const { [p.key]: _gone, ...rest } = this.wins;
     this.wins = rest;
