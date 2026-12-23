@@ -78,6 +78,7 @@ are `EXT_API_SINCE` in `src/renderer/extplugins.js`:
 | 2 | 1.7.5 | themes with `"layout": "hifi"` |
 | 3 | 1.7.6 | `host.onVoices`, the voices of chip music |
 | 4 | 1.7.7 | plugins on Windows (the runtime was blocked there before) |
+| 5 | 1.7.8 | the voices of tracker modules too (`kind: 'mod'`) |
 
 A player imports only plugins of its own level or lower; one of a higher level stays on the
 list with "Needs ModMelo 1.7.7 or newer" (the build adds that version to the list as `modmelo`,
@@ -107,6 +108,12 @@ plays (another format, nothing), else:
     wave: 'pulse'  // SID: tri | saw | pulse | noise, joined by '+'; AY: tone | noise | tone+noise | env
   } ] }
 ```
+
+From API 5 a tracker module (MOD, XM, S3M, IT…, any of its players) gives `kind: 'mod'`, one
+"chip" (`models`: the format, e.g. `'ProTracker MOD (M.K.)'`) and a voice per channel
+(`modVoices` in renderer.js): `note` is the whole note its pattern gave it (no slides or
+vibrato), `level` the channel's VU, `wave` the instrument's or sample's name (or `#7`),
+`used` whether the channel has played a note yet in this song, `noise` false.
 
 `gen` changes with each song (or subsong). While paused the same frame comes about once a
 second.

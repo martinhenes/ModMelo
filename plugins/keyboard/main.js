@@ -4,6 +4,8 @@
    key it plays in a colour of its own, as bright as it sounds, and leaves a trail above the
    keys that follows its exact pitch (slides and vibrato show as they are). The notes come from
    the chip's registers (host.onVoices, plugin API 3), not from the sound, so they are exact.
+   Tracker modules (MOD, XM, S3M, IT…, plugin API 5): a channel is a voice, its note the one
+   its pattern gave it; only the channels that have played show.
    Licence: GPL-2.0-or-later (as ModMelo).
    ========================================================================== */
 (function () {
@@ -41,7 +43,7 @@
     },
     {
       key: 'palette', type: 'select', label: L('Voice colours', 'Barvy hlasů'),
-      hint: L('By the chip: C64 colours for the SID, ZX Spectrum colours for the AY', 'Podle čipu: barvy C64 pro SID, barvy ZX Spectra pro AY'),
+      hint: L('By the chip: C64 colours for the SID, ZX Spectrum colours for the AY, vivid for modules', 'Podle čipu: barvy C64 pro SID, barvy ZX Spectra pro AY, výrazné pro moduly'),
       options: [
         opt('auto', 'By the chip', 'Podle čipu'), opt('vivid', 'Vivid', 'Výrazné'), opt('c64', 'Commodore 64', 'Commodore 64'),
         opt('zx', 'ZX Spectrum', 'ZX Spectrum'), opt('pastel', 'Pastel', 'Pastelové'), opt('accent', "The player's colour", 'Barva přehrávače')
@@ -49,7 +51,7 @@
     },
     {
       key: 'layout', type: 'select', label: L('Keyboards', 'Klávesnice'),
-      options: [opt('chip', 'One for each chip', 'Jedna pro každý čip'), opt('voice', 'One for each voice', 'Jedna pro každý hlas'), opt('one', 'One for all voices', 'Jedna pro všechny hlasy')]
+      options: [opt('chip', 'One for each chip (a module: one)', 'Jedna pro každý čip (modul: jedna)'), opt('voice', 'One for each voice (up to 8)', 'Jedna pro každý hlas (nejvýš 8)'), opt('one', 'One for all voices', 'Jedna pro všechny hlasy')]
     },
     {
       key: 'range', type: 'select', label: L('Range', 'Rozsah'),
@@ -114,6 +116,8 @@
       let gen = -1; // the song they belong to
       let lo = 36, hi = 95; // the range shown (auto)
       const hist = []; // per voice: [{ t, n (exact note), a (level) }], oldest first
+      // the voices shown: all of a chip; of a module the channels that have played a note
+      const shown = () => (frame ? frame.voices.map((v, i) => (frame.kind !== 'mod' || v.used ? i : -1)).filter((i) => i >= 0) : []);
       let clock = 0; // time of the trails: stands while the music is paused
       let lastNow = performance.now();
       // the trails' time goes on at each frame drawn and each frame of voices that comes
@@ -320,9 +324,10 @@
       // ---- the voices' boxes: number, note, waveform; lit while the voice sounds
       function boxes(x, y, w, h, st, cols, fg) {
         const vs = frame ? frame.voices : [];
-        if (!vs.length) return;
+        const ids = shown();
+        if (!ids.length) return;
         const chips = frame.chips || 1;
-        const per = Math.ceil(vs.length / chips);
+        const per = Math.ceil(ids.length / chips);
         const gapChip = 14;
         const cw = (w - gapChip * (chips - 1)) / chips;
         const label = h > 40 ? 14 : 0;
@@ -333,14 +338,14 @@
             ctx.fillStyle = fg;
             ctx.font = st.font;
             ctx.textAlign = 'center';
-            const name = `${frame.kind === 'ay' ? (frame.models[c] || 'AY') : 'SID'} ${chips > 1 ? c + 1 : ''}`.trim();
+            const name = frame.kind === 'mod' ? frame.models[0] || 'Module' : `${frame.kind === 'ay' ? (frame.models[c] || 'AY') : 'SID'} ${chips > 1 ? c + 1 : ''}`.trim();
             const model = frame.kind === 'sid' && frame.models[c] ? ` · ${frame.models[c]}` : '';
             const t = name + model;
             ctx.fillText(st.upper ? t.toUpperCase() : t, cx + cw / 2, y + 6);
           }
           const bw = cw / per;
           for (let i = 0; i < per; i++) {
-            const vi = c * per + i;
+            const vi = ids[c * per + i];
             const v = vs[vi];
             if (!v) continue;
             const bx = cx + i * bw + 2;
@@ -363,16 +368,20 @@
             // its level as a bar along the bottom
             ctx.fillStyle = rgba(col, v.muted ? 0.2 : 0.85);
             ctx.fillRect(bx + 3, by + bh - 4, Math.max(0, (bw - 10) * v.level), 2);
-            const text = [
-              String(vi + 1),
-              v.muted ? '—' : v.noise ? (st.upper ? 'NOISE' : 'noise') : v.note != null && sounds ? noteName(Math.round(v.note)) : '···',
-              bw > 110 && !v.noise ? v.wave || '' : ''
-            ].filter(Boolean).join('  ');
+            const note = v.muted ? '—' : v.noise ? (st.upper ? 'NOISE' : 'noise') : v.note != null && sounds ? noteName(Math.round(v.note)) : '···';
+            const text = (bw < 46 ? [note] : [String(vi + 1), note, bw > 110 && !v.noise ? v.wave || '' : '']).filter(Boolean).join('  ');
             ctx.fillStyle = sounds ? col : fg;
             ctx.globalAlpha = v.muted ? 0.4 : 1;
             ctx.font = st.font;
             ctx.textAlign = 'center';
-            ctx.fillText(st.upper ? text.toUpperCase() : text, bx + (bw - 4) / 2, by + (bh - 3) / 2);
+            // a long instrument name: cut to the box
+            let t = st.upper ? text.toUpperCase() : text;
+            const room = bw - 14;
+            if (ctx.measureText(t).width > room) {
+              while (t.length > 1 && ctx.measureText(`${t}…`).width > room) t = t.slice(0, -1);
+              t = `${t.trimEnd()}…`;
+            }
+            ctx.fillText(t, bx + (bw - 4) / 2, by + (bh - 3) / 2);
             ctx.globalAlpha = 1;
           }
         }
@@ -386,13 +395,14 @@
 
       // ---- the groups of voices, each with its keyboard
       function groups() {
-        const vs = frame ? frame.voices : [];
+        const ids = shown();
         const chips = (frame && frame.chips) || 1;
-        if (!vs.length) return [{ voices: [] }];
-        if (S.layout === 'one') return [{ voices: vs.map((_, i) => i) }];
-        if (S.layout === 'voice') return vs.map((_, i) => ({ voices: [i] }));
-        const per = Math.ceil(vs.length / chips);
-        return Array.from({ length: chips }, (_, c) => ({ voices: vs.map((_, i) => i).filter((i) => Math.floor(i / per) === c) }));
+        if (!ids.length) return [{ voices: [] }];
+        // a keyboard per voice up to 8 of them; more share one
+        if (S.layout === 'voice' && ids.length <= 8) return ids.map((i) => ({ voices: [i] }));
+        if (S.layout !== 'chip' || chips < 2) return [{ voices: ids }];
+        const per = Math.ceil(frame.voices.length / chips);
+        return Array.from({ length: chips }, (_, c) => ({ voices: ids.filter((i) => Math.floor(i / per) === c) }));
       }
 
       function draw() {
@@ -405,7 +415,7 @@
         ctx.fillRect(0, 0, W, H);
 
         const pad = Math.max(6, Math.min(16, W * 0.02));
-        const boxH = S.boxes && frame && frame.voices.length ? Math.min(58, Math.max(30, H * 0.14)) : 0;
+        const boxH = S.boxes && shown().length ? Math.min(58, Math.max(30, H * 0.14)) : 0;
         const areaH = H - pad * 2 - (boxH ? boxH + pad : 0);
         const gs = groups();
         const gGap = gs.length > 1 ? Math.max(6, pad * 0.8) : 0;
@@ -434,7 +444,7 @@
         if (noVoices || !frame || !frame.voices.length) {
           const msg = noVoices
             ? host.t(L('This plugin needs a newer ModMelo.', 'Tento plugin potřebuje novější ModMelo.'))
-            : host.t(L('Play SID or AY music (C64, ZX Spectrum, Amstrad CPC, Atari ST…): its notes light up here.', 'Pusťte hudbu pro SID nebo AY (C64, ZX Spectrum, Amstrad CPC, Atari ST…): její noty se tu rozsvítí.'));
+            : host.t(L('Play SID or AY music (C64, ZX Spectrum, Amstrad CPC, Atari ST…) or a tracker module (MOD, XM, S3M, IT): its notes light up here.', 'Pusťte hudbu pro SID nebo AY (C64, ZX Spectrum, Amstrad CPC, Atari ST…) nebo modul z trackeru (MOD, XM, S3M, IT): její noty se tu rozsvítí.'));
           ctx.fillStyle = st.text || theme.text2 || '#a3a8b4';
           ctx.font = st.font;
           ctx.textAlign = 'center';

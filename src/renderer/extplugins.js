@@ -46,13 +46,14 @@ const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // The plugin API, and the ModMelo that brought each level: a plugin's "api" says the oldest
 // ModMelo it works in. 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js); 3: the
 // voices of chip music for visualizers (host.onVoices, syncVoices); 4: plugins on Windows (the
-// runtime was blocked there up to 1.7.6). A release that changes something a plugin relies on,
+// runtime was blocked there up to 1.7.6); 5: the voices of tracker modules too (kind 'mod',
+// modVoices in renderer.js). A release that changes something a plugin relies on,
 // a fix included, adds a level here. A plugin of a newer API stays on the list but is not
 // imported (ext.needs). scripts/build-plugins.mjs reads this table: the plugin page shows the
 // version, and the list gives it with each plugin ("modmelo"), for a player that does not know
 // that API level yet.
-const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7' };
-const EXT_API = 4;
+const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8' };
+const EXT_API = 5;
 const extCodeKey = (id) => `modmelo.ext.${id}`;
 const EXT_ICON_GEAR =
   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -533,6 +534,7 @@ const extPlugins = {
   syncVoices() {
     const want = Object.values(this.wins).some((p) => p.voices);
     chip.useRegs('ext', want);
+    modVoices.use(want); // a tracker module: its notes from the patterns
     if (want && !this.voicesTimer) this.voicesTick();
   },
 

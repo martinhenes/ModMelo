@@ -7225,7 +7225,8 @@ const toDb = (x) => (x > 1e-6 ? 20 * Math.log10(x) : -120);
 // "Smooth animations" on, the Analyzer and Pattern screens use the full display rate.
 // The tracker worklet reports position and channel VU every N audio blocks of 128 frames:
 // ~60x a second for the smooth pattern view, ~15x elsewhere (time and seek bar only).
-const trackerPosRate = () => (state.view === 'pattern' ? 6 : 24);
+// Positions ~60 a second while the pattern view or a plugin that follows the voices needs them
+const trackerPosRate = () => (state.view === 'pattern' || modVoices.want ? 6 : 24);
 
 function vizFrame(now) {
   viz.raf = 0;
@@ -9113,7 +9114,122 @@ const ayMHz = (clock) => `${(clock / 1e6).toFixed(clock % 1000 ? 4 : 2)} MHz`;
 // gate, noise, wave (SID: 'tri' | 'saw' | 'pulse' | 'noise' joined by '+'; AY: 'tone' |
 // 'noise' | 'tone+noise' | 'env'), muted }
 // ---------------------------------------------------------------------------
+// Voices of a tracker module for visualizer plugins (chipVoices, kind 'mod'): each channel's
+// note is the last one its pattern gave it (the rows between two positions read too), its level
+// the engine's channel VU, both at what is heard now (positions queued by their audio time, as
+// the pattern view does). The pitch is the note's: slides and vibrato do not show.
+const MOD_NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const modVoices = {
+  want: false,
+  q: [], // positions { ct, order, pattern, row, vu }, oldest first
+  gen: -1,
+  ch: [], // per channel { note, ins, used }
+  last: null, // the position read up to: { order, row }
+
+  use(on) {
+    if (on === this.want) return;
+    this.want = on;
+    this.q = [];
+    tracker.post('posRate', { val: trackerPosRate() });
+  },
+
+  onPosition() {
+    if (!this.want || media !== tracker || !tracker.pos) return;
+    const p = tracker.pos;
+    this.q.push({ ct: p.ct, order: p.order, pattern: p.pattern, row: p.row, vu: p.vu });
+    if (this.q.length > 240) this.q.splice(0, this.q.length - 240);
+  },
+
+  // The position coming out of the speakers now
+  heard() {
+    const q = this.q;
+    if (!q.length) return null;
+    const c = viz.ctx;
+    let now = c ? c.currentTime - (c.outputLatency || 0) - (c.baseLatency || 0) : Infinity;
+    const ts = c && c.getOutputTimestamp ? c.getOutputTimestamp() : null;
+    if (ts && ts.contextTime > 0) now = ts.contextTime;
+    let i = q.length - 1;
+    while (i > 0 && q[i].ct > now) i--;
+    const e = q[i];
+    if (i > 1) q.splice(0, i - 1); // the older ones are done
+    return e;
+  },
+
+  // One row: the notes and instruments it gives the channels ("C-5 01 .. A0F", "===" off)
+  apply(rows, r) {
+    const row = rows && rows[r];
+    if (!row) return;
+    row.forEach((cell, c) => {
+      const text = String((cell && cell[0]) || '');
+      const st = (this.ch[c] ||= { note: null, ins: 0, used: false });
+      const m = /^([A-G])([-#])(\d)/.exec(text);
+      if (m) {
+        st.note = m[3] * 12 + MOD_NOTE[m[1]] + (m[2] === '#' ? 1 : 0);
+        st.used = true;
+      } else if (/^(===|\^\^\^)/.test(text)) st.note = null;
+      const ins = parseInt(text.slice(4, 7), 10);
+      if (ins > 0) st.ins = ins;
+    });
+  },
+
+  // Read the rows from the last position to e; false while its pattern is not here yet
+  advance(e) {
+    const rows = tracker.patterns.get(e.pattern);
+    if (!rows) {
+      tracker.getPattern(e.pattern);
+      return false;
+    }
+    const l = this.last;
+    let from = e.row;
+    if (l && l.order === e.order && e.row > l.row && e.row - l.row <= 32) from = l.row + 1;
+    else if (l && e.order !== l.order && e.row <= 8) from = 0; // the next pattern: its first rows
+    else if (l && l.order === e.order && l.row === e.row) return true;
+    for (let r = from; r <= e.row; r++) this.apply(rows, r);
+    this.last = { order: e.order, row: e.row };
+    // the next pattern, ready before it plays
+    const next = tracker.meta && tracker.meta.orders ? tracker.meta.orders[e.order + 1] : undefined;
+    if (next != null && next >= 0 && next < 0xfe) tracker.getPattern(next);
+    return true;
+  },
+
+  frame() {
+    const meta = tracker.meta;
+    if (!meta) return null;
+    const gen = tracker._patGen;
+    if (gen !== this.gen) {
+      this.gen = gen;
+      this.ch = [];
+      this.last = null;
+      this.q = [];
+    }
+    const e = this.heard();
+    if (e) this.advance(e);
+    const n = meta.channels ? meta.channels.length : 0;
+    const names = meta.instruments && meta.instruments.some((x) => x && x.trim()) ? meta.instruments : meta.samples || [];
+    const voices = [];
+    for (let c = 0; c < n; c++) {
+      const st = this.ch[c] || { note: null, ins: 0, used: false };
+      const muted = patternView.muted.has(c);
+      const vu = e && e.vu ? Math.max(e.vu[c * 2] || 0, e.vu[c * 2 + 1] || 0) : 0;
+      voices.push({
+        chip: 0,
+        ch: c,
+        note: st.note,
+        level: muted || tracker.paused ? 0 : Math.min(1, vu ** 0.75),
+        gate: st.note != null,
+        noise: false,
+        wave: st.ins ? String(names[st.ins - 1] || '').trim() || `#${st.ins}` : '',
+        used: st.used,
+        muted
+      });
+    }
+    const model = meta.typeLong || String(meta.type || 'MOD').toUpperCase();
+    return { gen, paused: !!tracker.paused, kind: 'mod', chips: 1, models: [model], voices };
+  }
+};
+
 function chipVoices() {
+  if (media === tracker) return modVoices.frame();
   const midi = (hz) => (hz > 0 ? 69 + 12 * Math.log2(hz / 440) : null);
   const base = { gen: chip._gen, paused: !!chip.paused };
   if (sidView.applies()) {
@@ -12652,7 +12768,10 @@ function bindEvents() {
   on('waiting', () => setLoading(true));
   on('canplay', () => setLoading(false));
   on('ended', onEnded);
-  on('position', () => patternView.onPosition());
+  on('position', () => {
+    patternView.onPosition();
+    modVoices.onPosition();
+  });
   for (const el of new Set([audio, streamAudio])) el.addEventListener('error', () => {
     if (media !== el || !el.getAttribute('src') || hls) return;
     if (streamLost()) return; // a stream that played: its connection dropped

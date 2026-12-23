@@ -239,7 +239,7 @@
   };
 
   window.ModMelo = {
-    apiVersion: 4,
+    apiVersion: 5,
     register(d) {
       if (def || !d) return;
       def = d;
