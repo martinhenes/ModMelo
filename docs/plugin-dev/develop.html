@@ -317,10 +317,18 @@ to update to.</p>
 <p class="note">Use the lowest level that has what your plugin needs. Import from files works from ModMelo 1.7.9.</p>
 
 <h2 id="publish">Publishing</h2>
-<p>The list in the player is built from the <a href="https://github.com/martinhenes/ModMelo/tree/main/plugins">plugins folder</a>
-of ModMelo's source: open a pull request with your plugin in <code>plugins/&lt;id&gt;/</code> (its <code>plugin.json</code>, its code, a
-<code>LICENSE</code> of a library it uses and a few screenshots), or write to the author. Once it is in, it is on this page and
-in every player, which checks each download against the list.</p>
+<p><b><a href="share/">Share it</a></b>: send the same files you import (the plugin's <code>.zip</code>, or <code>plugin.json</code> with its
+code) and 1 to 6 pictures of it at work. The package is checked and put together as the player does it, the pictures are cut
+down to the sizes the list shows (up to 800 × 600 on the card, 1920 × 1200 when opened), and once it has been looked at the
+plugin is on this page and in every player, marked <b>shared</b>. <code>plugin.json</code> needs an <code>id</code> of its own,
+<code>name</code>, <code>version</code>, <code>api</code>, <code>author</code>, <code>license</code>, and <code>summary</code> and
+<code>description</code> at least in English.</p>
+<p>The first time you get a <b>key</b> for your plugin's id: keep it. A new version is the same plugin with a higher
+<code>version</code>, sent with that key; the published version stays until the new one has been looked at, and then the players
+offer Update.</p>
+<p>A plugin can also become one of ModMelo's own: open a pull request with it in <code>plugins/&lt;id&gt;/</code> of the
+<a href="https://github.com/martinhenes/ModMelo/tree/main/plugins">source</a> (its <code>plugin.json</code>, its code, a
+<code>LICENSE</code> of a library it uses and a few screenshots), or write to the author. Every player checks each download against the list.</p>
 </main>
 </body>
 </html>

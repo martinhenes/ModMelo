@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Share a plugin.** Plugins → External plugins → Your own plugin has a link to sampl.cz/modmelo/plugins/share,
+  where a plugin is sent with one to six pictures of it; once it has been looked at, it is on the plugin list,
+  and the player marks it "Shared · from the community".
+
 ## 1.7.11 – 24 December 2026
 
 ### New

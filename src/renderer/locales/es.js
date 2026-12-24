@@ -1149,6 +1149,8 @@ I18N.add('es', {
   "ext.devGuide": "Cómo hacer un plugin",
   "ext.own": "Importar desde archivos…",
   "ext.ownTag": "Tuyo · desde tus archivos",
+  "ext.share": "Compártelo en sampl.cz",
+  "ext.sharedTag": "Compartido · de la comunidad",
   "ext.ownBad": "Esto no es un plugin de ModMelo: {err}",
   "ext.ownMissing": "Falta {file}: elígelo junto con plugin.json",
   "ext.ownDone": "«{name}» importado desde tus archivos",

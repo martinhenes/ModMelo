@@ -8,6 +8,10 @@
 // A plugin's "api" says the oldest ModMelo it works in (EXT_API_SINCE in src/renderer/extplugins.js,
 // read here; the page shows it on the plugin's card). It must be MIN_API or more: up to 1.7.6
 // the plugins did not run on Windows, and an older player would import them all the same.
+// Shared plugins (sent on sampl.cz/modmelo/plugins/share/, approved there) are not built here:
+// the service behind that page (sampl.cz: modmelo/plugins/upload/) serves this index.html with
+// them added, their cards where each section has <!--shared:<type>--> (keep the card markup of
+// cards() and its cardOf() in step) and their entries in the JSON.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -167,18 +171,21 @@ const html = `<!doctype html>
   .dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 7px; }
   .dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .35); cursor: pointer; transition: background .2s, transform .2s; }
   .dots button.on { background: var(--accent); transform: scale(1.25); }
+  .plugin .tag-shared { font: 600 10.5px/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); border: 1px solid rgba(45, 212, 191, .35); border-radius: 5px; padding: 2px 6px; vertical-align: 2px; }
+  .share { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
   .none { color: var(--muted); font-size: 13.5px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 14px; }
 </style>
 </head>
 <body>
 <main>
 <h1>ModMelo plugins</h1>
-<p class="lead">External plugins for <a href="../">ModMelo</a>. In the player: <b>Plugins → External plugins</b>, then <b>Import</b>. Each plugin runs in a window of its own, apart from the rest of the player. Make your own: <a href="develop.html">Plugin development</a>.</p>
+<p class="lead">External plugins for <a href="../">ModMelo</a>. In the player: <b>Plugins → External plugins</b>, then <b>Import</b>. Each plugin runs in a window of its own, apart from the rest of the player. Make your own: <a href="develop.html">Plugin development</a>, and <a href="share/">share it</a> here.</p>
 <nav class="tabs" role="tablist">${SECTIONS.map(([type, title]) => {
   const n = list.filter((p) => p.type === type).length;
   return `<a href="#${type}" role="tab" data-tab="${type}">${esc(title)}${n ? ` <span>${n}</span>` : ''}</a>`;
 }).join('')}</nav>
-${SECTIONS.map(([type, title, hint]) => `<section class="sec" id="${type}" role="tabpanel"><h2>${esc(title)}</h2>\n<p class="hint">${esc(hint)}</p>\n${cards(type)}</section>`).join('\n')}
+${SECTIONS.map(([type, title, hint]) => `<section class="sec" id="${type}" role="tabpanel"><h2>${esc(title)}</h2>\n<p class="hint">${esc(hint)}</p>\n${cards(type)}<!--shared:${type}--></section>`).join('\n')}
+<p class="share">Made a plugin? <a href="share/">Share it</a>: once it has been looked at, it is listed here and in the player, marked <b>shared</b>.</p>
 </main>
 <script>
   // the kinds of plugins as tabs (the address keeps the one shown: #visualizer); without

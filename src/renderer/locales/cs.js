@@ -1134,6 +1134,8 @@ I18N.add('cs', {
   "ext.devGuide": "Jak udělat plugin",
   "ext.own": "Importovat ze souborů…",
   "ext.ownTag": "Vlastní · z vašich souborů",
+  "ext.share": "Sdílet na sampl.cz",
+  "ext.sharedTag": "Sdílený · od komunity",
   "ext.ownBad": "Tohle není plugin pro ModMelo: {err}",
   "ext.ownMissing": "Chybí {file}: vyberte ho spolu s plugin.json",
   "ext.ownDone": "„{name}“ naimportován z vašich souborů",

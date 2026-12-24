@@ -1149,6 +1149,8 @@ I18N.add('hu', {
   "ext.devGuide": "Hogyan készíts bővítményt",
   "ext.own": "Importálás fájlokból…",
   "ext.ownTag": "Saját · a fájljaidból",
+  "ext.share": "Megosztás a sampl.cz-n",
+  "ext.sharedTag": "Megosztott · a közösségtől",
   "ext.ownBad": "Ez nem ModMelo-bővítmény: {err}",
   "ext.ownMissing": "Hiányzik: {file}; válaszd ki a plugin.json-nal együtt",
   "ext.ownDone": "„{name}” importálva a fájljaidból",

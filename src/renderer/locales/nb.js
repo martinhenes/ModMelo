@@ -1152,6 +1152,8 @@ I18N.add('nb', {
   "ext.devGuide": "Slik lager du et tillegg",
   "ext.own": "Importer fra filer…",
   "ext.ownTag": "Eget · fra filene dine",
+  "ext.share": "Del det på sampl.cz",
+  "ext.sharedTag": "Delt · fra fellesskapet",
   "ext.ownBad": "Dette er ikke et ModMelo-tillegg: {err}",
   "ext.ownMissing": "{file} mangler: velg den sammen med plugin.json",
   "ext.ownDone": "«{name}» importert fra filene dine",

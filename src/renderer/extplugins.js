@@ -43,6 +43,8 @@
 */
 const EXT_INDEX = 'https://sampl.cz/modmelo/plugins/index.html';
 const EXT_DEV_GUIDE = 'https://sampl.cz/modmelo/plugins/develop.html';
+// Where a developer shares a plugin: approved there, it joins the list marked "shared"
+const EXT_SHARE = 'https://sampl.cz/modmelo/plugins/share/';
 const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // The plugin API, and the ModMelo that brought each level: a plugin's "api" says the oldest
 // ModMelo it works in. 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js); 3: the
@@ -155,6 +157,8 @@ const extPlugins = {
         formatName: p.formatName ? String(p.formatName) : '',
         // a theme with a layout of its own, built into the player (amiga.js)
         layout: ['amiga', 'hifi'].includes(p.layout) ? p.layout : '',
+        // shared on sampl.cz by its author (and looked at there), not one of ModMelo's own
+        shared: p.shared === true,
         src,
         sha256: p.sha256.toLowerCase()
       });
@@ -246,7 +250,8 @@ const extPlugins = {
     const fmts = (rec && rec.formats) || p.formats || [];
     if (p.type === 'input' && fmts.length) meta.push(esc(T('ext.formats', { list: fmts.map((x) => x.toUpperCase()).join(', ') })));
     if (rec && rec.local) meta.push(`<span class="ext-own-tag">${esc(T('ext.ownTag'))}</span>`);
-    else if (p.gone) meta.push(esc(T('ext.notListed')));
+    else if ((listed && listed.shared) || (rec && rec.shared)) meta.push(`<span class="ext-shared-tag">${esc(T('ext.sharedTag'))}</span>`);
+    if (!(rec && rec.local) && p.gone) meta.push(esc(T('ext.notListed')));
     let act = '';
     const why = !p.gone && this.blocked(listed || p);
     if (!rec && why) {
@@ -280,6 +285,10 @@ const extPlugins = {
     $('#extDevGuide').addEventListener('click', (e) => {
       e.preventDefault();
       extOpenUrl(EXT_DEV_GUIDE);
+    });
+    $('#extShare').addEventListener('click', (e) => {
+      e.preventDefault();
+      extOpenUrl(EXT_SHARE);
     });
     $('#extSource').addEventListener('click', (e) => {
       e.preventDefault();
@@ -373,6 +382,7 @@ const extPlugins = {
         formats: entry.formats,
         formatName: entry.formatName,
         layout: entry.layout,
+        shared: entry.shared,
         // an input plugin is on once imported: its files play at once; a theme too (the one
         // that was on goes off)
         enabled: old ? old.enabled : entry.type === 'input' || entry.type === 'theme',

@@ -1152,6 +1152,8 @@ I18N.add('sv', {
   "ext.devGuide": "Hur man gör ett tillägg",
   "ext.own": "Importera från filer…",
   "ext.ownTag": "Eget · från dina filer",
+  "ext.share": "Dela det på sampl.cz",
+  "ext.sharedTag": "Delat · från gemenskapen",
   "ext.ownBad": "Det här är inget ModMelo-tillägg: {err}",
   "ext.ownMissing": "{file} saknas: välj den tillsammans med plugin.json",
   "ext.ownDone": "”{name}” importerat från dina filer",

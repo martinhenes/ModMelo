@@ -41,6 +41,18 @@ id="modmelo-plugins">`, with each file's sha256) for the player. Push the sampl.
 the page is live. A new version of a plugin: raise `version`, build, push; the player offers
 Update.
 
+## Shared plugins
+
+Developers share a plugin on https://sampl.cz/modmelo/plugins/share/ (the player links it from Your own
+plugin: "Share it on sampl.cz"): the package as Import from files takes it, plus 1–6 pictures. The service
+behind it is in the sampl.cz repository (`modmelo/plugins/upload/`, its README has the install): it checks the
+package and puts it together as the build does (`validate.js`; keep its `API_SINCE` in step with
+`EXT_API_SINCE`), reads the pictures again with sharp into the two sizes of the list (800 × 600 and
+1920 × 1200, JPEG, no metadata), and keeps the plugin until it is approved on `share/#admin` (the playlists'
+admin key). Approved plugins are added to `index.html` as the service serves it: cards where the build leaves
+`<!--shared:<type>-->`, entries with `"shared": true` (the player shows "Shared · from the community"), files
+under `shared/<submission>/`. A new version of a shared plugin needs the key its sender got with the first one.
+
 ## How a plugin runs
 
 - It runs in a window of its own (on Android over the player), or a visualizer as a panel of the

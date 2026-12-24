@@ -1149,6 +1149,8 @@ I18N.add('el', {
   "ext.devGuide": "Πώς φτιάχνεται ένα πρόσθετο",
   "ext.own": "Εισαγωγή από αρχεία…",
   "ext.ownTag": "Δικό σας · από τα αρχεία σας",
+  "ext.share": "Κοινοποίηση στο sampl.cz",
+  "ext.sharedTag": "Κοινόχρηστο · από την κοινότητα",
   "ext.ownBad": "Αυτό δεν είναι πρόσθετο του ModMelo: {err}",
   "ext.ownMissing": "Λείπει το {file}: επιλέξτε το μαζί με το plugin.json",
   "ext.ownDone": "Το «{name}» εισήχθη από τα αρχεία σας",
