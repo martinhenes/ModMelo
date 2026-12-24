@@ -7,7 +7,7 @@
                        notFound: [...] }
   A track names the archive its file comes from (archive) and is downloaded through that
   archive (its allowed hosts), so the playlist host only serves the lists.
-  Lists people shared (ModMelo's "Export for sharing", uploaded at sampl.cz/modmelo/playlist/upload/,
+  Lists people shared (ModMelo's "Export for sharing", added at sampl.cz/modmelo/playlists/,
   checked there) are in the same index, with ids "u-…" and `shared: true`.
 
   Beside them, live lists read from the charts of Remix64 (remix64.com) each time they are

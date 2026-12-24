@@ -2083,12 +2083,12 @@ function toggleFavorite() {
 
 // ---------------------------------------------------------------------------
 // Sharing a playlist: the songs on screen that come from an archive are written to a JSON file
-// that the upload page on sampl.cz (SHARE_URL) takes and, once it has checked it, publishes as
+// that the playlists page on sampl.cz (SHARE_URL, its Add playlist dialog) takes and, once it has checked it, publishes as
 // an online playlist. Only the archive's address of a song goes in: a local file (a path, a
 // content:// URI, a file of the web version) is left out, even when it was downloaded from an
 // archive and still knows where from (track.remote). The same song twice is written once.
 // ---------------------------------------------------------------------------
-const SHARE_URL = 'https://sampl.cz/modmelo/playlist/upload/';
+const SHARE_URL = 'https://sampl.cz/modmelo/playlists/#add';
 const SHARE_FORMAT = 'modmelo-playlist';
 
 // { archiveId, url, fileName } of a song an archive has, or null (a local file, a stream)
