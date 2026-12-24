@@ -19,6 +19,10 @@
 - **Music that played silently with the volume bar up** (seen on Android): a fade-in that never finished – its
   play came back late, another action stopped it, or the system held the app's timers – left the sound at
   zero until the bar was touched. The player now brings the sound back to the bar's volume by itself.
+- **Android: short gaps every few minutes on some phones** (seen on a Xiaomi with Android 14): the audio
+  watchdog took an output that stops for a moment now and then to save power for a clock running too slow,
+  and started the audio afresh again and again, which did not help. A slow clock is now only acted on when it
+  is steadily slow (a wrong sample rate); music that runs too fast is handled as before.
 
 ## 1.7.10 – 23 December 2026
 

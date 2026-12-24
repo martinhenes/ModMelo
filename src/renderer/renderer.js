@@ -7128,10 +7128,43 @@ function vizEnsure() {
 // ---------------------------------------------------------------------------
 const CLOCK_WINDOW = 6; // seconds measured
 const CLOCK_TOL = 0.03; // 3 % off: far more than any clock drift, far less than 44.1 vs 48 kHz
+// A clock that runs fast is always acted on (the music speeds up: the deep buffer over
+// Bluetooth, a wrong rate). A slow one only when it is steadily slow, as a wrong rate makes
+// it (44.1 instead of 48 kHz: 0.919× all the time): over SLOW_SPAN seconds, each of its
+// SLOW_PARTS parts slow and all within SLOW_SPREAD of each other. A clock that is slow by
+// fits and starts – the output stopping now and then for a moment, as some phones do to save
+// power (seen on a Xiaomi, Android 14: 0.70–0.97× in 6 s, the speakers' clock along with it)
+// – is not mended by a fresh start: the page was loaded again every few minutes for nothing.
+const SLOW_SPAN = 30;
+const SLOW_PARTS = 5;
+const SLOW_SPREAD = 0.006;
+
+// samples: [{ p: real time s, c: context time s }] in order, no gaps. The rate when the clock
+// is steadily slow over the last SLOW_SPAN seconds, 0 when it is not, null while too little
+// has been measured to tell.
+function clockSteadilySlow(samples) {
+  const last = samples[samples.length - 1];
+  if (!last || last.p - samples[0].p < SLOW_SPAN) return null;
+  // the sample nearest to a moment
+  const at = (t) => samples.reduce((a, b) => (Math.abs(b.p - t) < Math.abs(a.p - t) ? b : a));
+  const start = last.p - SLOW_SPAN;
+  const rates = [];
+  for (let i = 0; i < SLOW_PARTS; i++) {
+    const a = at(start + (SLOW_SPAN * i) / SLOW_PARTS);
+    const b = at(start + (SLOW_SPAN * (i + 1)) / SLOW_PARTS);
+    if (b.p - a.p < 1) return 0;
+    rates.push((b.c - a.c) / (b.p - a.p));
+  }
+  if (rates.some((r) => r >= 1 - CLOCK_TOL) || Math.max(...rates) - Math.min(...rates) > SLOW_SPREAD) return 0;
+  const a = at(start);
+  return (last.c - a.c) / (last.p - a.p);
+}
 const RESUME_KEY = 'modmelo-resume';
 const clockWatch = {
   samples: [],
+  long: [], // the last SLOW_SPAN seconds and a little, for a slow clock
   bad: 0,
+  slowNoted: 0,
   timer: 0,
 
   get on() {
@@ -7150,6 +7183,7 @@ const clockWatch = {
 
   reset() {
     this.samples = [];
+    this.long = [];
     this.bad = 0;
   },
 
@@ -7197,18 +7231,36 @@ const clockWatch = {
     const h = this.samples;
     // a gap (the page was frozen, a seek, a new song) says nothing about the rate
     const last = h[h.length - 1];
-    if (last && (s.p - last.p > 10 || s.c < last.c)) h.length = 0;
+    if (last && (s.p - last.p > 10 || s.c < last.c)) {
+      h.length = 0;
+      this.long = [];
+    }
     h.push(s);
     while (h.length > 2 && s.p - h[1].p >= CLOCK_WINDOW) h.shift();
+    const lg = this.long;
+    lg.push(s);
+    while (lg.length > 2 && s.p - lg[1].p >= SLOW_SPAN + 2) lg.shift();
     const first = h[0];
     if (s.p - first.p < CLOCK_WINDOW) return;
-    const rate = (s.c - first.c) / (s.p - first.p);
+    let rate = (s.c - first.c) / (s.p - first.p);
     if (Math.abs(rate - 1) <= CLOCK_TOL) {
       this.bad = 0;
       return;
     }
-    // twice in a row (12 s) before anything is done
-    if (++this.bad < 2) return;
+    if (rate < 1) {
+      // slow: only when it is steadily so (a wrong rate), not by fits and starts
+      this.bad = 0;
+      const steady = clockSteadilySlow(lg);
+      if (steady === null) return; // measured too briefly yet
+      if (!steady) {
+        if (performance.now() - this.slowNoted > 60000) {
+          this.slowNoted = performance.now();
+          audioDiag.event(`watchdog: clock at ${rate.toFixed(3)}× by fits and starts, left alone`);
+        }
+        return;
+      }
+      rate = steady;
+    } else if (++this.bad < 2) return; // fast: twice in a row (12 s) before anything is done
     console.warn(`audio clock runs at ${rate.toFixed(3)}× real time`);
     audioDiag.event(`watchdog: clock at ${rate.toFixed(3)}×, restarting the audio`);
     this.reset();
