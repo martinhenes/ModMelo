@@ -1,14 +1,17 @@
 'use strict';
 /*
   ModMelo online playlists, published on sampl.cz/modmelo/playlist/:
-    index.json       { version, playlists: [{ id, title, description, count, source: { name, url }, updated, file }] }
-    <file>.json      { version, id, title, description, source, updated,
+    index.json       { version, playlists: [{ id, title, description, count, source: { name, url }, updated, file, art }] }
+    <file>.json      { version, id, title, description, source, updated, art,
                        tracks: [{ rank, title, artist, group, platform, votes, length, archive, url, fileName, size }],
                        notFound: [...] }
   A track names the archive its file comes from (archive) and is downloaded through that
   archive (its allowed hosts), so the playlist host only serves the lists.
   Lists people shared (ModMelo's "Export for sharing", added at sampl.cz/modmelo/playlists/,
   checked there) are in the same index, with ids "u-…" and `shared: true`.
+  art: the list's picture (an https image, a square from sampl.cz/modmelo/playlist/art/), given
+  to every song of the list that has no cover of its own (a track's own "art" goes first): the
+  player shows it in the rows, Now playing and the system's media controls.
 
   Beside them, live lists read from the charts of Remix64 (remix64.com) each time they are
   opened: the C64 and Amiga remixes voted best of all time (top 100) and of the last 30 days.
@@ -17,6 +20,9 @@
 */
 const { decode, text } = require('../html');
 const BASE = 'https://sampl.cz/modmelo/playlist/';
+
+// Only an https picture: the player puts it into style attributes and the media controls
+const httpsArt = (a) => (typeof a === 'string' && /^https:\/\/[^'"()\s]+$/.test(a) ? a : '');
 
 const ARCHIVE_NAMES = { modland: 'Modland', hvsc: 'HVSC', sceneorg: 'Scene.org', modarchive: 'Modarchive', aminet: 'Aminet', amigaremix: 'Amiga Remix', kwed: 'KWED', cztunes: 'CZ tunes' };
 
@@ -144,8 +150,9 @@ module.exports = {
     if (!meta) return { entries: [], page: 1, pages: 1 };
     const pl = await ctx.fetchJson(BASE + encodeURIComponent(meta.file));
     const tracks = Array.isArray(pl && pl.tracks) ? pl.tracks : [];
+    const art = httpsArt(pl && pl.art) || httpsArt(meta.art);
     return {
-      playlist: { id: meta.id, title: pl.title || meta.title, description: pl.description || '', source: pl.source || null, updated: pl.updated || '' },
+      playlist: { id: meta.id, title: pl.title || meta.title, description: pl.description || '', source: pl.source || null, updated: pl.updated || '', ...(art ? { art } : {}) },
       entries: tracks
         .filter((t) => t && t.url && t.archive)
         .map((t) => ({
@@ -158,6 +165,7 @@ module.exports = {
           size: Number(t.size) || null,
           // Downloaded through the archive that has the file
           archiveId: t.archive,
+          ...(httpsArt(t.art) || art ? { art: httpsArt(t.art) || art } : {}),
           info: [t.rank ? `#${t.rank}` : '', t.votes ? `${t.votes} votes` : '', t.group, ARCHIVE_NAMES[t.archive] || t.archive].filter(Boolean).join(' · ')
         })),
       page: 1,

@@ -7,6 +7,9 @@
 - **Share a plugin.** Plugins → External plugins → Your own plugin has a link to sampl.cz/modmelo/plugins/share,
   where a plugin is sent with one to six pictures of it; once it has been looked at, it is on the plugin list,
   and the player marks it "Shared · from the community".
+- **Online playlists with a picture.** A playlist on sampl.cz can have a picture (added with it, or later by the
+  admin); every song of the list shows it in the playlist, in Now playing and in the system's media controls,
+  unless the song has a cover of its own.
 
 ## 1.7.11 – 24 December 2026
 

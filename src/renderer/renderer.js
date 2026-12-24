@@ -1468,7 +1468,9 @@ async function refreshOnlinePlaylist(id) {
     target = { id, name: pl.title, tracks: [] };
     state.playlists.push(target);
   }
-  const changed = trackSnapshot(tracks).map(trackKey).join('\n') !== target.tracks.map(trackKey).join('\n');
+  // the songs, or only the list's picture they carry (added or changed later)
+  const sig = (t) => `${trackKey(t)}\t${t.art || ''}`;
+  const changed = trackSnapshot(tracks).map(sig).join('\n') !== target.tracks.map(sig).join('\n');
   target.name = pl.title;
   target.online = { id: pl.id, updated: pl.updated || '', description: pl.description || '', source: pl.source || null };
   if (changed) {
@@ -4560,7 +4562,7 @@ async function playPlaylistParam(id, key) {
   }
   const tracks = (Array.isArray(pl && pl.tracks) ? pl.tracks : [])
     .filter((t) => t && typeof t.url === 'string' && (t.archive || t.archiveId))
-    .map((t) => remoteTrack({ archiveId: t.archiveId || t.archive, url: t.url, fileName: t.fileName, title: t.title, artist: t.artist }));
+    .map((t) => remoteTrack({ archiveId: t.archiveId || t.archive, url: t.url, fileName: t.fileName, title: t.title, artist: t.artist, art: artOf(t) || artOf(pl) }));
   if (!tracks.length) return toast(T('pls.onlineErr'), 'error');
   if (playlistDirty() && !(await ask(T('pls.confirmDiscard')))) return;
   if (!currentStation && !isLoose()) stopPlayback();
