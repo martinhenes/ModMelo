@@ -1165,5 +1165,7 @@ I18N.add('en', {
   "ext.formats": "Formats: {list}",
   "ext.missing": "The plugin for this format is off or not imported (Plugins → External plugins).",
   "ext.type.theme": "Themes",
-  "ext.type.themeHint": "The look of the whole player, one at a time"
+  "ext.type.themeHint": "The look of the whole player, one at a time",
+  "xmas.greeting": "Merry Christmas!",
+  "xmas.dismiss": "Put away until next Christmas"
 });

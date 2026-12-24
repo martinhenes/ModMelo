@@ -1143,5 +1143,7 @@ I18N.add('de', {
   "ext.formats": "Formate: {list}",
   "ext.missing": "Das Plugin für dieses Format ist aus oder nicht importiert (Plugins → Externe Plugins).",
   "ext.type.theme": "Designs",
-  "ext.type.themeHint": "Das Aussehen des ganzen Players, jeweils eines"
+  "ext.type.themeHint": "Das Aussehen des ganzen Players, jeweils eines",
+  "xmas.greeting": "Frohe Weihnachten!",
+  "xmas.dismiss": "Bis nächste Weihnachten wegräumen"
 });

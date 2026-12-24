@@ -12842,6 +12842,262 @@ const turrican = {
   }
 };
 
+// Easter egg (24–26 December by the device's own date, every year): a string of lights hangs
+// from the player bar's top line, snow falls for a minute and melts on that line, and a small
+// "Merry Christmas" note stands at its right end for a few seconds (again at each start). A click
+// on a bulb brings the note and some snow back; the note's × puts it all away until next Christmas (settings.xmasOff,
+// the year). Only the bulbs and the note take clicks; none of it is in the mini player or the
+// thin bar. For a look on other days: ?xmas in the address (web) or modmeloXmas() in the console
+// (modmeloXmas(false): off, modmeloXmas(null): by the date again)
+const XMAS_GAP = 46; // px between the bulbs
+const XMAS_DIP = 5; // px the wire sags between its hooks
+const XMAS_SNOW_MS = 60000; // the first snowfall
+const XMAS_MORE_MS = 20000; // more after a click on a bulb
+const XMAS_NOTE_MS = 12000;
+const XMAS_COLORS = ['var(--accent)', '#ffcf3f', '#ff4d5e', '#2fd58f'];
+const isXmasDay = (d) => d.getMonth() === 11 && d.getDate() >= 24 && d.getDate() <= 26;
+const XMAS_TREE = '<svg class="xmas-tree" viewBox="0 0 20 22" aria-hidden="true">' +
+  '<path fill="#2fb36f" d="M10 3 15 9.5h-2.6L17 15h-3l4 4.5H2l4-4.5H3l4.6-5.5H5z"/>' +
+  '<rect x="8.6" y="19.5" width="2.8" height="2.5" fill="#9a6a3c"/>' +
+  '<path fill="#ffcf3f" d="m10 .2.9 1.9 2 .2-1.5 1.3.5 2-1.9-1.1-1.9 1.1.5-2L7.1 2.3l2-.2z"/>' +
+  '<circle cx="8" cy="12" r="1.1" fill="#ff4d5e"/><circle cx="12.4" cy="16" r="1.1" fill="#ffcf3f"/>' +
+  '<circle cx="11.6" cy="8.6" r="1" fill="var(--accent)"/><circle cx="6.6" cy="17" r="1" fill="var(--accent)"/></svg>';
+
+const xmas = {
+  forced: null, // true / false from ?xmas or modmeloXmas(); null: by the date
+  el: null,
+  lights: null,
+  note: null,
+  canvas: null,
+  flakes: [],
+  snowUntil: 0,
+  raf: 0,
+  noteTimer: 0,
+  width: 0,
+  ro: null,
+
+  init() {
+    try {
+      if (new URL(location.href).searchParams.has('xmas')) this.forced = true;
+    } catch {
+      /* no address to read */
+    }
+    window.modmeloXmas = (on = true) => {
+      this.forced = on === null ? null : !!on;
+      this.check();
+      return this.forced === null ? 'by date' : this.forced;
+    };
+    this.check();
+    setInterval(() => this.check(), 10 * 60000); // into Christmas over midnight, and out of it
+  },
+
+  wanted() {
+    if (this.forced !== null) return this.forced;
+    const d = new Date();
+    return isXmasDay(d) && state.settings.xmasOff !== d.getFullYear();
+  },
+
+  check() {
+    try {
+      const on = this.wanted();
+      if (on && !this.el) this.start();
+      else if (!on && this.el) this.stop();
+    } catch (err) {
+      console.warn('xmas', err); // a decoration: never in the way of the music
+    }
+  },
+
+  start() {
+    const el = document.createElement('div');
+    el.className = 'xmas';
+    el.innerHTML = '<canvas class="xmas-snow"></canvas><svg class="xmas-lights" aria-hidden="true"></svg>' +
+      `<div class="xmas-note" role="status">${XMAS_TREE}<span data-i18n="xmas.greeting">${esc(T('xmas.greeting'))}</span>` +
+      `<button class="icon-btn xmas-x" type="button" data-i18n-title="xmas.dismiss" title="${esc(T('xmas.dismiss'))}" aria-label="${esc(T('xmas.dismiss'))}"><svg><use href="#i-x"/></svg></button></div>`;
+    document.body.appendChild(el);
+    this.el = el;
+    this.lights = el.querySelector('.xmas-lights');
+    this.note = el.querySelector('.xmas-note');
+    this.canvas = el.querySelector('.xmas-snow');
+    this.width = 0;
+    this.lights.addEventListener('click', (e) => {
+      const b = e.target instanceof Element && e.target.closest('.xmas-bulb');
+      if (!b) return;
+      b.classList.remove('pop');
+      void b.getBoundingClientRect(); // the bounce again on the next click
+      b.classList.add('pop');
+      this.showNote();
+      this.snow(XMAS_MORE_MS);
+    });
+    el.querySelector('.xmas-x').addEventListener('click', () => this.dismiss());
+    this.place = this.place.bind(this);
+    window.addEventListener('resize', this.place);
+    const player = $('.player');
+    if (player && window.ResizeObserver) {
+      this.ro = new ResizeObserver(this.place);
+      this.ro.observe(player);
+    }
+    this.place();
+    this.showNote();
+    this.snow(XMAS_SNOW_MS);
+  },
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    clearTimeout(this.noteTimer);
+    window.removeEventListener('resize', this.place);
+    if (this.ro) this.ro.disconnect();
+    this.ro = null;
+    this.el.remove();
+    this.el = this.lights = this.note = this.canvas = null;
+    this.flakes = [];
+    this.snowUntil = 0;
+  },
+
+  // Until next Christmas (on other days a forced look only goes off)
+  dismiss() {
+    const d = new Date();
+    if (isXmasDay(d)) {
+      state.settings.xmasOff = d.getFullYear();
+      scheduleSave();
+      this.forced = null;
+    } else this.forced = false;
+    this.stop();
+  },
+
+  // The player bar's place, or null when it is not to be seen (the Amiga desktop has none)
+  bar() {
+    const player = $('.player');
+    if (!player || !player.offsetParent || document.documentElement.classList.contains('amiga-desk')) return null;
+    const r = player.getBoundingClientRect();
+    return r.width > 0 && r.top > 40 ? r : null;
+  },
+
+  // The lights along the bar's top line, the note over its right end
+  place() {
+    if (!this.el) return;
+    const r = this.bar();
+    this.lights.style.display = r ? '' : 'none';
+    if (r) {
+      const w = Math.round(r.width);
+      // Inside the bar's top edge, over its padding; where the position bar runs along that edge
+      // (the phone layout) the lights hang just above it instead, and take no clicks there
+      const seek = $('#seekBar');
+      const sr = seek && seek.offsetParent ? seek.getBoundingClientRect() : null;
+      const tight = !!sr && sr.top - r.top < XMAS_DIP + 16;
+      this.el.classList.toggle('tight', tight);
+      const top = tight ? r.top - XMAS_DIP - 13 : r.top;
+      this.lights.style.transform = `translate(${Math.round(r.left)}px, ${Math.round(top)}px)`;
+      if (w !== this.width) this.drawLights(w);
+      this.note.style.right = `${Math.round(innerWidth - r.right + 14)}px`;
+      this.note.style.bottom = `${Math.round(innerHeight - top + (tight ? 6 : 10))}px`;
+    } else {
+      this.note.style.right = '14px';
+      this.note.style.bottom = '14px';
+    }
+  },
+
+  drawLights(w) {
+    this.width = w;
+    const n = Math.max(1, Math.round(w / XMAS_GAP));
+    const g = w / n;
+    let wire = 'M0 0';
+    let bulbs = '';
+    for (let i = 0; i < n; i++) {
+      const x0 = i * g;
+      const cx = x0 + g / 2;
+      wire += `Q${cx.toFixed(1)} ${2 * XMAS_DIP} ${(x0 + g).toFixed(1)} 0`;
+      const c = XMAS_COLORS[i % XMAS_COLORS.length];
+      const y = XMAS_DIP;
+      bulbs += `<g class="xmas-bulb" style="--c:${c};--d:${((i * 0.37) % 1.9).toFixed(2)}s;transform-origin:${cx.toFixed(1)}px ${y}px">` +
+        `<circle class="xmas-hit" cx="${cx.toFixed(1)}" cy="${y + 5}" r="7"/>` +
+        `<circle class="xmas-glow" cx="${cx.toFixed(1)}" cy="${y + 5.5}" r="6.5"/>` +
+        `<rect class="xmas-cap" x="${(cx - 1.6).toFixed(1)}" y="${y - 0.5}" width="3.2" height="2.6" rx=".6"/>` +
+        `<ellipse class="xmas-glass" cx="${cx.toFixed(1)}" cy="${y + 5.2}" rx="2.9" ry="3.8"/></g>`;
+    }
+    this.lights.style.width = `${w}px`; // not the icons' 18 px
+    this.lights.style.height = `${XMAS_DIP + 16}px`;
+    this.lights.setAttribute('viewBox', `0 0 ${w} ${XMAS_DIP + 16}`);
+    this.lights.innerHTML = `<path class="xmas-wire" d="${wire}"/>${bulbs}`;
+  },
+
+  showNote() {
+    this.note.classList.add('show');
+    clearTimeout(this.noteTimer);
+    this.noteTimer = setTimeout(() => this.note && this.note.classList.remove('show'), XMAS_NOTE_MS);
+  },
+
+  // Snow over the window for ms more: it lands on the player bar's top line and melts there
+  snow(ms) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.snowUntil = Math.max(this.snowUntil, performance.now() + ms);
+    this.el.classList.add('twinkle');
+    if (this.raf) return;
+    const cv = this.canvas;
+    const ctx = cv.getContext('2d');
+    // white flakes on a dark theme, icy blue ones on a light one
+    const bg = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g) || [0, 0, 0];
+    const light = 0.2126 * bg[0] + 0.7152 * bg[1] + 0.0722 * bg[2] > 140;
+    const rgb = light ? '120, 160, 210' : '255, 255, 255';
+    let last = performance.now();
+    let w = 0;
+    let h = 0;
+    const frame = (now) => {
+      if (!this.el) return;
+      const dt = Math.min(now - last, 100) / 1000;
+      last = now;
+      const dpr = window.devicePixelRatio || 1;
+      if (w !== innerWidth || h !== innerHeight) {
+        w = innerWidth;
+        h = innerHeight;
+        cv.width = Math.round(w * dpr);
+        cv.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const r = this.bar();
+      const want = Math.round(Math.min(110, Math.max(25, (w * h) / 11000)));
+      if (now < this.snowUntil && this.flakes.length < want && Math.random() < dt * want * 0.35) {
+        const s = 0.8 + Math.random() * 1.8;
+        this.flakes.push({ x: Math.random() * w, y: -4, s, vy: 14 + s * 16 + Math.random() * 10, ph: Math.random() * 6.3, sw: 8 + Math.random() * 18, x0: 0, melt: 0 });
+      }
+      const live = [];
+      for (const f of this.flakes) {
+        if (f.melt) {
+          f.melt -= dt;
+          if (f.melt <= 0) continue;
+        } else {
+          f.y += f.vy * dt;
+          f.ph += dt * 1.3;
+          const x = f.x + Math.sin(f.ph) * f.sw * 0.3;
+          const ground = r && x >= r.left && x <= r.right ? r.top - f.s * 0.6 : h + 8;
+          if (f.y >= ground) {
+            if (ground > h) continue;
+            f.y = ground;
+            f.melt = 2.5 + Math.random() * 2; // seconds on the line
+          }
+        }
+        const x = f.x + Math.sin(f.ph) * f.sw * 0.3;
+        ctx.globalAlpha = f.melt ? Math.min(1, f.melt / 2) * 0.85 : 0.85;
+        ctx.fillStyle = `rgb(${rgb})`;
+        ctx.beginPath();
+        ctx.arc(x, f.y, f.s, 0, 6.2832);
+        ctx.fill();
+        live.push(f);
+      }
+      this.flakes = live;
+      if (!live.length && now >= this.snowUntil) {
+        ctx.clearRect(0, 0, w, h);
+        this.raf = 0;
+        this.el.classList.remove('twinkle');
+        return;
+      }
+      this.raf = requestAnimationFrame(frame);
+    };
+    this.raf = requestAnimationFrame(frame);
+  }
+};
+
 // The Plugins page's tabs: built-in plugins and external ones (extplugins.js)
 function bindPlugTabs() {
   const pick = (tab) => {
@@ -14097,6 +14353,7 @@ async function init() {
   const ask = state.settings.accessAsk;
   if (api.sandboxed && Array.isArray(ask) && ask.length) accessDlg.show(ask);
   playSongParam();
+  xmas.init();
 }
 
 init();

@@ -1161,5 +1161,7 @@ I18N.add('pt', {
   "ext.formats": "Formatos: {list}",
   "ext.missing": "O plugin deste formato está desligado ou não foi importado (Plugins → Plugins externos).",
   "ext.type.theme": "Temas",
-  "ext.type.themeHint": "O aspeto de todo o leitor, um de cada vez"
+  "ext.type.themeHint": "O aspeto de todo o leitor, um de cada vez",
+  "xmas.greeting": "Feliz Natal!",
+  "xmas.dismiss": "Guardar até ao próximo Natal"
 });

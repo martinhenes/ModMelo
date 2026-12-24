@@ -1143,5 +1143,7 @@ I18N.add('fr', {
   "ext.formats": "Formats : {list}",
   "ext.missing": "Le plugin de ce format est désactivé ou n’est pas importé (Plugins → Plugins externes).",
   "ext.type.theme": "Thèmes",
-  "ext.type.themeHint": "L’apparence de tout le lecteur, un à la fois"
+  "ext.type.themeHint": "L’apparence de tout le lecteur, un à la fois",
+  "xmas.greeting": "Joyeux Noël !",
+  "xmas.dismiss": "Ranger jusqu’au prochain Noël"
 });

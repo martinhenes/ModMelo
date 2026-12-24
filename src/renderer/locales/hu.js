@@ -1161,5 +1161,7 @@ I18N.add('hu', {
   "ext.formats": "Formátumok: {list}",
   "ext.missing": "Ennek a formátumnak a bővítménye ki van kapcsolva, vagy nincs importálva (Bővítmények → Külső bővítmények).",
   "ext.type.theme": "Témák",
-  "ext.type.themeHint": "Az egész lejátszó kinézete, egyszerre egy"
+  "ext.type.themeHint": "Az egész lejátszó kinézete, egyszerre egy",
+  "xmas.greeting": "Boldog karácsonyt!",
+  "xmas.dismiss": "Elrakás jövő karácsonyig"
 });

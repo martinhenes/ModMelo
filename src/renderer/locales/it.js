@@ -1161,5 +1161,7 @@ I18N.add('it', {
   "ext.formats": "Formati: {list}",
   "ext.missing": "Il plugin per questo formato è disattivato o non importato (Plugin → Plugin esterni).",
   "ext.type.theme": "Temi",
-  "ext.type.themeHint": "L’aspetto di tutto il lettore, uno alla volta"
+  "ext.type.themeHint": "L’aspetto di tutto il lettore, uno alla volta",
+  "xmas.greeting": "Buon Natale!",
+  "xmas.dismiss": "Metti via fino al prossimo Natale"
 });

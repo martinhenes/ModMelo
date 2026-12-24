@@ -1146,5 +1146,7 @@ I18N.add('cs', {
   "ext.formats": "Formáty: {list}",
   "ext.missing": "Plugin pro tento formát je vypnutý nebo není importovaný (Pluginy → Externí pluginy).",
   "ext.type.theme": "Témata",
-  "ext.type.themeHint": "Vzhled celého přehrávače, vždy jedno"
+  "ext.type.themeHint": "Vzhled celého přehrávače, vždy jedno",
+  "xmas.greeting": "Veselé Vánoce!",
+  "xmas.dismiss": "Schovat do příštích Vánoc"
 });

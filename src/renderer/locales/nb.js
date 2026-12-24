@@ -1164,5 +1164,7 @@ I18N.add('nb', {
   "ext.formats": "Formater: {list}",
   "ext.missing": "Programtillegget for dette formatet er slått av eller ikke importert (Programtillegg → Eksterne programtillegg).",
   "ext.type.theme": "Temaer",
-  "ext.type.themeHint": "Utseendet til hele spilleren, ett om gangen"
+  "ext.type.themeHint": "Utseendet til hele spilleren, ett om gangen",
+  "xmas.greeting": "God jul!",
+  "xmas.dismiss": "Legg bort til neste jul"
 });

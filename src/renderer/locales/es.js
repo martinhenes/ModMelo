@@ -1161,5 +1161,7 @@ I18N.add('es', {
   "ext.formats": "Formatos: {list}",
   "ext.missing": "El plugin de este formato está desactivado o no se ha importado (Plugins → Plugins externos).",
   "ext.type.theme": "Temas",
-  "ext.type.themeHint": "El aspecto de todo el reproductor, uno cada vez"
+  "ext.type.themeHint": "El aspecto de todo el reproductor, uno cada vez",
+  "xmas.greeting": "¡Feliz Navidad!",
+  "xmas.dismiss": "Guardar hasta la próxima Navidad"
 });

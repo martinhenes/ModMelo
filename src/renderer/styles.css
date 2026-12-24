@@ -165,6 +165,48 @@ symbol .f { fill: currentColor; stroke: none; }
 /* Easter egg: the running soldier on the player bar's top line (see turrican) */
 .turrican { position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden; }
 .turrican-man { position: absolute; left: 0; top: 0; background: url("img/turrican.png") no-repeat; image-rendering: pixelated; transform-origin: center; }
+/* Easter egg: Christmas lights on the player bar's top line, snow, a note (see xmas) */
+.xmas { position: fixed; inset: 0; z-index: 850; pointer-events: none; overflow: hidden; }
+body.mini .xmas, body.strip .xmas { display: none; }
+.xmas-snow { position: absolute; inset: 0; width: 100%; height: 100%; }
+.xmas-lights { position: absolute; left: 0; top: 0; overflow: visible; stroke: none; }
+.xmas-wire { fill: none; stroke: var(--text-3); stroke-width: 1.2; opacity: .75; }
+.xmas-bulb { pointer-events: all; cursor: pointer; }
+.xmas.tight .xmas-bulb { pointer-events: none; }
+.xmas-hit { fill: transparent; }
+.xmas-cap { fill: var(--text-3); }
+.xmas-glass { fill: var(--c); }
+.xmas-glow { fill: var(--c); opacity: .22; }
+.xmas-bulb.pop { animation: xmas-pop .5s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  .xmas.twinkle .xmas-glass, .xmas.twinkle .xmas-glow { animation: xmas-twinkle 1.9s ease-in-out var(--d) infinite alternate; }
+}
+@keyframes xmas-twinkle { from { opacity: 1; } to { opacity: .35; } }
+@keyframes xmas-pop { 0% { transform: rotate(0); } 30% { transform: rotate(18deg); } 60% { transform: rotate(-12deg); } 100% { transform: rotate(0); } }
+.xmas-note {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-soft);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition: opacity .4s, transform .4s, visibility 0s .4s;
+}
+.xmas-note.show { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity .4s, transform .4s; }
+.xmas-tree { width: 18px; height: 20px; stroke: none; flex: none; }
+.xmas-tree path, .xmas-tree rect, .xmas-tree circle { stroke: none; }
+.xmas-x { width: 24px; height: 24px; border-radius: 50%; }
+.xmas-x svg { width: 12px; height: 12px; }
 .tb-btn {
   width: 28px;
   height: 28px;

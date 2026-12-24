@@ -1161,5 +1161,7 @@ I18N.add('pl', {
   "ext.formats": "Formaty: {list}",
   "ext.missing": "Wtyczka dla tego formatu jest wyłączona lub nie została zaimportowana (Wtyczki → Wtyczki zewnętrzne).",
   "ext.type.theme": "Motywy",
-  "ext.type.themeHint": "Wygląd całego odtwarzacza, jeden naraz"
+  "ext.type.themeHint": "Wygląd całego odtwarzacza, jeden naraz",
+  "xmas.greeting": "Wesołych Świąt!",
+  "xmas.dismiss": "Schowaj do następnych świąt"
 });

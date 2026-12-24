@@ -1164,5 +1164,7 @@ I18N.add('da', {
   "ext.formats": "Formater: {list}",
   "ext.missing": "Pluginet til dette format er slået fra eller ikke importeret (Plugins → Eksterne plugins).",
   "ext.type.theme": "Temaer",
-  "ext.type.themeHint": "Hele afspillerens udseende, ét ad gangen"
+  "ext.type.themeHint": "Hele afspillerens udseende, ét ad gangen",
+  "xmas.greeting": "Glædelig jul!",
+  "xmas.dismiss": "Gem til næste jul"
 });

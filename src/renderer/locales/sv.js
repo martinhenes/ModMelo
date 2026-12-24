@@ -1164,5 +1164,7 @@ I18N.add('sv', {
   "ext.formats": "Format: {list}",
   "ext.missing": "Tillägget för det här formatet är avstängt eller inte importerat (Tillägg → Externa tillägg).",
   "ext.type.theme": "Teman",
-  "ext.type.themeHint": "Hela spelarens utseende, ett i taget"
+  "ext.type.themeHint": "Hela spelarens utseende, ett i taget",
+  "xmas.greeting": "God jul!",
+  "xmas.dismiss": "Lägg undan till nästa jul"
 });
