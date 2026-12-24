@@ -4482,6 +4482,103 @@ function playLoose(track, queue = null) {
   queueMetadata();
 }
 
+// A song named in the address of the web version (the preview on sampl.cz/modmelo/playlists):
+//   ?song=<https URL of an archive file>[&archive=<archive id>][&title=…][&artist=…]
+// It plays at once, without being added to the playlist. Without archive= every archive is
+// asked whether the address is one of its hosts (only an archive's own files can be played).
+// The parameters leave the address afterwards, so a reload does not start the song again.
+//   ?playlist=<id of an online playlist>[&pk=<preview key>]
+// loads that online playlist and plays it from its first song. With pk (the admin of
+// sampl.cz/modmelo/playlists, for a shared list not published yet) the list is read with the
+// key and loaded as a list of its own, not saved among the online ones.
+const URL_PARAMS = ['song', 'archive', 'title', 'artist', 'playlist', 'pk'];
+// the web version served from the site's /modmelo/ (or a copy of it for testing) reads its own server
+const PLAYLIST_BASE = typeof location !== 'undefined' && location.pathname.startsWith('/modmelo/') ? `${location.origin}/modmelo/playlist/` : 'https://sampl.cz/modmelo/playlist/';
+
+async function playSongParam() {
+  if (api.platform !== 'web') return;
+  let q;
+  try {
+    q = new URL(location.href).searchParams;
+  } catch {
+    return;
+  }
+  const url = q.get('song');
+  const list = q.get('playlist');
+  if (!url && !list) return;
+  try {
+    const clean = new URL(location.href);
+    for (const k of URL_PARAMS) clean.searchParams.delete(k);
+    history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
+  } catch {
+    /* keep the address */
+  }
+  if (!url) return playPlaylistParam(list, q.get('pk'));
+  const fileName = (() => {
+    try {
+      return decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+    } catch {
+      return '';
+    }
+  })();
+  const title = (q.get('title') || '').slice(0, 200) || fileName.replace(/\.[^.]+$/, '') || url;
+  const fail = () => toast(T('err.cantPlay', { name: title }), 'error');
+  if (!/^https:\/\//i.test(url)) return fail();
+  const wanted = q.get('archive');
+  const ids = wanted ? [wanted] : ((await api.archiveList().catch(() => [])) || []).map((a) => a.id).concat('cztunes', 'playlists');
+  const entry = { url, name: title, fileName };
+  setLoading(true);
+  for (const id of [...new Set(ids)]) {
+    const res = await api.archiveGet(id, entry).catch(() => null);
+    if (res && res.error === 'not allowed') continue;
+    setLoading(false);
+    if (!res || !res.ok || !res.tracks || !res.tracks.length) return fail();
+    const track = remoteTrack({ archiveId: id, url, fileName, title, artist: (q.get('artist') || '').slice(0, 200) });
+    adoptFile(track, res.tracks[0]);
+    playLoose(track);
+    return;
+  }
+  setLoading(false);
+  fail();
+}
+
+async function playPlaylistParam(id, key) {
+  if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(id || '')) return toast(T('pls.onlineErr'), 'error');
+  if (!key) {
+    // a published list: the online playlist itself, picked as in the playlist picker
+    await loadSavedPlaylist(ONLINE_PREFIX + id);
+    if (state.activePlaylist === ONLINE_PREFIX + id && state.playlist.length) playTrack(state.playlist[0].id);
+    return;
+  }
+  let pl;
+  try {
+    const res = await fetch(`${PLAYLIST_BASE}${id}.json?preview=${encodeURIComponent(key)}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    pl = await res.json();
+  } catch (err) {
+    return toast(`${T('pls.onlineErr')} (${(err && err.message) || err})`, 'error');
+  }
+  const tracks = (Array.isArray(pl && pl.tracks) ? pl.tracks : [])
+    .filter((t) => t && typeof t.url === 'string' && (t.archive || t.archiveId))
+    .map((t) => remoteTrack({ archiveId: t.archiveId || t.archive, url: t.url, fileName: t.fileName, title: t.title, artist: t.artist }));
+  if (!tracks.length) return toast(T('pls.onlineErr'), 'error');
+  if (playlistDirty() && !(await ask(T('pls.confirmDiscard')))) return;
+  if (!currentStation && !isLoose()) stopPlayback();
+  looseTrack = null;
+  state.playlist = tracks;
+  state.activePlaylist = null;
+  state.settings.randomMix = { id: 'playlists', name: String(pl.title || id).slice(0, 80) };
+  state.currentId = tracks[0].id;
+  state.shuffleDone.clear();
+  state.history = [];
+  state.selected.clear();
+  renderPlaylist();
+  renderPlaylistPicker();
+  scheduleSave();
+  toast(T('pls.loaded', { name: state.settings.randomMix.name }), 'ok');
+  playTrack(tracks[0].id);
+}
+
 // While a song played from an archive plays: download the next one of its list now, so it
 // starts right away when this one ends or the listener skips on
 function prefetchLoose() {
@@ -13947,6 +14044,7 @@ async function init() {
   // Mac App Store build, after an import: ask for the folders of its local songs
   const ask = state.settings.accessAsk;
   if (api.sandboxed && Array.isArray(ask) && ask.length) accessDlg.show(ask);
+  playSongParam();
 }
 
 init();

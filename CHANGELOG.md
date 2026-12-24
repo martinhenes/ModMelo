@@ -10,8 +10,8 @@
   Stereo Mix on Windows, a PipeWire monitor on Linux). Every panel and visualizer plugin follows it; it is only
   shown, never played. The system asks for the microphone once.
 - **Share a playlist.** The arrow by the playlist picker (Export for sharing) saves the playlist's songs from
-  the archives to a file; uploaded on sampl.cz/modmelo/playlist/upload/, it becomes an online playlist everyone
-  can open in ModMelo. Only the archive songs go in: your own files, Android's picked songs and streams never
+  the archives to a file; added on sampl.cz/modmelo/playlists (+ Add playlist), it becomes an online playlist
+  everyone can open in ModMelo. Only the archive songs go in: your own files, Android's picked songs and streams never
   do, and a song twice is written once.
 
 ### Fixed
