@@ -1,6 +1,7 @@
 # ModMelo privacy policy
 
-ModMelo is a free, open-source music player. It has no ads, no analytics and no ModMelo servers.
+ModMelo is a free, open-source music player. It has no ads, no analytics and no user accounts of
+its own. It does not collect, sell or share personal data.
 
 ## Without a Google account
 
@@ -9,7 +10,25 @@ data folder. ModMelo connects to the internet only for what you ask it to do: pl
 radios, showing what a radio is playing, and browsing or downloading from the online archives.
 Those services receive the requests like from any web browser.
 
-## With a Google account (optional sync)
+## Connections to sampl.cz
+
+The author's website sampl.cz serves the list of new versions (the app checks it to offer an
+update; the Google Play version is updated by Google Play instead), the online playlists and the
+list of plugins. These are plain downloads, like opening a web page: no account, nothing about you
+is sent. Sharing a playlist or a plugin happens on the website, only when you choose to.
+
+## Microphone (optional)
+
+The Visualizer can show a microphone or another audio input instead of the music that plays. The
+system asks for the microphone the first time you choose it. The sound is only analysed on your
+device to draw the picture: it is never recorded, stored or sent anywhere.
+
+## Android Auto
+
+In the car, ModMelo shows the song that plays and your playlists, Favorites, radios and archives on
+the car's screen. This stays between your phone and your car.
+
+## With a Google account (optional sync, desktop app)
 
 If you choose **Sign in with Google** (Settings → Account), ModMelo asks Google for:
 
