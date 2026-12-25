@@ -817,6 +817,7 @@ I18N.add('hu', {
   'upd.installed': "A ModMelo {version} telepítve: újraindítás után használható",
   'upd.error': "Nem sikerült új verziót keresni",
   'upd.store': "A frissítéseket a Mac App Store adja",
+  'upd.play': "A frissítéseket a Google Play adja",
   'upd.failed': "A frissítés nem sikerült: {error}",
   'upd.checkFailed': "Nem sikerült új verziót keresni (nincs kapcsolat?)",
   'upd.download': "Letöltés",

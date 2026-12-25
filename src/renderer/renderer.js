@@ -13848,7 +13848,7 @@ const updater = {
     $('#updAuto').checked = !!state.settings.autoUpdate;
     $('#updAutoLabel').textContent = T(k === 'reload' ? 'upd.autoWeb' : 'upd.auto');
     this.renderProgress();
-    if (k === 'store') $('#updState').textContent = T('upd.store');
+    if (k === 'store') $('#updState').textContent = T(api.platform === 'android' ? 'upd.play' : 'upd.store');
     if (this.state === 'error' && this.error) $('#updState').title = this.error;
     else $('#updState').removeAttribute('title');
     const canApply = ['ready', 'installed'].includes(this.state) || (k === 'manual' && this.state === 'available');

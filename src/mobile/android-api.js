@@ -58,7 +58,8 @@ const newerThan = (a, b) => {
 };
 let updateRelease = null;
 const androidUpdate = {
-  kind: async () => 'auto',
+  // the Google Play build updates from the store (SamplPlugin.info: store)
+  kind: async () => ((await Sampl.info().catch(() => ({}))).store ? 'store' : 'auto'),
   whenIdle: true,
   check: async () => {
     let m = await httpGet(`${UPDATE_MANIFEST}?t=${Date.now()}`, 'json');

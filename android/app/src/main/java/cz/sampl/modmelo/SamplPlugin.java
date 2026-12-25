@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.net.Uri;
@@ -724,8 +725,15 @@ public class SamplPlugin extends Plugin {
     public void info(PluginCall call) {
         JSObject ret = new JSObject();
         try {
-            PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), PackageManager.GET_PERMISSIONS);
             ret.put("version", pi.versionName);
+            // the Google Play build may not install anything (src/play/AndroidManifest.xml):
+            // its updates come from the store
+            boolean installs = false;
+            if (pi.requestedPermissions != null) {
+                for (String p : pi.requestedPermissions) if (Manifest.permission.REQUEST_INSTALL_PACKAGES.equals(p)) installs = true;
+            }
+            ret.put("store", !installs);
         } catch (Exception ignored) {}
         ret.put("android", Build.VERSION.RELEASE);
         ret.put("abi", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "");

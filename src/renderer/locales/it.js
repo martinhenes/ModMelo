@@ -817,6 +817,7 @@ I18N.add('it', {
   'upd.installed': "ModMelo {version} è installato: riavvia per usarlo",
   'upd.error': "Impossibile cercare una nuova versione",
   'upd.store': "Gli aggiornamenti arrivano dal Mac App Store",
+  'upd.play': "Gli aggiornamenti arrivano da Google Play",
   'upd.failed': "L'aggiornamento non è riuscito: {error}",
   'upd.checkFailed': "Impossibile cercare una nuova versione (nessuna connessione?)",
   'upd.download': "Scarica",

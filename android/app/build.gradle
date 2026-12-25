@@ -42,6 +42,12 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        // Google Play (npm run android:aab -> bundlePlay): the release without the app's own
+        // updater and its install permissions (src/play/AndroidManifest.xml); Play updates it
+        play {
+            initWith release
+            matchingFallbacks = ['release']
+        }
     }
 }
 
