@@ -6706,6 +6706,77 @@ function renderSelection() {
   $('#abCount').textContent = T('sel.count', { n });
 }
 
+// A letter typed in a list (Archives, Playlist, Radio) goes to the first item starting with it;
+// letters typed quickly one after another (within TYPE_JUMP_MS) to the first starting with
+// all of them; the same letter again to the next item with it. Accents and leading signs
+// ("[", "#", quotes) are left out. In the playlist the item gets selected (Enter plays it), in
+// Archives and Radio marked (Enter opens or plays it, as a click).
+const TYPE_JUMP_MS = 900;
+const typeJump = {
+  typed: '',
+  at: 0,
+  cur: null,
+  norm: (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^[^\p{L}\p{N}]+/u, ''),
+  // the list of the screen shown: [{ el, label, id? }]
+  items() {
+    if (state.view === 'playlist') {
+      return [...document.querySelectorAll('#playlistBody .row')].map((el) => ({ el, id: el.dataset.id, label: (el.querySelector('.r-title .ellip') || el.querySelector('.r-title') || el).textContent }));
+    }
+    if (state.view === 'archives') {
+      return [...document.querySelectorAll('#arEntries .ar-row[data-i]')].map((el) => ({ el, label: (el.querySelector('.ar-name') || el).textContent }));
+    }
+    if (state.view === 'radio') {
+      return [...document.querySelectorAll('#view-radio .rl-item[data-radio]')].map((el) => ({ el, label: (el.querySelector('.rl-name') || el).textContent }));
+    }
+    return null;
+  },
+  key(e) {
+    if (e.key.length !== 1 || !/\p{L}/u.test(e.key)) return false;
+    const list = this.items();
+    if (!list || !list.length) return false;
+    const ch = this.norm(e.key);
+    const now = performance.now();
+    this.typed = now - this.at < TYPE_JUMP_MS ? this.typed + ch : ch;
+    this.at = now;
+    const labels = list.map((x) => this.norm(x.label));
+    const at = this.cur ? list.findIndex((x) => x.el === this.cur) : -1;
+    let hit = -1;
+    if ([...this.typed].every((c) => c === ch)) {
+      // one letter (again and again): the next item with it after the marked one
+      for (let k = 1; k <= list.length && hit < 0; k++) {
+        const i = (at + k) % list.length;
+        if (labels[i].startsWith(ch)) hit = i;
+      }
+    } else {
+      hit = labels.findIndex((l) => l.startsWith(this.typed));
+    }
+    if (hit < 0) return true; // nothing starts so: the letter is still taken (no shortcut)
+    this.mark(list[hit]);
+    return true;
+  },
+  mark(item) {
+    document.querySelectorAll('.kbd-cur').forEach((el) => el.classList.remove('kbd-cur'));
+    this.cur = item.el;
+    if (item.id) {
+      state.selected.clear();
+      state.selected.add(item.id);
+      state.anchorId = item.id;
+      renderSelection();
+    } else {
+      item.el.classList.add('kbd-cur');
+    }
+    item.el.scrollIntoView({ block: 'nearest' });
+  },
+  // Enter in Archives / Radio on the marked row: as a click on it
+  enter() {
+    if (state.view !== 'archives' && state.view !== 'radio') return false;
+    const el = this.cur;
+    if (!el || !el.isConnected || !el.classList.contains('kbd-cur')) return false;
+    el.click();
+    return true;
+  }
+};
+
 function visibleIds() {
   return [...document.querySelectorAll('#playlistBody .row')].map((r) => r.dataset.id);
 }
@@ -14444,7 +14515,8 @@ function bindEvents() {
     addTracks([t], { playFirst: e.submitter && e.submitter.value === 'play' });
   });
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (in the lists – Archives, Playlist, Radio – a letter jumps to the first
+  // item starting with it, see typeJump; the toggles M S R L are Shift+letter there)
   window.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();
     const mod = e.ctrlKey || e.metaKey;
@@ -14493,6 +14565,11 @@ function bindEvents() {
         else setVolume(state.volume - 0.05);
         return;
       case 'Enter': {
+        // a row reached by its letter in Archives / Radio: as a click on it
+        if (typeJump.enter()) {
+          e.preventDefault(); // not also a click on a button that has the focus
+          return;
+        }
         const ids = selectedInOrder();
         if (ids.length) playTrack(ids[0]);
         return;
@@ -14521,6 +14598,8 @@ function bindEvents() {
       changeSubsong(e.key === '.' ? 1 : -1);
     } else if (!mod && /^[1-8]$/.test(e.key)) {
       showView(VIEW_ORDER[Number(e.key) - 1]);
+    } else if (!mod && !e.altKey && !(e.shiftKey && 'msrl'.includes(key)) && typeJump.key(e)) {
+      e.preventDefault();
     } else if (!mod && key === 'm') toggleMute();
     else if (!mod && key === 's') toggleShuffle();
     else if (!mod && key === 'r') cycleRepeat();
