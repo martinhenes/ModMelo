@@ -129,6 +129,40 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     // call rings or is on; the page then pauses ("call") and plays on after it ("callend").
     private AudioManager audio;
     private boolean inCall = false;
+
+    // Audio focus for the sound made with Web Audio (modules, chiptunes). The WebView asks for
+    // focus only for its <audio> elements (MP3, radio); without focus Android Auto takes the
+    // music for stopped and sends no sound to the car after a few seconds, though the song
+    // plays on. Held while such a song plays; when the WebView asks for focus itself (an MP3
+    // starts) this request loses it, which is fine: nothing is paused on a loss.
+    private androidx.media.AudioFocusRequestCompat focusRequest;
+    private boolean focusHeld = false;
+
+    private void holdFocus(boolean want) {
+        if (audio == null) audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null || want == focusHeld) return;
+        if (focusRequest == null) {
+            focusRequest = new androidx.media.AudioFocusRequestCompat.Builder(androidx.media.AudioManagerCompat.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(new androidx.media.AudioAttributesCompat.Builder()
+                    .setUsage(androidx.media.AudioAttributesCompat.USAGE_MEDIA)
+                    .setContentType(androidx.media.AudioAttributesCompat.CONTENT_TYPE_MUSIC)
+                    .build())
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener((change) -> {
+                    android.util.Log.i("ModMelo", "audio focus change " + change);
+                    if (change == AudioManager.AUDIOFOCUS_LOSS) focusHeld = false;
+                }, handler)
+                .build();
+        }
+        if (want) {
+            int r = androidx.media.AudioManagerCompat.requestAudioFocus(audio, focusRequest);
+            focusHeld = r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            android.util.Log.i("ModMelo", "audio focus for Web Audio " + (focusHeld ? "held" : "refused"));
+        } else {
+            androidx.media.AudioManagerCompat.abandonAudioFocusRequest(audio, focusRequest);
+            focusHeld = false;
+        }
+    }
     private Object modeListener;
     private final Runnable modePoll = new Runnable() {
         @Override public void run() {
@@ -241,6 +275,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                 .build());
             if (playing) wakeLock.acquire(6 * 60 * 60 * 1000L);
             else if (wakeLock.isHeld()) wakeLock.release();
+            holdFocus(playing && intent.getBooleanExtra("webaudio", false));
         }
         Notification n = buildNotification();
         handler.removeCallbacks(detach);
@@ -300,6 +335,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
 
     private void stopEverything() {
         handler.removeCallbacks(detach);
+        holdFocus(false);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         foreground = false;
@@ -319,6 +355,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         if (current == this) current = null;
         handler.removeCallbacks(detach);
         unwatchCalls();
+        holdFocus(false);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (session != null) {
             session.setActive(false);
@@ -412,6 +449,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     }
 
     static Bitmap loadArt(String url) {
+        if (url.startsWith("tile:")) return ArtProvider.drawTile(url.substring(5), 512);
         try {
             byte[] data;
             if (url.startsWith("data:")) {
@@ -536,7 +574,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                         .setTitle(t.optString("title", ""))
                         .setSubtitle(t.optString("artist", ""));
                     String art = t.optString("art", "");
-                    String icon = art.isEmpty() ? ArtProvider.badgeUri(this, t.optString("badge", "")) : ArtProvider.iconUri(this, art);
+                    String icon = ArtProvider.uriFor(this, art);
                     if (icon != null) d.setIconUri(android.net.Uri.parse(icon));
                     items.add(new MediaBrowserCompat.MediaItem(d.build(), MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));
                 }
@@ -594,7 +632,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                     .setMediaId(t.optString("id"))
                     .setTitle(title)
                     .setSubtitle(t.optString("subtitle", ""));
-                String icon = ArtProvider.iconUri(this, t.optString("art", ""));
+                String icon = ArtProvider.uriFor(this, t.optString("art", ""));
                 if (icon != null) d.setIconUri(android.net.Uri.parse(icon));
                 items.add(new MediaBrowserCompat.MediaItem(d.build(), t.optBoolean("browsable")
                     ? MediaBrowserCompat.MediaItem.FLAG_BROWSABLE : MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));

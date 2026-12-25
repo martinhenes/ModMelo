@@ -21,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * Also the small pictures of the car's lists (a radio's logo, a song's cover): only https
  * pictures PlaybackService listed (iconUri), loaded when the car first asks for one and kept
- * in the cache's car-icons folder (the newest few hundred).
+ * in the cache's car-icons folder (the newest few hundred), and tiles drawn for what has no
+ * picture (tileUri: the file type and the archive, a radio's initials).
  */
 public class ArtProvider extends ContentProvider {
 
@@ -46,68 +47,92 @@ public class ArtProvider extends ContentProvider {
         }
     }
 
+    /** The content:// URI of a list's picture: an https URL or a "tile:" (drawn here), or null. */
+    static String uriFor(Context ctx, String art) {
+        if (art == null || art.isEmpty()) return null;
+        if (art.startsWith("tile:")) return tileUri(ctx, art.substring(5));
+        return iconUri(ctx, art);
+    }
+
     /**
-     * A tile with initials for a radio without a logo ("<hue>:<initials>", as the Radio screen
-     * draws it), drawn when the car asks for it.
+     * A picture for what has none (a song without a cover, a radio without a logo):
+     * "<from>|<to>|<text colour>|<text>|<small text>", colours as #rrggbb (see carTiles in
+     * renderer.js), drawn when the car asks for it.
      */
-    static String badgeUri(Context ctx, String badge) {
-        int colon = badge == null ? -1 : badge.indexOf(':');
-        if (colon <= 0) return null;
+    static String tileUri(Context ctx, String spec) {
+        if (spec == null || spec.length() > 80 || parseTile(spec) == null) return null;
         try {
-            int hue = Integer.parseInt(badge.substring(0, colon)) % 360;
-            String text = badge.substring(colon + 1);
-            if (text.isEmpty() || text.length() > 4) return null;
-            StringBuilder sb = new StringBuilder("badge-").append(hue).append('-');
-            for (byte b : text.getBytes("UTF-8")) sb.append(String.format("%02x", b));
+            StringBuilder sb = new StringBuilder("tile-");
+            for (byte b : spec.getBytes("UTF-8")) sb.append(String.format("%02x", b));
             return "content://" + ctx.getPackageName() + ".art/" + sb.append(".png");
         } catch (Exception e) {
             return null;
         }
     }
 
-    private static ParcelFileDescriptor badge(String name) throws FileNotFoundException {
+    private static String[] parseTile(String spec) {
+        String[] p = spec.split("\\|", -1);
+        if (p.length != 5) return null;
+        for (int i = 0; i < 3; i++) if (!p[i].matches("#[0-9a-fA-F]{6}")) return null;
+        if (p[3].isEmpty() || p[3].length() > 5 || p[4].length() > 4) return null;
+        return p;
+    }
+
+    /** The tile itself, size x size pixels (null for a spec that is not one). */
+    static Bitmap drawTile(String spec, int size) {
+        String[] p = parseTile(spec);
+        if (p == null) return null;
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        android.graphics.Paint bg = new android.graphics.Paint();
+        bg.setShader(new android.graphics.LinearGradient(0, 0, size, size,
+            android.graphics.Color.parseColor(p[0]), android.graphics.Color.parseColor(p[1]), android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, size, size, bg);
+        int fgColor = android.graphics.Color.parseColor(p[2]);
+        android.graphics.Typeface mono = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        android.graphics.Paint fg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        fg.setColor(fgColor);
+        fg.setTypeface(mono);
+        fg.setTextAlign(android.graphics.Paint.Align.CENTER);
+        String text = p[3];
+        float[] sizes = { 0.46f, 0.46f, 0.40f, 0.31f, 0.25f };
+        fg.setTextSize(size * sizes[Math.min(text.length(), 5) - 1]);
+        boolean sub = !p[4].isEmpty();
+        android.graphics.Rect r = new android.graphics.Rect();
+        fg.getTextBounds(text, 0, text.length(), r);
+        c.drawText(text, size / 2f, size * (sub ? 0.45f : 0.5f) - r.exactCenterY(), fg);
+        if (sub) {
+            android.graphics.Paint sp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            sp.setColor(fgColor);
+            sp.setAlpha(200);
+            sp.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
+            sp.setTextAlign(android.graphics.Paint.Align.CENTER);
+            sp.setTextSize(size * 0.15f);
+            sp.getTextBounds(p[4], 0, p[4].length(), r);
+            c.drawText(p[4], size / 2f, size * 0.80f - r.exactCenterY(), sp);
+        }
+        return b;
+    }
+
+    private static ParcelFileDescriptor tile(String name) throws FileNotFoundException {
         try {
-            String[] parts = name.substring(6, name.length() - 4).split("-");
-            int hue = Integer.parseInt(parts[0]);
-            byte[] bytes = new byte[parts[1].length() / 2];
-            for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) Integer.parseInt(parts[1].substring(i * 2, i * 2 + 2), 16);
-            String text = new String(bytes, "UTF-8");
-            int size = 256;
-            Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas c = new android.graphics.Canvas(b);
-            android.graphics.Paint bg = new android.graphics.Paint();
-            bg.setShader(new android.graphics.LinearGradient(0, 0, size, size,
-                hsl(hue, 0.55f, 0.30f), hsl(hue, 0.60f, 0.14f), android.graphics.Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, size, size, bg);
-            android.graphics.Paint fg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            fg.setColor(hsl(hue, 0.90f, 0.80f));
-            fg.setTextSize(size * 0.38f);
-            fg.setTextAlign(android.graphics.Paint.Align.CENTER);
-            fg.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
-            android.graphics.Rect r = new android.graphics.Rect();
-            fg.getTextBounds(text, 0, text.length(), r);
-            c.drawText(text, size / 2f, size / 2f - r.exactCenterY(), fg);
+            String hex = name.substring(5, name.length() - 4);
+            byte[] bytes = new byte[hex.length() / 2];
+            for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+            Bitmap b = drawTile(new String(bytes, "UTF-8"), 256);
+            if (b == null) throw new FileNotFoundException(name);
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             new Thread(() -> {
                 try (java.io.OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
                     b.compress(Bitmap.CompressFormat.PNG, 100, out);
                 } catch (Exception ignored) {}
-            }, "ModMelo-badge").start();
+            }, "ModMelo-tile").start();
             return pipe[0];
+        } catch (FileNotFoundException e) {
+            throw e;
         } catch (Exception e) {
             throw new FileNotFoundException(name);
         }
-    }
-
-    private static int hsl(float h, float s, float l) {
-        float a = s * Math.min(l, 1 - l);
-        float[] rgb = new float[3];
-        int[] n = { 0, 8, 4 };
-        for (int i = 0; i < 3; i++) {
-            float k = (n[i] + h / 30f) % 12;
-            rgb[i] = l - a * Math.max(-1, Math.min(Math.min(k - 3, 9 - k), 1));
-        }
-        return 0xFF000000 | (Math.round(rgb[0] * 255) << 16) | (Math.round(rgb[1] * 255) << 8) | Math.round(rgb[2] * 255);
     }
 
     private File icon(String name) throws FileNotFoundException {
@@ -167,7 +192,7 @@ public class ArtProvider extends ContentProvider {
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if (!"r".equals(mode)) throw new FileNotFoundException("read only");
         String name = uri.getLastPathSegment();
-        if (name != null && name.matches("badge-\\d{1,3}-[0-9a-f]{2,24}\\.png")) return badge(name);
+        if (name != null && name.matches("tile-[0-9a-f]{2,240}\\.png")) return tile(name);
         if (name != null && name.matches("icon-[0-9a-f]{20}\\.jpg")) {
             return ParcelFileDescriptor.open(icon(name), ParcelFileDescriptor.MODE_READ_ONLY);
         }

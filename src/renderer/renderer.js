@@ -5219,6 +5219,55 @@ function setCover(url) {
   if ((url || '') === coverNow) return;
   coverNow = url || '';
   syncMediaSession();
+  // the system's media controls (macOS, Windows, Linux, the web): a cover found later
+  // (a file's own) replaces the tile
+  if ('mediaSession' in navigator && navigator.mediaSession.metadata && (currentTrack() || currentStation)) {
+    navigator.mediaSession.metadata.artwork = osArtwork(coverNow || nowInfo().art, currentTrack());
+  }
+}
+
+// The artwork for the system's media controls: the cover, or for a song without one the tile
+// with its file type and archive (carTiles), drawn here. On Android the native side draws it.
+const tileArtCache = new Map();
+function osArtwork(art, t) {
+  if (art && /^(https?:|data:)/.test(art)) return [{ src: art, sizes: '512x512' }];
+  if (api.platform === 'android') return [];
+  const tile = tileArt(carTiles.forTrack(t));
+  return tile ? [{ src: tile, sizes: '512x512', type: 'image/jpeg' }] : [];
+}
+
+// "tile:<from>|<to>|<text colour>|<text>|<small text>" as a JPEG data: URL (as ArtProvider.drawTile)
+function tileArt(spec) {
+  if (!spec || !spec.startsWith('tile:')) return '';
+  if (tileArtCache.has(spec)) return tileArtCache.get(spec);
+  const p = spec.slice(5).split('|');
+  if (p.length !== 5 || !p.slice(0, 3).every((c) => /^#[0-9a-f]{6}$/i.test(c)) || !p[3]) return '';
+  const size = 512;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return '';
+  const grad = g.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, p[0]);
+  grad.addColorStop(1, p[1]);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  const sub = !!p[4];
+  g.fillStyle = p[2];
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const sizes = [0.46, 0.46, 0.4, 0.31, 0.25];
+  g.font = `700 ${Math.round(size * sizes[Math.min([...p[3]].length, 5) - 1])}px ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace`;
+  g.fillText(p[3], size / 2, size * (sub ? 0.45 : 0.5));
+  if (sub) {
+    g.globalAlpha = 0.78;
+    g.font = `700 ${Math.round(size * 0.15)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    g.fillText(p[4], size / 2, size * 0.8);
+  }
+  const url = cv.toDataURL('image/jpeg', 0.9); // no transparency: far smaller than a PNG
+  if (tileArtCache.size > 40) tileArtCache.delete(tileArtCache.keys().next().value);
+  tileArtCache.set(spec, url);
+  return url;
 }
 
 // Thumbnails for visible playlist rows are loaded lazily, one at a time.
@@ -5296,12 +5345,16 @@ function syncMediaSession() {
     api.mediaUpdate({
       active,
       playing: !media.paused && !media.ended,
+      // made with Web Audio (a module, a chiptune): the native side holds the audio focus,
+      // which the WebView takes only for its <audio> elements (Android Auto needs it)
+      webaudio: !isAudioEl(media),
       title: info.title,
       artist: info.artist,
       album: info.album,
       duration: isLive() ? 0 : media.duration || 0,
       position: media.currentTime || 0,
-      art: coverNow
+      // without a cover: a tile with the file type and the archive (the car shows a grey box)
+      art: coverNow || carTiles.forTrack(currentTrack())
     });
     carLibrary.sync();
   });
@@ -5343,7 +5396,7 @@ const carArchives = {
             else if (e.kind === 'file' && e.playable && !e.web) {
               const title = e.title || e.name;
               const sub = e.artist || e.info || '';
-              items.push({ id: `arf:${node}#${i}`, title, subtitle: sub === title ? '' : sub, art: artOf(e) });
+              items.push({ id: `arf:${node}#${i}`, title, subtitle: sub === title ? '' : sub, art: artOf(e) || carTiles.forEntry(e) });
             }
           });
           if (f.page < f.pages) items.push({ id: `ar/${f.archiveId}/${f.page + 1}/${f.path}`, more: true, page: f.page + 1, pages: f.pages, browsable: true });
@@ -5370,12 +5423,89 @@ const carArchives = {
 // again ("library") when it opens its list. A pick comes back as "playId" with pl:<track id>,
 // fav:<index in the Favorites> or radio:<radio id>:<channel id>.
 const CAR_MAX = 500;
+
+// Android Auto: a picture for a song without a cover, drawn by the native side (ArtProvider):
+// its file type in large letters and, when it came from an archive, the archive's mark, in the
+// archive's colour; without an archive the colours of the playlist's own tiles (thumbHtml).
+// "tile:<from>|<to>|<text colour>|<text>|<small text>"
+const carTiles = {
+  archives: null, // archive id -> { mark, color }
+  loading: false,
+  load() {
+    if (this.archives || this.loading || !api.archiveList) return;
+    this.loading = true;
+    Promise.resolve(api.archiveList())
+      .then((list) => {
+        this.archives = new Map((list || []).map((a) => [a.id, { mark: a.mark || '', color: a.color || '' }]));
+        carLibrary.sent = ''; // the lists again, now with the archives' colours
+        syncMediaSession();
+        if (!api.mediaUpdate && 'mediaSession' in navigator && navigator.mediaSession.metadata && currentTrack()) {
+          navigator.mediaSession.metadata.artwork = osArtwork(coverNow || nowInfo().art, currentTrack());
+        }
+      })
+      .catch(() => {})
+      .finally(() => (this.loading = false));
+  },
+  hex(h, s, l) {
+    s /= 100;
+    l /= 100;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => {
+      const k = (n + h / 30) % 12;
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+    };
+    return `#${f(0)}${f(8)}${f(4)}`;
+  },
+  darker(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const d = (v) => Math.round(v * 0.45).toString(16).padStart(2, '0');
+    return `#${d(n >> 16)}${d((n >> 8) & 255)}${d(n & 255)}`;
+  },
+  clean: (s, max) => String(s || '').replace(/[|\n]/g, ' ').trim().slice(0, max),
+  // archiveId, ext (file type), kind ('module' | 'chip' | other), hueOf (for other files)
+  make({ archiveId, type, kind, hueOf, engine }) {
+    this.load();
+    const text = this.clean(type, 5).toUpperCase() || '♪';
+    const a = archiveId && this.archives && this.archives.get(archiveId);
+    if (a && /^#[0-9a-f]{6}$/i.test(a.color)) return `tile:${a.color}|${this.darker(a.color)}|#ffffff|${text}|${this.clean(a.mark, 4)}`;
+    if (kind === 'module') return `tile:#3a2f08|#171305|#ffd84d|${text}|`;
+    if (kind === 'chip') {
+      const h = hashHue(engine || 'chip');
+      return `tile:${this.hex(h, 55, 24)}|${this.hex(h, 60, 12)}|${this.hex(h, 90, 75)}|${text}|`;
+    }
+    const h = hashHue(hueOf || text);
+    return `tile:${this.hex(h, 45, 34)}|${this.hex(h, 50, 18)}|#f2f2f2|${text}|`;
+  },
+  forTrack(t) {
+    if (!t) return '';
+    if (t.type === 'stream') return '';
+    return this.make({
+      archiveId: t.arc || (t.remote && t.remote.archiveId) || t.archiveId || '',
+      type: codecName(t),
+      kind: t.type,
+      engine: t.engine,
+      hueOf: t.album || t.artist || t.title
+    });
+  },
+  forEntry(e) {
+    const name = String(e.fileName || e.name || '');
+    const m = /\.([a-z0-9]{1,5})$/i.exec(name);
+    const ext = e.ext || (m ? m[1] : '');
+    return this.make({ archiveId: e.archiveId || '', type: ext, kind: '', hueOf: ext });
+  },
+  // a radio without a logo: its initials on a tile of its own colour, as on the Radio screen
+  forRadio(r) {
+    const h = hashHue(r.id);
+    return `tile:${this.hex(h, 55, 30)}|${this.hex(h, 60, 14)}|${this.hex(h, 90, 80)}|${this.clean(initials(r.short), 3)}|`;
+  }
+};
+
 const carLibrary = {
   sent: '',
   sync() {
     if (!api.mediaLibrary) return;
     // the cover a song has from its archive or online list (a file's own cover stays on the phone)
-    const brief = (t) => ({ title: String(t.title || t.fileName || ''), artist: String(t.artist || ''), art: artOf(t) });
+    const brief = (t) => ({ title: String(t.title || t.fileName || ''), artist: String(t.artist || ''), art: artOf(t) || carTiles.forTrack(t) });
     const saved = activeSaved();
     const lib = {
       name: saved ? saved.name : '',
@@ -5386,9 +5516,7 @@ const carLibrary = {
           id: `${r.id}:${ch.id}`,
           title: r.channels.length > 1 ? `${r.short} – ${ch.name}` : r.name,
           artist: r.channels.length > 1 ? r.name : '',
-          art: /^https:\/\//.test(r.logo || '') ? r.logo : '',
-          // without a logo: its initials on a tile of its own colour, as on the Radio screen
-          badge: /^https:\/\//.test(r.logo || '') ? '' : `${hashHue(r.id)}:${initials(r.short)}`
+          art: /^https:\/\//.test(r.logo || '') ? r.logo : carTiles.forRadio(r)
         }))
       )
     };
@@ -5531,7 +5659,7 @@ function updateNowPlaying() {
   $('#patternDot').classList.toggle('hidden', !(t && t.type === 'module'));
 
   if ('mediaSession' in navigator && (t || currentStation)) {
-    const artwork = info.art && /^(https?:|data:)/.test(info.art) ? [{ src: info.art, sizes: '512x512' }] : [];
+    const artwork = osArtwork(info.art, t);
     navigator.mediaSession.metadata = new MediaMetadata({
       title: info.title,
       artist: info.artist,
@@ -13867,6 +13995,7 @@ function bindEvents() {
   on('timeupdate', updateTime);
   on('durationchange', () => {
     updateTime();
+    syncMediaSession(); // the song's length for the notification and the car
     const t = currentTrack();
     if (t && t.type === 'local' && isFinite(audio.duration) && Math.abs((t.duration || 0) - audio.duration) > 1) {
       t.duration = audio.duration;

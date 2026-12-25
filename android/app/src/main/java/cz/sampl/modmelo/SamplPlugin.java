@@ -774,6 +774,7 @@ public class SamplPlugin extends Plugin {
         }
         i.setAction(PlaybackService.ACTION_UPDATE);
         i.putExtra("playing", playing);
+        i.putExtra("webaudio", call.getBoolean("webaudio", false));
         i.putExtra("title", call.getString("title", ""));
         i.putExtra("artist", call.getString("artist", ""));
         i.putExtra("album", call.getString("album", ""));

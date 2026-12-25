@@ -457,8 +457,38 @@ Sampl.addListener('media', (e) => {
 });
 let notifAsked = false;
 let artSent = null; // the cover crosses the bridge only when it changes (a data: URL can be big)
+// A cover the native side cannot load itself (one of the app's own pictures such as
+// img/fluke73.jpg, a blob:) goes as a data: URL, made once; the update is sent again when it is ready
+const artData = new Map(); // its URL -> data: URL ('' when it could not be read)
+let lastMedia = null;
+function artFor(url) {
+  if (typeof url !== 'string' || !url) return '';
+  if (url.startsWith('tile:')) return url; // drawn by the native side
+  // the app's own address (https://localhost/…) is not reachable from the native side
+  const own = url.startsWith(`${location.origin}/`);
+  if (!own && /^(https?:|data:image\/)/.test(url)) return url;
+  if (artData.has(url)) return artData.get(url);
+  artData.set(url, '');
+  (async () => {
+    const res = await fetch(url);
+    const blob = res.ok ? await res.blob() : null;
+    if (!blob || blob.size > 4 * 1024 * 1024 || !/^image\//.test(blob.type)) return;
+    const data = await new Promise((done) => {
+      const fr = new FileReader();
+      fr.onload = () => done(String(fr.result || ''));
+      fr.onerror = () => done('');
+      fr.readAsDataURL(blob);
+    });
+    if (!data.startsWith('data:image/')) return;
+    if (artData.size > 20) artData.delete(artData.keys().next().value);
+    artData.set(url, data);
+    if (lastMedia && lastMedia.art === url) mediaUpdate(lastMedia);
+  })().catch(() => {});
+  return '';
+}
 
 async function mediaUpdate(s) {
+  lastMedia = s;
   if (s.playing && !notifAsked) {
     notifAsked = true;
     try {
@@ -467,7 +497,7 @@ async function mediaUpdate(s) {
       /* notification permission is optional */
     }
   }
-  const art = typeof s.art === 'string' && /^(https?:|data:image\/)/.test(s.art) ? s.art : '';
+  const art = artFor(s.art);
   const extra = art !== artSent ? { art } : {};
   artSent = art;
   try {
@@ -475,6 +505,7 @@ async function mediaUpdate(s) {
       ...extra,
       active: !!s.active,
       playing: !!s.playing,
+      webaudio: !!s.webaudio,
       title: s.title || '',
       artist: s.artist || '',
       album: s.album || '',
