@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 – 25 December 2026
 
 ### New
 
+- **Android Auto.** ModMelo shows among the car's media apps: the car's screen tells what plays (title, artist,
+  cover, time) and its buttons play, pause and skip. You can pick a song from the current playlist or the
+  Favorites, an online radio (with the stations' logos), or a song from the archives, browsed folder by folder;
+  the songs of the folder play on after it. Modules and chip music are heard in the car too. The sound is made on
+  the phone, so ModMelo has to be running there. (Apps installed outside Google Play show up in Android Auto once
+  Unknown sources is on in its developer settings.)
+- **A cover for every song.** A song without a cover gets a tile with its file type (MOD, XM, SID, MP3…) and the
+  mark of the archive it comes from, in the archive's colour – in Now playing, the player bar, the system's
+  media controls, the Android notification and the car.
+- **Jump to a song by its first letter.** In Archives, the Playlist and Radio a letter goes to the first item
+  starting with it, the same letter again to the next one, and letters typed quickly one after another to the
+  first starting with all of them; Enter plays or opens it. In those lists mute, shuffle, repeat and favorite
+  are Shift + M, S, R, L.
+- **Made in collaboration with RetroGamingMusic.com** – now in Settings → About, with a link to its channel.
 - **Share a plugin.** Plugins → External plugins → Your own plugin has a link to sampl.cz/modmelo/plugins/share,
   where a plugin is sent with one to six pictures of it; once it has been looked at, it is on the plugin list,
   and the player marks it "Shared · from the community".
