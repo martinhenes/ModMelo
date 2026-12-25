@@ -5213,8 +5213,12 @@ async function loadCover(track) {
   }
 }
 
+let coverNow = ''; // the cover shown, also for the media notification and the car
 function setCover(url) {
   for (const el of [$('#cover'), $('#npCover')]) setBg(el, url);
+  if ((url || '') === coverNow) return;
+  coverNow = url || '';
+  syncMediaSession();
 }
 
 // Thumbnails for visible playlist rows are loaded lazily, one at a time.
@@ -5296,10 +5300,54 @@ function syncMediaSession() {
       artist: info.artist,
       album: info.album,
       duration: isLive() ? 0 : media.duration || 0,
-      position: media.currentTime || 0
+      position: media.currentTime || 0,
+      art: coverNow
     });
+    carLibrary.sync();
   });
 }
+
+// Android Auto: the current playlist and the Favorites to pick from in the car (the native side
+// keeps them for browsing). Sent only when they changed; the car asks again ("library") when
+// it opens its list. A song picked there comes back as "playId" with pl:<track id> or
+// fav:<index in the Favorites>.
+const CAR_MAX = 500;
+const carLibrary = {
+  sent: '',
+  sync() {
+    if (!api.mediaLibrary) return;
+    const brief = (t) => ({ title: String(t.title || t.fileName || ''), artist: String(t.artist || '') });
+    const saved = activeSaved();
+    const lib = {
+      name: saved ? saved.name : '',
+      playlist: state.playlist.slice(0, CAR_MAX).map((t) => ({ id: t.id, ...brief(t) })),
+      favorites: state.favorites.slice(0, CAR_MAX).map(brief)
+    };
+    const text = JSON.stringify(lib);
+    if (text === this.sent) return;
+    this.sent = text;
+    api.mediaLibrary(lib);
+  },
+  async play(mediaId) {
+    const id = String(mediaId || '');
+    if (id.startsWith('pl:')) {
+      const tid = id.slice(3);
+      if (state.playlist.some((t) => t.id === tid)) playTrack(tid);
+      return;
+    }
+    if (!id.startsWith('fav:')) return;
+    const fav = state.favorites[Number(id.slice(4))];
+    if (!fav) return;
+    const key = trackKey(fav);
+    const inList = () => state.playlist.find((t) => trackKey(t) === key);
+    // The Favorites become the playlist, unless the list has changes not saved: then the song
+    // plays on its own, so nothing is lost without asking (no dialogs while driving)
+    if (state.activePlaylist !== PL_FAV && !playlistDirty()) await loadSavedPlaylist(PL_FAV);
+    const t = state.activePlaylist === PL_FAV ? inList() : null;
+    if (t) playTrack(t.id);
+    else playLoose({ ...trackSnapshot([fav])[0], id: uid() });
+  }
+};
 
 function updatePlayButton() {
   syncMediaSession();
@@ -14269,8 +14317,10 @@ function bindEvents() {
 
   // Android notification / lock screen / headset buttons
   if (api.onMediaAction) {
-    api.onMediaAction((action) => {
-      if (action === 'call') callPause.start();
+    api.onMediaAction((action, id) => {
+      if (action === 'playId') carLibrary.play(id);
+      else if (action === 'library') syncMediaSession(); // a car connected: the song, the lists
+      else if (action === 'call') callPause.start();
       else if (action === 'callend') callPause.end();
       else if (action === 'play') togglePlay();
       else if (action === 'pause') pausePlayback();

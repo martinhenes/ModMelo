@@ -4,28 +4,50 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.AudioManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Process;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.IBinder;
 import android.os.PowerManager;
+import android.support.v4.media.MediaBrowserCompat;
+import android.support.v4.media.MediaDescriptionCompat;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
+import androidx.media.MediaBrowserServiceCompat;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Foreground service that keeps the app (and its WebView audio) alive with the screen off and
  * shows the player in the notification shade, on the lock screen and to headsets / cars via a
  * MediaSession. Button presses are sent back to the web UI through SamplPlugin.
+ *
+ * It is also a MediaBrowserService, so Android Auto and Android Automotive list ModMelo among
+ * the car's media apps: the car shows the session's song, cover and buttons, and can browse the
+ * current playlist and the Favorites (sent by the page with SamplPlugin.library, kept in the
+ * app's preferences for when the page is not running). The sound itself is made by the page,
+ * so the app has to run on the phone; without it the car is told so.
  */
-public class PlaybackService extends Service {
+public class PlaybackService extends MediaBrowserServiceCompat {
 
     static final String ACTION_UPDATE = "cz.sampl.modmelo.UPDATE";
     static final String ACTION_STOP = "cz.sampl.modmelo.STOP";
@@ -36,12 +58,45 @@ public class PlaybackService extends Service {
     private static final int NOTIFICATION_ID = 7;
 
     private static boolean running = false;
+    // The running service, for the page's updates of the cover and of the lists (same process)
+    private static PlaybackService current;
+
+    // ---- browsing (Android Auto / Automotive)
+    private static final String ROOT = "root";
+    private static final String NODE_PLAYLIST = "playlist";
+    private static final String NODE_FAVORITES = "favorites";
+    static final String PREFIX_PLAYLIST = "pl:";
+    static final String PREFIX_FAVORITE = "fav:";
+    private static final String PREFS = "car_library";
+    // Who may browse the lists: the cars' media apps, the system and the app itself; other
+    // apps get an empty root (they can still use the session's buttons)
+    private static final Set<String> BROWSERS = new HashSet<>(Arrays.asList(
+        "com.google.android.projection.gearhead", // Android Auto
+        "com.google.android.carassistant",
+        "com.android.car.media", // Android Automotive's media center
+        "com.google.android.car.media",
+        "com.android.systemui",
+        "com.example.android.mediacontroller" // Google's Media Controller Test
+    ));
+
+    // ---- the cover: loaded off the main thread, the newest asked for wins
+    private static String artUrl = "";
+    private static Bitmap artBitmap;
+    // the same as a content:// URI (ArtProvider): the cars' media apps read covers from URIs
+    private static String artUri = null;
+    private static Context appContext;
+    private static final Object ARTLOCK = new Object();
     private MediaSessionCompat session;
     private PowerManager.WakeLock wakeLock;
     private boolean playing = false;
     private String title = "";
     private String artist = "";
     private String album = "";
+    private long duration = 0;
+    private static final long ACTIONS = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE
+        | PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+        | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_STOP
+        | PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID;
     // Whether the service currently holds foreground status. While it does, updates only
     // refresh the notification; Android 12+ refuses startForeground() from the background
     // (ForegroundServiceStartNotAllowedException), so the status is never given up and asked
@@ -115,13 +170,33 @@ public class PlaybackService extends Service {
         }
         session = new MediaSessionCompat(this, "ModMelo");
         session.setCallback(new MediaSessionCompat.Callback() {
-            @Override public void onPlay() { SamplPlugin.emitMedia("play"); }
+            @Override public void onPlay() {
+                if (!SamplPlugin.isReady()) showOpenApp();
+                else SamplPlugin.emitMedia("play");
+            }
             @Override public void onPause() { SamplPlugin.emitMedia("pause"); }
             @Override public void onSkipToNext() { SamplPlugin.emitMedia("next"); }
             @Override public void onSkipToPrevious() { SamplPlugin.emitMedia("prev"); }
             @Override public void onStop() { SamplPlugin.emitMedia("stop"); }
+            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) {
+                if (!SamplPlugin.isReady()) {
+                    showOpenApp();
+                    return;
+                }
+                SamplPlugin.emitMedia("playId", mediaId);
+            }
         });
+        // Until the page says more (a car may connect before anything plays): the buttons, or
+        // that the app has to be opened on the phone
+        if (SamplPlugin.isReady()) {
+            session.setPlaybackState(new PlaybackStateCompat.Builder()
+                .setActions(ACTIONS).setState(PlaybackStateCompat.STATE_PAUSED, 0, 0f).build());
+        } else {
+            showOpenApp();
+        }
         session.setActive(true);
+        setSessionToken(session.getSessionToken());
+        current = this;
         watchCalls();
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SampL:playback");
@@ -143,18 +218,11 @@ public class PlaybackService extends Service {
             title = intent.getStringExtra("title");
             artist = intent.getStringExtra("artist");
             album = intent.getStringExtra("album");
-            long duration = intent.getLongExtra("duration", 0);
+            duration = intent.getLongExtra("duration", 0);
             long position = intent.getLongExtra("position", 0);
-            MediaMetadataCompat.Builder md = new MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
-                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album);
-            if (duration > 0) md.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration);
-            session.setMetadata(md.build());
+            setMetadata();
             session.setPlaybackState(new PlaybackStateCompat.Builder()
-                .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE
-                    | PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-                    | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_STOP)
+                .setActions(ACTIONS)
                 .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED,
                     position, playing ? 1f : 0f)
                 .build());
@@ -199,6 +267,7 @@ public class PlaybackService extends Service {
             .setSmallIcon(R.drawable.ic_stat_modmelo)
             .setContentTitle(title != null && !title.isEmpty() ? title : getString(R.string.app_name))
             .setContentText(sub)
+            .setLargeIcon(currentArt())
             .setContentIntent(content)
             .setDeleteIntent(action(ACTION_STOP, 9))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -234,6 +303,7 @@ public class PlaybackService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        if (current == this) current = null;
         handler.removeCallbacks(detach);
         unwatchCalls();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
@@ -244,8 +314,208 @@ public class PlaybackService extends Service {
         super.onDestroy();
     }
 
+    private void setMetadata() {
+        MediaMetadataCompat.Builder md = new MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, artist != null && !artist.isEmpty() ? artist : album);
+        if (duration > 0) md.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration);
+        Bitmap art = currentArt();
+        if (art != null) md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
+        String uri = currentArtUri();
+        if (uri != null) {
+            md.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, uri);
+            md.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, uri);
+        }
+        session.setMetadata(md.build());
+    }
+
+    /** The car asked to play while the page (and so the sound) is not running. */
+    private void showOpenApp() {
+        session.setPlaybackState(new PlaybackStateCompat.Builder()
+            .setActions(ACTIONS)
+            .setState(PlaybackStateCompat.STATE_ERROR, 0, 0f)
+            .setErrorMessage(PlaybackStateCompat.ERROR_CODE_APP_ERROR, getString(R.string.auto_open_app))
+            .build());
+    }
+
+    // ------------------------------------------------------------------ cover
+
+    private static Bitmap currentArt() {
+        synchronized (ARTLOCK) {
+            return artBitmap;
+        }
+    }
+
+    private static String currentArtUri() {
+        synchronized (ARTLOCK) {
+            return artUri;
+        }
+    }
+
+    /**
+     * The song's cover, an https:// or data: URL (or "" for none). Loaded on a thread of its
+     * own and scaled down; the session and the notification get it when it is there.
+     */
+    static void setArt(Context ctx, String url) {
+        final String u = url == null ? "" : url;
+        appContext = ctx.getApplicationContext();
+        synchronized (ARTLOCK) {
+            if (u.equals(artUrl)) return;
+            artUrl = u;
+            artBitmap = null;
+            artUri = null;
+        }
+        refreshArt();
+        if (u.isEmpty()) return;
+        new Thread(() -> {
+            Bitmap b = loadArt(u);
+            String uri = b != null ? ArtProvider.store(appContext, b, Integer.toHexString(u.hashCode())) : null;
+            synchronized (ARTLOCK) {
+                if (!u.equals(artUrl)) return; // another song meanwhile
+                artBitmap = b;
+                artUri = uri;
+            }
+            refreshArt();
+        }, "ModMelo-art").start();
+    }
+
+    private static void refreshArt() {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            PlaybackService s = current;
+            if (s == null || s.session == null) return;
+            s.setMetadata();
+            if (s.foreground) s.notifyOnly(s.buildNotification());
+        });
+    }
+
+    private static Bitmap loadArt(String url) {
+        try {
+            byte[] data;
+            if (url.startsWith("data:")) {
+                int comma = url.indexOf(',');
+                if (comma < 0 || !url.substring(0, comma).contains(";base64")) return null;
+                data = android.util.Base64.decode(url.substring(comma + 1), android.util.Base64.DEFAULT);
+            } else if (url.startsWith("https://") || url.startsWith("http://")) {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(10000);
+                c.setRequestProperty("User-Agent", "ModMelo");
+                try (InputStream in = c.getInputStream()) {
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        if (out.size() > 8 * 1024 * 1024) return null;
+                    }
+                    data = out.toByteArray();
+                } finally {
+                    c.disconnect();
+                }
+            } else {
+                return null;
+            }
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+            int sample = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 512) sample *= 2;
+            BitmapFactory.Options d = new BitmapFactory.Options();
+            d.inSampleSize = sample;
+            Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, d);
+            if (b == null) return null;
+            int max = Math.max(b.getWidth(), b.getHeight());
+            if (max > 512) {
+                float k = 512f / max;
+                b = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * k), Math.round(b.getHeight() * k), true);
+            }
+            return b;
+        } catch (Exception | OutOfMemoryError e) {
+            android.util.Log.w("ModMelo", "cover not loaded: " + e);
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ browsing
+
+    /**
+     * The lists the car may browse, from the page: {name, playlist: [{id,title,artist}],
+     * favorites: [{title,artist}]}, kept for when the page is not running.
+     */
+    static void setLibrary(Context ctx, String json) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("library", json).apply();
+        new Handler(Looper.getMainLooper()).post(() -> {
+            PlaybackService s = current;
+            if (s == null) return;
+            s.notifyChildrenChanged(ROOT);
+            s.notifyChildrenChanged(NODE_PLAYLIST);
+            s.notifyChildrenChanged(NODE_FAVORITES);
+        });
+    }
+
+    private JSONObject library() {
+        SharedPreferences p = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        try {
+            return new JSONObject(p.getString("library", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
     @Override
-    public IBinder onBind(Intent intent) {
-        return null;
+    public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
+        boolean trusted = clientUid == Process.myUid() || clientUid == Process.SYSTEM_UID
+            || BROWSERS.contains(clientPackageName);
+        android.util.Log.i("ModMelo", "browse root for " + clientPackageName + (trusted ? "" : " (lists hidden)"));
+        Bundle extras = new Bundle();
+        // Android Auto: the songs as a list, the two folders as a grid of their own
+        extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1);
+        extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1);
+        return new BrowserRoot(trusted ? ROOT : "empty", extras);
+    }
+
+    @Override
+    public void onLoadChildren(String parentId, Result<List<MediaBrowserCompat.MediaItem>> result) {
+        List<MediaBrowserCompat.MediaItem> items = new ArrayList<>();
+        JSONObject lib = library();
+        if (ROOT.equals(parentId)) {
+            String name = lib.optString("name", "");
+            items.add(folder(NODE_PLAYLIST, getString(R.string.auto_playlist), name));
+            JSONArray fav = lib.optJSONArray("favorites");
+            items.add(folder(NODE_FAVORITES, getString(R.string.auto_favorites),
+                fav != null ? getResources().getQuantityString(R.plurals.auto_songs, fav.length(), fav.length()) : ""));
+            // the page sends its song and lists again when they changed
+            SamplPlugin.emitMedia("library");
+        } else if (NODE_PLAYLIST.equals(parentId) || NODE_FAVORITES.equals(parentId)) {
+            boolean favs = NODE_FAVORITES.equals(parentId);
+            JSONArray arr = lib.optJSONArray(favs ? "favorites" : "playlist");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject t = arr.optJSONObject(i);
+                    if (t == null) continue;
+                    String id = favs ? PREFIX_FAVORITE + i : PREFIX_PLAYLIST + t.optString("id", "");
+                    MediaDescriptionCompat d = new MediaDescriptionCompat.Builder()
+                        .setMediaId(id)
+                        .setTitle(t.optString("title", ""))
+                        .setSubtitle(t.optString("artist", ""))
+                        .build();
+                    items.add(new MediaBrowserCompat.MediaItem(d, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));
+                }
+            }
+        }
+        result.sendResult(items);
+    }
+
+    private MediaBrowserCompat.MediaItem folder(String id, String title, String subtitle) {
+        MediaDescriptionCompat d = new MediaDescriptionCompat.Builder()
+            .setMediaId(id)
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .build();
+        return new MediaBrowserCompat.MediaItem(d, MediaBrowserCompat.MediaItem.FLAG_BROWSABLE);
     }
 }

@@ -56,11 +56,29 @@ public class SamplPlugin extends Plugin {
 
     /** Called by PlaybackService when a notification / lock screen / headset button is pressed. */
     static void emitMedia(String action) {
+        emitMedia(action, null);
+    }
+
+    /** The same with a song's id: "playId" when one is picked in the car (PlaybackService). */
+    static void emitMedia(String action, String id) {
         SamplPlugin p = instance;
         if (p == null) return;
         JSObject o = new JSObject();
         o.put("action", action);
+        if (id != null) o.put("id", id);
         p.notifyListeners("media", o, true);
+    }
+
+    /** Whether the page (which makes the sound) is running to take the car's buttons. */
+    static boolean isReady() {
+        SamplPlugin p = instance;
+        return p != null && p.getActivity() != null && !p.getActivity().isDestroyed();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (instance == this) instance = null;
+        super.handleOnDestroy();
     }
 
     /** The system installer's answer to updateInstall (see Updater.StatusReceiver). */
@@ -716,6 +734,17 @@ public class SamplPlugin extends Plugin {
 
     // ------------------------------------------------------------------ media notification
 
+    /** The current playlist and the Favorites, for browsing in the car (see PlaybackService). */
+    @PluginMethod
+    public void library(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("name", call.getString("name", ""));
+        o.put("playlist", call.getArray("playlist", new JSArray()));
+        o.put("favorites", call.getArray("favorites", new JSArray()));
+        PlaybackService.setLibrary(getContext(), o.toString());
+        call.resolve();
+    }
+
     @PluginMethod
     public void session(PluginCall call) {
         boolean active = call.getBoolean("active", false);
@@ -726,6 +755,9 @@ public class SamplPlugin extends Plugin {
             call.resolve();
             return;
         }
+        // The cover (only sent when it changes) goes to the service directly: a data: URL can
+        // be too big for an Intent
+        if (call.getData().has("art")) PlaybackService.setArt(getContext(), call.getString("art", ""));
         boolean playing = call.getBoolean("playing", false);
         if (!playing && !PlaybackService.isRunning()) {
             call.resolve(); // nothing to show until something plays

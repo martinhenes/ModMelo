@@ -1,5 +1,14 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="auto_playlist">Aktuální playlist</string>
+    <string name="auto_favorites">Oblíbené</string>
+    <string name="auto_open_app">Otevřete ModMelo v telefonu</string>
+    <plurals name="auto_songs">
+        <item quantity="one">%d skladba</item>
+        <item quantity="few">%d skladby</item>
+        <item quantity="many">%d skladby</item>
+        <item quantity="other">%d skladeb</item>
+    </plurals>
     <string name="update_channel">Aktualizace</string>
     <string name="update_done">ModMelo %1$s je nainstalováno</string>
     <string name="update_open">Klepnutím otevřete novou verzi</string>

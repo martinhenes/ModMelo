@@ -453,9 +453,10 @@ function proxyInfo() {
 // ---------------------------------------------------------------------------
 const mediaListeners = new Set();
 Sampl.addListener('media', (e) => {
-  for (const cb of mediaListeners) cb(e.action);
+  for (const cb of mediaListeners) cb(e.action, e.id);
 });
 let notifAsked = false;
+let artSent = null; // the cover crosses the bridge only when it changes (a data: URL can be big)
 
 async function mediaUpdate(s) {
   if (s.playing && !notifAsked) {
@@ -466,8 +467,12 @@ async function mediaUpdate(s) {
       /* notification permission is optional */
     }
   }
+  const art = typeof s.art === 'string' && /^(https?:|data:image\/)/.test(s.art) ? s.art : '';
+  const extra = art !== artSent ? { art } : {};
+  artSent = art;
   try {
     await Sampl.session({
+      ...extra,
       active: !!s.active,
       playing: !!s.playing,
       title: s.title || '',
@@ -601,6 +606,8 @@ window.api = {
   toggleMaximize: async () => {},
   onWindowState: () => () => {},
   mediaUpdate,
+  // The current playlist and the Favorites for browsing in the car (Android Auto)
+  mediaLibrary: (lib) => Sampl.library(lib).catch(() => {}),
   onMediaAction: (cb) => {
     mediaListeners.add(cb);
     return () => mediaListeners.delete(cb);

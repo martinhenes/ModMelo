@@ -9,6 +9,13 @@
     <string name="action_play">Play</string>
     <string name="action_pause">Pause</string>
     <string name="action_next">Next</string>
+    <string name="auto_playlist">Current playlist</string>
+    <string name="auto_favorites">Favorites</string>
+    <string name="auto_open_app">Open ModMelo on the phone</string>
+    <plurals name="auto_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
     <string name="update_channel">Updates</string>
     <string name="update_done">ModMelo %1$s is installed</string>
     <string name="update_open">Tap to open the new version</string>
