@@ -43,7 +43,7 @@ import org.json.JSONObject;
  *
  * It is also a MediaBrowserService, so Android Auto and Android Automotive list ModMelo among
  * the car's media apps: the car shows the session's song, cover and buttons, and can browse the
- * current playlist and the Favorites (sent by the page with SamplPlugin.library, kept in the
+ * current playlist, the Favorites and the online radios (sent by the page with SamplPlugin.library, kept in the
  * app's preferences for when the page is not running). The sound itself is made by the page,
  * so the app has to run on the phone; without it the car is told so.
  */
@@ -65,8 +65,21 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     private static final String ROOT = "root";
     private static final String NODE_PLAYLIST = "playlist";
     private static final String NODE_FAVORITES = "favorites";
+    private static final String NODE_RADIOS = "radios";
+    // The archives are browsed through the page, a folder at a time: "ar" lists them,
+    // "ar/<archive>/<page>/<path>" is a folder of one (the page answers with browseResult)
+    private static final String NODE_ARCHIVES = "ar";
+    private static final long BROWSE_TIMEOUT_MS = 30_000;
+    private static final class Pending {
+        final int seq;
+        final List<Result<List<MediaBrowserCompat.MediaItem>>> results = new ArrayList<>();
+        Pending(int seq) { this.seq = seq; }
+    }
+    private final java.util.Map<String, Pending> pending = new java.util.HashMap<>();
+    private int pendingSeq = 0;
     static final String PREFIX_PLAYLIST = "pl:";
     static final String PREFIX_FAVORITE = "fav:";
+    static final String PREFIX_RADIO = "radio:";
     private static final String PREFS = "car_library";
     // Who may browse the lists: the cars' media apps, the system and the app itself; other
     // apps get an empty root (they can still use the session's buttons)
@@ -320,7 +333,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
             .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
-            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, artist != null && !artist.isEmpty() ? artist : album);
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, subtitle());
         if (duration > 0) md.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration);
         Bitmap art = currentArt();
         if (art != null) md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
@@ -330,6 +343,13 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             md.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, uri);
         }
         session.setMetadata(md.build());
+    }
+
+    /** The artist, and the album (a radio's station) after it when there is one. */
+    private String subtitle() {
+        boolean a = artist != null && !artist.isEmpty();
+        boolean b = album != null && !album.isEmpty() && !album.equals(artist);
+        return a && b ? artist + " · " + album : a ? artist : b ? album : "";
     }
 
     /** The car asked to play while the page (and so the sound) is not running. */
@@ -454,6 +474,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             s.notifyChildrenChanged(ROOT);
             s.notifyChildrenChanged(NODE_PLAYLIST);
             s.notifyChildrenChanged(NODE_FAVORITES);
+            s.notifyChildrenChanged(NODE_RADIOS);
         });
     }
 
@@ -480,6 +501,10 @@ public class PlaybackService extends MediaBrowserServiceCompat {
 
     @Override
     public void onLoadChildren(String parentId, Result<List<MediaBrowserCompat.MediaItem>> result) {
+        if (NODE_ARCHIVES.equals(parentId) || parentId.startsWith(NODE_ARCHIVES + "/")) {
+            loadFromPage(parentId, result);
+            return;
+        }
         List<MediaBrowserCompat.MediaItem> items = new ArrayList<>();
         JSONObject lib = library();
         if (ROOT.equals(parentId)) {
@@ -488,26 +513,91 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             JSONArray fav = lib.optJSONArray("favorites");
             items.add(folder(NODE_FAVORITES, getString(R.string.auto_favorites),
                 fav != null ? getResources().getQuantityString(R.plurals.auto_songs, fav.length(), fav.length()) : ""));
+            items.add(folder(NODE_ARCHIVES, getString(R.string.auto_archives), ""));
+            JSONArray rad = lib.optJSONArray("radios");
+            if (rad != null && rad.length() > 0) {
+                items.add(folder(NODE_RADIOS, getString(R.string.auto_radios),
+                    getResources().getQuantityString(R.plurals.auto_stations, rad.length(), rad.length())));
+            }
             // the page sends its song and lists again when they changed
             SamplPlugin.emitMedia("library");
-        } else if (NODE_PLAYLIST.equals(parentId) || NODE_FAVORITES.equals(parentId)) {
+        } else if (NODE_PLAYLIST.equals(parentId) || NODE_FAVORITES.equals(parentId) || NODE_RADIOS.equals(parentId)) {
             boolean favs = NODE_FAVORITES.equals(parentId);
-            JSONArray arr = lib.optJSONArray(favs ? "favorites" : "playlist");
+            boolean rads = NODE_RADIOS.equals(parentId);
+            JSONArray arr = lib.optJSONArray(rads ? "radios" : favs ? "favorites" : "playlist");
             if (arr != null) {
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject t = arr.optJSONObject(i);
                     if (t == null) continue;
-                    String id = favs ? PREFIX_FAVORITE + i : PREFIX_PLAYLIST + t.optString("id", "");
-                    MediaDescriptionCompat d = new MediaDescriptionCompat.Builder()
+                    String id = rads ? PREFIX_RADIO + t.optString("id", "")
+                        : favs ? PREFIX_FAVORITE + i : PREFIX_PLAYLIST + t.optString("id", "");
+                    MediaDescriptionCompat.Builder d = new MediaDescriptionCompat.Builder()
                         .setMediaId(id)
                         .setTitle(t.optString("title", ""))
-                        .setSubtitle(t.optString("artist", ""))
-                        .build();
-                    items.add(new MediaBrowserCompat.MediaItem(d, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));
+                        .setSubtitle(t.optString("artist", ""));
+                    String art = t.optString("art", "");
+                    if (art.startsWith("https://")) d.setIconUri(android.net.Uri.parse(art));
+                    items.add(new MediaBrowserCompat.MediaItem(d.build(), MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));
                 }
             }
         }
         result.sendResult(items);
+    }
+
+    /** A folder the page has to fetch (an archive's): answered later, by browseResult. */
+    private void loadFromPage(String parentId, Result<List<MediaBrowserCompat.MediaItem>> result) {
+        if (!SamplPlugin.isReady()) {
+            result.sendResult(new ArrayList<>());
+            return;
+        }
+        result.detach();
+        Pending p = pending.get(parentId);
+        if (p != null) {
+            p.results.add(result);
+            return;
+        }
+        final Pending np = new Pending(++pendingSeq);
+        np.results.add(result);
+        pending.put(parentId, np);
+        SamplPlugin.emitMedia("browse", parentId);
+        handler.postDelayed(() -> {
+            if (pending.get(parentId) == np) deliver(parentId, null);
+        }, BROWSE_TIMEOUT_MS);
+    }
+
+    /** The page's answer for a folder: [{id, title, subtitle, browsable, more, page, pages}]. */
+    static void browseResult(String parentId, String json) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            PlaybackService s = current;
+            if (s == null) return;
+            JSONArray arr = null;
+            try {
+                arr = new JSONArray(json);
+            } catch (Exception ignored) {}
+            s.deliver(parentId, arr);
+        });
+    }
+
+    private void deliver(String parentId, JSONArray arr) {
+        Pending p = pending.remove(parentId);
+        if (p == null) return;
+        List<MediaBrowserCompat.MediaItem> items = new ArrayList<>();
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject t = arr.optJSONObject(i);
+                if (t == null || t.optString("id", "").isEmpty()) continue;
+                String title = t.optBoolean("more")
+                    ? getString(R.string.auto_more, t.optInt("page"), t.optInt("pages"))
+                    : t.optString("title", "");
+                MediaDescriptionCompat.Builder d = new MediaDescriptionCompat.Builder()
+                    .setMediaId(t.optString("id"))
+                    .setTitle(title)
+                    .setSubtitle(t.optString("subtitle", ""));
+                items.add(new MediaBrowserCompat.MediaItem(d.build(), t.optBoolean("browsable")
+                    ? MediaBrowserCompat.MediaItem.FLAG_BROWSABLE : MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));
+            }
+        }
+        for (Result<List<MediaBrowserCompat.MediaItem>> r : p.results) r.sendResult(items);
     }
 
     private MediaBrowserCompat.MediaItem folder(String id, String title, String subtitle) {

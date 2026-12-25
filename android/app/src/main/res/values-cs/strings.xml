@@ -2,6 +2,15 @@
 <resources>
     <string name="auto_playlist">Aktuální playlist</string>
     <string name="auto_favorites">Oblíbené</string>
+    <string name="auto_radios">Online rádia</string>
+    <plurals name="auto_stations">
+        <item quantity="one">%d stanice</item>
+        <item quantity="few">%d stanice</item>
+        <item quantity="many">%d stanice</item>
+        <item quantity="other">%d stanic</item>
+    </plurals>
+    <string name="auto_archives">Archivy</string>
+    <string name="auto_more">Další… (strana %1$d z %2$d)</string>
     <string name="auto_open_app">Otevřete ModMelo v telefonu</string>
     <plurals name="auto_songs">
         <item quantity="one">%d skladba</item>

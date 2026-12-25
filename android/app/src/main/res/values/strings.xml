@@ -11,6 +11,13 @@
     <string name="action_next">Next</string>
     <string name="auto_playlist">Current playlist</string>
     <string name="auto_favorites">Favorites</string>
+    <string name="auto_radios">Online radios</string>
+    <plurals name="auto_stations">
+        <item quantity="one">%d station</item>
+        <item quantity="other">%d stations</item>
+    </plurals>
+    <string name="auto_archives">Archives</string>
+    <string name="auto_more">More… (page %1$d of %2$d)</string>
     <string name="auto_open_app">Open ModMelo on the phone</string>
     <plurals name="auto_songs">
         <item quantity="one">%d song</item>

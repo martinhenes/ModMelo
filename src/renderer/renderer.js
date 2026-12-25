@@ -5307,10 +5307,68 @@ function syncMediaSession() {
   });
 }
 
-// Android Auto: the current playlist and the Favorites to pick from in the car (the native side
-// keeps them for browsing). Sent only when they changed; the car asks again ("library") when
-// it opens its list. A song picked there comes back as "playId" with pl:<track id> or
-// fav:<index in the Favorites>.
+// Android Auto: the archives, a folder at a time. The car asks for a folder ("browse" with its
+// id): "ar" for the list of archives, "ar/<archive>/<page>/<path>" for a folder of one. The
+// answer goes back with api.mediaBrowseResult; a song in it is "arf:<folder id>#<index>" and
+// plays as a click in the Archives view would (the folder's songs follow it).
+const CAR_AR_MAX = 300;
+const carArchives = {
+  folders: new Map(), // folder id -> its entries, the last few
+  async entries(node) {
+    if (this.folders.has(node)) return this.folders.get(node);
+    const m = /^ar\/([^/]+)\/(\d+)\/(.*)$/s.exec(node);
+    if (!m) return null;
+    const [, archiveId, page, path] = m;
+    const res = await api.archiveBrowse(archiveId, path, Number(page)).catch(() => null);
+    if (!res || !res.ok) return null;
+    const entries = res.entries.slice(0, CAR_AR_MAX);
+    for (const e of entries) e.archiveId ||= archiveId;
+    const out = { archiveId, page: Number(page), pages: res.pages || 1, path, entries };
+    this.folders.set(node, out);
+    if (this.folders.size > 20) this.folders.delete(this.folders.keys().next().value);
+    return out;
+  },
+  async browse(node) {
+    node = String(node || '');
+    let items = [];
+    try {
+      if (node === 'ar') {
+        const list = (await api.archiveList().catch(() => [])) || [];
+        items = list.map((a) => ({ id: `ar/${a.id}/1/`, title: a.name, subtitle: a.tagline || '', browsable: true }));
+      } else {
+        const f = await this.entries(node);
+        if (f) {
+          f.entries.forEach((e, i) => {
+            if (e.kind === 'dir') items.push({ id: `ar/${f.archiveId}/1/${e.path}`, title: e.label || trOr(e.key, e.name), subtitle: e.info || '', browsable: true });
+            else if (e.kind === 'file' && e.playable && !e.web) {
+              const title = e.title || e.name;
+              const sub = e.artist || e.info || '';
+              items.push({ id: `arf:${node}#${i}`, title, subtitle: sub === title ? '' : sub });
+            }
+          });
+          if (f.page < f.pages) items.push({ id: `ar/${f.archiveId}/${f.page + 1}/${f.path}`, more: true, page: f.page + 1, pages: f.pages, browsable: true });
+        }
+      }
+    } catch {
+      /* the car gets an empty folder */
+    }
+    api.mediaBrowseResult(node, items);
+  },
+  async play(id) {
+    const at = id.lastIndexOf('#');
+    const f = await this.entries(id.slice(4, at));
+    const e = f && f.entries[Number(id.slice(at + 1))];
+    if (!e) return;
+    archivesView.list ||= (await api.archiveList().catch(() => [])) || [];
+    const files = f.entries.filter((x) => x.kind === 'file' && x.playable && !x.web);
+    archivesView.get(e, true, { files, at: files.indexOf(e), pre: null });
+  }
+};
+
+// Android Auto: the current playlist, the Favorites and the online radios to pick from in the
+// car (the native side keeps them for browsing). Sent only when they changed; the car asks
+// again ("library") when it opens its list. A pick comes back as "playId" with pl:<track id>,
+// fav:<index in the Favorites> or radio:<radio id>:<channel id>.
 const CAR_MAX = 500;
 const carLibrary = {
   sent: '',
@@ -5321,7 +5379,15 @@ const carLibrary = {
     const lib = {
       name: saved ? saved.name : '',
       playlist: state.playlist.slice(0, CAR_MAX).map((t) => ({ id: t.id, ...brief(t) })),
-      favorites: state.favorites.slice(0, CAR_MAX).map(brief)
+      favorites: state.favorites.slice(0, CAR_MAX).map(brief),
+      radios: radios.flatMap((r) =>
+        r.channels.map((ch) => ({
+          id: `${r.id}:${ch.id}`,
+          title: r.channels.length > 1 ? `${r.short} – ${ch.name}` : r.name,
+          artist: r.channels.length > 1 ? r.name : '',
+          art: /^https:\/\//.test(r.logo || '') ? r.logo : ''
+        }))
+      )
     };
     const text = JSON.stringify(lib);
     if (text === this.sent) return;
@@ -5330,6 +5396,19 @@ const carLibrary = {
   },
   async play(mediaId) {
     const id = String(mediaId || '');
+    if (id.startsWith('arf:')) return carArchives.play(id);
+    if (id.startsWith('radio:')) {
+      const [rid, ...rest] = id.slice(6).split(':');
+      const radio = radioById(rid);
+      const ch = radio && channelOf(radio, rest.join(':'));
+      const stream = ch ? lastStream(radio, ch) : '';
+      const st = ch ? stationFor(radio, ch, stream) : null;
+      if (!st) return;
+      state.settings.radio = { id: radio.id, ch: ch.id, stream };
+      scheduleSave();
+      playStation(st);
+      return;
+    }
     if (id.startsWith('pl:')) {
       const tid = id.slice(3);
       if (state.playlist.some((t) => t.id === tid)) playTrack(tid);
@@ -6650,6 +6729,7 @@ function stationToTrack(s) {
 
 async function loadRadios() {
   radios = await api.radioList();
+  carLibrary.sync();
   renderRadioView();
   refreshRadios();
 }
@@ -14319,6 +14399,7 @@ function bindEvents() {
   if (api.onMediaAction) {
     api.onMediaAction((action, id) => {
       if (action === 'playId') carLibrary.play(id);
+      else if (action === 'browse') carArchives.browse(id);
       else if (action === 'library') syncMediaSession(); // a car connected: the song, the lists
       else if (action === 'call') callPause.start();
       else if (action === 'callend') callPause.end();

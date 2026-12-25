@@ -734,14 +734,23 @@ public class SamplPlugin extends Plugin {
 
     // ------------------------------------------------------------------ media notification
 
-    /** The current playlist and the Favorites, for browsing in the car (see PlaybackService). */
+    /** The current playlist, the Favorites and the radios, for browsing in the car (see PlaybackService). */
     @PluginMethod
     public void library(PluginCall call) {
         JSObject o = new JSObject();
         o.put("name", call.getString("name", ""));
         o.put("playlist", call.getArray("playlist", new JSArray()));
         o.put("favorites", call.getArray("favorites", new JSArray()));
+        o.put("radios", call.getArray("radios", new JSArray()));
         PlaybackService.setLibrary(getContext(), o.toString());
+        call.resolve();
+    }
+
+    /** The page's answer to a car's "browse" (an archive's folder, see PlaybackService). */
+    @PluginMethod
+    public void browseResult(PluginCall call) {
+        String id = call.getString("id", "");
+        PlaybackService.browseResult(id, call.getArray("items", new JSArray()).toString());
         call.resolve();
     }
 

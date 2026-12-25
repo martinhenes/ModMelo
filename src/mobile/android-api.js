@@ -608,6 +608,8 @@ window.api = {
   mediaUpdate,
   // The current playlist and the Favorites for browsing in the car (Android Auto)
   mediaLibrary: (lib) => Sampl.library(lib).catch(() => {}),
+  // The answer to the car's "browse" of an archive's folder
+  mediaBrowseResult: (id, items) => Sampl.browseResult({ id, items }).catch(() => {}),
   onMediaAction: (cb) => {
     mediaListeners.add(cb);
     return () => mediaListeners.delete(cb);
