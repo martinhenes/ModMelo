@@ -5343,7 +5343,7 @@ const carArchives = {
             else if (e.kind === 'file' && e.playable && !e.web) {
               const title = e.title || e.name;
               const sub = e.artist || e.info || '';
-              items.push({ id: `arf:${node}#${i}`, title, subtitle: sub === title ? '' : sub });
+              items.push({ id: `arf:${node}#${i}`, title, subtitle: sub === title ? '' : sub, art: artOf(e) });
             }
           });
           if (f.page < f.pages) items.push({ id: `ar/${f.archiveId}/${f.page + 1}/${f.path}`, more: true, page: f.page + 1, pages: f.pages, browsable: true });
@@ -5374,7 +5374,8 @@ const carLibrary = {
   sent: '',
   sync() {
     if (!api.mediaLibrary) return;
-    const brief = (t) => ({ title: String(t.title || t.fileName || ''), artist: String(t.artist || '') });
+    // the cover a song has from its archive or online list (a file's own cover stays on the phone)
+    const brief = (t) => ({ title: String(t.title || t.fileName || ''), artist: String(t.artist || ''), art: artOf(t) });
     const saved = activeSaved();
     const lib = {
       name: saved ? saved.name : '',
@@ -5385,7 +5386,9 @@ const carLibrary = {
           id: `${r.id}:${ch.id}`,
           title: r.channels.length > 1 ? `${r.short} – ${ch.name}` : r.name,
           artist: r.channels.length > 1 ? r.name : '',
-          art: /^https:\/\//.test(r.logo || '') ? r.logo : ''
+          art: /^https:\/\//.test(r.logo || '') ? r.logo : '',
+          // without a logo: its initials on a tile of its own colour, as on the Radio screen
+          badge: /^https:\/\//.test(r.logo || '') ? '' : `${hashHue(r.id)}:${initials(r.short)}`
         }))
       )
     };

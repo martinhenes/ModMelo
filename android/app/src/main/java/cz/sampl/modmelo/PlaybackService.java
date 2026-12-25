@@ -411,7 +411,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         });
     }
 
-    private static Bitmap loadArt(String url) {
+    static Bitmap loadArt(String url) {
         try {
             byte[] data;
             if (url.startsWith("data:")) {
@@ -536,7 +536,8 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                         .setTitle(t.optString("title", ""))
                         .setSubtitle(t.optString("artist", ""));
                     String art = t.optString("art", "");
-                    if (art.startsWith("https://")) d.setIconUri(android.net.Uri.parse(art));
+                    String icon = art.isEmpty() ? ArtProvider.badgeUri(this, t.optString("badge", "")) : ArtProvider.iconUri(this, art);
+                    if (icon != null) d.setIconUri(android.net.Uri.parse(icon));
                     items.add(new MediaBrowserCompat.MediaItem(d.build(), MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));
                 }
             }
@@ -593,6 +594,8 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                     .setMediaId(t.optString("id"))
                     .setTitle(title)
                     .setSubtitle(t.optString("subtitle", ""));
+                String icon = ArtProvider.iconUri(this, t.optString("art", ""));
+                if (icon != null) d.setIconUri(android.net.Uri.parse(icon));
                 items.add(new MediaBrowserCompat.MediaItem(d.build(), t.optBoolean("browsable")
                     ? MediaBrowserCompat.MediaItem.FLAG_BROWSABLE : MediaBrowserCompat.MediaItem.FLAG_PLAYABLE));
             }
