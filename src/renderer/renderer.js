@@ -5215,7 +5215,11 @@ async function loadCover(track) {
 
 let coverNow = ''; // the cover shown, also for the media notification and the car
 function setCover(url) {
-  for (const el of [$('#cover'), $('#npCover')]) setBg(el, url);
+  // a song without a cover: the tile with its file type and archive (as in the car and the
+  // system's media controls) instead of the empty note
+  const t = url || currentStation ? null : currentTrack();
+  const shown = url || (t ? tileArt(carTiles.forTrack(t)) : '');
+  for (const el of [$('#cover'), $('#npCover')]) setBg(el, shown || null);
   if ((url || '') === coverNow) return;
   coverNow = url || '';
   syncMediaSession();
@@ -5439,6 +5443,7 @@ const carTiles = {
         this.archives = new Map((list || []).map((a) => [a.id, { mark: a.mark || '', color: a.color || '' }]));
         carLibrary.sent = ''; // the lists again, now with the archives' colours
         syncMediaSession();
+        if (!coverNow) setCover(null); // a tile shown now: with the archive's colours
         if (!api.mediaUpdate && 'mediaSession' in navigator && navigator.mediaSession.metadata && currentTrack()) {
           navigator.mediaSession.metadata.artwork = osArtwork(coverNow || nowInfo().art, currentTrack());
         }
