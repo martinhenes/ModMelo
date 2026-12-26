@@ -224,3 +224,17 @@ Output plugins need a part of the API of their own.
   whose height is the spectrum over time (a 256 × 256 texture used as a ring, the newest row at
   the front), with waves of its own; glow by additive blending. Eight variants; a named variant
   is all its own values, changing any of them makes the settings "own".
+- `crt` (CRT Close-up): a CRT seen from very near in WebGL 2, with the depth of field of a lens.
+  Two passes a frame: the picture (one texel per spot, rows = scanlines: the wave in red, the
+  bars in green, snow in blue; it keeps the last frame's, faded, as afterglow, and gets
+  mipmaps), then a ray from each pixel to the plane of the glass, where the scanline's beam
+  (a gaussian, wider where brighter, red and blue shifted by the convergence) and the phosphors
+  of the mask (shadow mask, aperture grille, slot mask or LED dots) are drawn. The blur is the
+  circle of confusion of the point's distance from the focus: in focus the mask and the lines,
+  out of it the mipmaps over a disc of 17 taps (round bokeh), in between a mix; the mask also
+  fades to its average where its phosphors are smaller than a pixel. A lit mask cannot be as
+  bright on a display as the light spread out of focus, so bright phosphors bloom over it and the
+  blurred part is a little darker. Seven variants (as Wave Terrain: a named variant is all its
+  own values); the mouse turns and brings the camera nearer, and it goes back by itself. The
+  screenshots were made in a headless Chrome from a page with the plugin and music made by
+  Web Audio.
