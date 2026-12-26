@@ -265,5 +265,5 @@ Output plugins need a part of the API of their own.
   number of times, the wave and the spectrum there and back, so there is no seam); mirrored: a
   second set of instances with y turned over; pulses: dashes running along each line in the
   fragment shader; up to six ribbons. The ribbon is as long as the screen's diagonal when turned
-  or zoomed out, so its ends never show. Thirteen numbered variants (chosen by hand from 36 in a
-  demo page), as Wave Terrain: a named variant is all its own values.
+  or zoomed out, so its ends never show. Thirteen variants with names (chosen by hand from 36 in a
+  demo page; their keys stay p1…p13), as Wave Terrain: a named variant is all its own values.

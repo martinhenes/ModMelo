@@ -2,7 +2,7 @@
   "id": "silk",
   "name": "Silk Waves",
   "type": "visualizer",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "api": 4,
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
@@ -13,35 +13,35 @@
     "de": "Bänder, Ringe und Fäden aus leuchtenden Linien, von der Musik bewegt, vor einem Sternenhimmel."
   },
   "description": {
-    "en": "A ribbon of up to two hundred thin lines in a gradient of colours, waved by the music: it can twist into bright knots, loosen into threads like hair, curl into a ring, be mirrored, carry running pulses, or be up to six ribbons side by side. Over a starry sky with the soft glow of a nebula and drifting dust. Thirteen numbered variants, from a calm flat ribbon to curtains, rings and storms; the lines, the shape, the motion (waves of the music, the wave or the spectrum), the camera, the colours, the sky and the effects all to set.",
-    "cs": "Stuha až ze dvou set tenkých čar v barevném přechodu, kterou vlní hudba: umí se zkroutit do jasných uzlů, rozvolnit do vláken jako vlasy, stočit do prstence, zrcadlit, nést běžící pulzy, nebo být až šest stuh vedle sebe. Na hvězdné obloze s jemnou září mlhoviny a poletujícím prachem. Třináct číslovaných variant, od klidné ploché stuhy po záclony, prstence a bouře; nastavitelné čáry, tvar, pohyb (vlny hudby, vlna nebo spektrum), kamera, barvy, obloha i efekty.",
-    "de": "Ein Band aus bis zu zweihundert dünnen Linien in einem Farbverlauf, von der Musik bewegt: es kann sich zu hellen Knoten drehen, sich zu Fäden wie Haar lösen, zu einem Ring rollen, gespiegelt sein, laufende Pulse tragen oder bis zu sechs Bänder nebeneinander sein. Vor einem Sternenhimmel mit dem sanften Leuchten eines Nebels und treibendem Staub. Dreizehn nummerierte Varianten, vom ruhigen flachen Band bis zu Vorhängen, Ringen und Stürmen; Linien, Form, Bewegung (Wellen der Musik, die Welle oder das Spektrum), Kamera, Farben, Himmel und Effekte einstellbar."
+    "en": "A ribbon of up to two hundred thin lines in a gradient of colours, waved by the music: it can twist into bright knots, loosen into threads like hair, curl into a ring, be mirrored, carry running pulses, or be up to six ribbons side by side. Over a starry sky with the soft glow of a nebula and drifting dust. Thirteen variants, from a calm flat ribbon to curtains, rings and storms; the lines, the shape, the motion (waves of the music, the wave or the spectrum), the camera, the colours, the sky and the effects all to set.",
+    "cs": "Stuha až ze dvou set tenkých čar v barevném přechodu, kterou vlní hudba: umí se zkroutit do jasných uzlů, rozvolnit do vláken jako vlasy, stočit do prstence, zrcadlit, nést běžící pulzy, nebo být až šest stuh vedle sebe. Na hvězdné obloze s jemnou září mlhoviny a poletujícím prachem. Třináct variant, od klidné ploché stuhy po záclony, prstence a bouře; nastavitelné čáry, tvar, pohyb (vlny hudby, vlna nebo spektrum), kamera, barvy, obloha i efekty.",
+    "de": "Ein Band aus bis zu zweihundert dünnen Linien in einem Farbverlauf, von der Musik bewegt: es kann sich zu hellen Knoten drehen, sich zu Fäden wie Haar lösen, zu einem Ring rollen, gespiegelt sein, laufende Pulse tragen oder bis zu sechs Bänder nebeneinander sein. Vor einem Sternenhimmel mit dem sanften Leuchten eines Nebels und treibendem Staub. Dreizehn Varianten, vom ruhigen flachen Band bis zu Vorhängen, Ringen und Stürmen; Linien, Form, Bewegung (Wellen der Musik, die Welle oder das Spektrum), Kamera, Farben, Himmel und Effekte einstellbar."
   },
   "screenshots": [
     {
       "src": "shots/1.jpg",
       "full": "shots/full/1.jpg",
-      "alt": "Variant 1: a flat ribbon"
+      "alt": "Calm silk"
     },
     {
       "src": "shots/2.jpg",
       "full": "shots/full/2.jpg",
-      "alt": "Variant 2: a curtain of threads"
+      "alt": "Aurora curtain"
     },
     {
       "src": "shots/3.jpg",
       "full": "shots/full/3.jpg",
-      "alt": "Variant 3: a wide ring"
+      "alt": "Nebula ring"
     },
     {
       "src": "shots/4.jpg",
       "full": "shots/full/4.jpg",
-      "alt": "Variant 8: a ring of pulses"
+      "alt": "Ring of pulses"
     },
     {
       "src": "shots/5.jpg",
       "full": "shots/full/5.jpg",
-      "alt": "Variant 12: four rings"
+      "alt": "Four rings"
     },
     {
       "src": "shots/settings.jpg",

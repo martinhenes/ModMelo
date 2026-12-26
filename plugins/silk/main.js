@@ -110,6 +110,23 @@
     p13: { layout: 'circle', strands: 1, dashes: 0.8, lines: 120, lineWidth: 0.6, palette: 'lava', radius: 0.35, ribbonWidth: 0.4 }
   };
 
+  // their names in the list (the keys stay p1…p13, as saved settings have them)
+  const VARIANT_NAMES = {
+    p1: ['Calm silk', 'Klidné hedvábí'],
+    p2: ['Aurora curtain', 'Záclona polární záře'],
+    p3: ['Nebula ring', 'Prstenec mlhoviny'],
+    p4: ['Distant rainbow', 'Vzdálená duha'],
+    p5: ['Mirrored oscilloscope', 'Zrcadlový osciloskop'],
+    p6: ['Rainbow threads', 'Duhová vlákna'],
+    p7: ['Lava storm', 'Lávová bouře'],
+    p8: ['Ring of pulses', 'Prstenec pulzů'],
+    p9: ['Pulsing silk', 'Pulzující hedvábí'],
+    p10: ['Crimson threads', 'Karmínová vlákna'],
+    p11: ['Fire curtain', 'Ohnivá záclona'],
+    p12: ['Four rings', 'Čtyři prstence'],
+    p13: ['Fireworks', 'Ohňostroj']
+  };
+
   const opt = (value, en, cs) => ({ value, label: L(en, cs) });
   const own = () => ({ variant: 'custom' });
   const pct = (v) => `${Math.round(v * 100)} %`;
@@ -122,7 +139,7 @@
   const FIELDS = [
     {
       key: 'variant', type: 'select', label: L('Variant', 'Varianta'),
-      options: Object.keys(VARIANTS).map((k) => opt(k, k.slice(1), k.slice(1))).concat(opt('custom', 'Own settings', 'Vlastní nastavení')),
+      options: Object.keys(VARIANTS).map((k, i) => opt(k, `${i + 1} · ${VARIANT_NAMES[k][0]}`, `${i + 1} · ${VARIANT_NAMES[k][1]}`)).concat(opt('custom', 'Own settings', 'Vlastní nastavení')),
       apply: (v) => (VARIANTS[v] ? Object.assign({}, DEFAULTS, VARIANTS[v], { variant: v }) : { variant: v })
     },
 
