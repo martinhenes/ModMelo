@@ -238,3 +238,15 @@ Output plugins need a part of the API of their own.
   own values); the mouse turns and brings the camera nearer, and it goes back by itself. The
   screenshots were made in a headless Chrome from a page with the plugin and music made by
   Web Audio.
+- `warp` (Space Warp): a flight through space in WebGL 2 with a circular oscilloscope. The scene
+  (at ¾ of the size, into a texture with mipmaps): a nebula as a full-screen pass (a wall of
+  value-noise clouds round the tunnel, seen at the depth its distance from the middle gives, so
+  it comes at the camera with the stars), then up to 12 000 stars as instanced streaks from their
+  place now back to a moment ago (their light added up). The picture: the scene, its glow from
+  the coarse mipmaps and radial colour fringes, and on top the ring. Its radius round the circle
+  is a 512-point texture made each frame: the wave from a rising zero crossing (its slow swells
+  taken away by "fine detail", loud moments softly limited by tanh) or the log spectrum,
+  mirrored left and right or once round, on a circle or a rounded polygon, pulsing with the bass.
+  It is drawn by the distance to the nearest of its segments round the pixel's angle, so spikes
+  stay as thick as the rest and their glow stays at the line. The ring is in units of the
+  shorter side, so it fits a tall window. Seven variants, as Wave Terrain.
