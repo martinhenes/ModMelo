@@ -250,3 +250,14 @@ Output plugins need a part of the API of their own.
   It is drawn by the distance to the nearest of its segments round the pixel's angle, so spikes
   stay as thick as the rest and their glow stays at the line. The ring is in units of the
   shorter side, so it fits a tall window. Seven variants, as Wave Terrain.
+- `silk` (Silk Waves): a twisting ribbon of thin lines in WebGL 2. Each frame the shape of up to
+  three ribbons goes into a 256 × 3 RGBA16F texture: at each place across, the middle line (from
+  sines whose heights follow the bands of the music, or the smoothed wave, or the log spectrum
+  with the bass in the middle), the half width and the twist. A line at s (-1..1) across the
+  ribbon is at y = middle + width · s · cos(twist), its depth width · s · sin(twist) (perspective
+  and brightness): where the twist is a quarter turn all lines meet, a knot. The lines are
+  instanced strips of triangles (normals from the neighbouring points), their light added up
+  into a texture with mipmaps, less light each the more there are; the picture adds the sky
+  (stars and drifting dust scattered in cells, two glows in the ribbon's colours) and the glow
+  from the coarse mipmaps. Five colours from left to right; "colours flowing" moves the gradient
+  there and back. Eight variants, as Wave Terrain.
