@@ -25,22 +25,34 @@
     neon: { bg: '#07020f', c: ['#ff2bd6', '#a83bff', '#2b7bff', '#00f0ff', '#ff2bd6'] },
     fire: { bg: '#0b0302', c: ['#6e0b00', '#ff3d00', '#ff8a00', '#ffc23d', '#fff1b0'] },
     silver: { bg: '#04050a', c: ['#6b7486', '#b9c2d6', '#ffffff', '#b9c2d6', '#6b7486'] },
-    rainbow: { bg: '#030308', c: ['#ff3b3b', '#ffd23b', '#3bff8a', '#3bb4ff', '#b43bff'] }
+    rainbow: { bg: '#030308', c: ['#ff3b3b', '#ffd23b', '#3bff8a', '#3bb4ff', '#b43bff'] },
+    dusk: { bg: '#070312', c: ['#e8c95a', '#ff9a6a', '#ff5f9e', '#e64bd0', '#a54bff'] },
+    ice: { bg: '#02060c', c: ['#ffffff', '#bfe9ff', '#5cc8ff', '#2a7bff', '#bfe9ff'] },
+    lava: { bg: '#080100', c: ['#3a0000', '#b3120a', '#ff4a00', '#ffb300', '#fff3c0'] },
+    toxic: { bg: '#020802', c: ['#0c5c1a', '#2bff5a', '#c8ff2b', '#2bffd2', '#0c5c1a'] },
+    candy: { bg: '#0b0410', c: ['#ff7ac8', '#ffd1ec', '#9bf3ff', '#c7a0ff', '#ff7ac8'] },
+    gold: { bg: '#050302', c: ['#6b4400', '#c8901e', '#ffd66b', '#fff3c4', '#c8901e'] },
+    blood: { bg: '#050002', c: ['#4a0010', '#c4002e', '#ff2a4f', '#ff9aa8', '#c4002e'] }
   };
 
   const DEFAULTS = {
-    variant: 'nebula',
+    variant: 'p1',
     // ribbon
-    lines: 60,
-    lineWidth: 1.1,
-    ribbonWidth: 0.28,
-    widthWave: 0.5,
-    twist: 2.2,
+    lines: 71,
+    lineWidth: 0.8,
+    ribbonWidth: 0.18,
+    widthWave: 0.22,
+    twist: 0,
     twistSpeed: 0.25,
     edges: 0.9,
     depth: 0.5,
     ribbons: 1,
     spread: 0.35,
+    strands: 0,
+    layout: 'line',
+    radius: 0.55,
+    mirror: false,
+    dashes: 0,
     // motion
     waveMode: 'flow',
     waveHeight: 0.4,
@@ -57,7 +69,7 @@
     perspective: 0.5,
     sway: 0.3,
     // colour
-    palette: 'nebula',
+    palette: 'dusk',
     custom1: '#3a6dff',
     custom2: '#2fe0ff',
     custom3: '#7a3cff',
@@ -81,15 +93,21 @@
     loRes: false
   };
 
+  // numbered variants: 1 is the default (a flat ribbon, no twist); the others change it a lot
   const VARIANTS = {
-    nebula: {},
-    ocean: { palette: 'ocean', twist: 1.4, ribbonWidth: 0.3, waveHeight: 0.4, speed: 0.3, glows: 0.5, dust: 0.8 },
-    sunset: { palette: 'sunset', twist: 2.8, lines: 80, waveHeight: 0.45, glows: 0.9, perspective: 0.6, ribbonWidth: 0.24 },
-    aurora: { palette: 'aurora', ribbons: 2, spread: 0.45, lines: 60, twist: 0.8, speed: 0.25, angle: -8, glows: 0.8 },
-    neon: { palette: 'neon', ribbons: 2, spread: 0.25, lines: 50, lineWidth: 1.6, twist: 2, waveMode: 'wave', bloom: 1.2 },
-    fire: { palette: 'fire', lines: 80, ribbonWidth: 0.22, twist: 2.4, twistSpeed: 0.6, waveMode: 'spectrum', speed: 0.6 },
-    silver: { palette: 'silver', lines: 90, lineWidth: 0.9, twist: 1.3, glows: 0.2, stars: 0.8, dust: 0.3 },
-    rainbow: { palette: 'rainbow', ribbons: 3, spread: 0.3, lines: 40, twist: 1, colorFlow: 0.3, glows: 0.4 }
+    p1: {},
+    p2: { angle: 90, ribbons: 3, spread: 0.55, palette: 'aurora', strands: 0.35, lines: 60, ribbonWidth: 0.25, waveHeight: 0.25, glows: 1.2 },
+    p3: { layout: 'circle', radius: 0.5, ribbonWidth: 0.4, lines: 150, lineWidth: 0.6, palette: 'nebula', perspective: 1, twist: 1 },
+    p4: { zoom: 0.5, ribbons: 3, spread: 0.3, palette: 'rainbow', stars: 1, dust: 1 },
+    p5: { waveMode: 'wave', lines: 16, ribbonWidth: 0.03, lineWidth: 1.4, palette: 'toxic', mirror: true, smooth: 0.3 },
+    p6: { hueSpeed: 1, palette: 'rainbow', colorFlow: 0.5, strands: 0.5, lines: 90 },
+    p7: { reaction: 2, bassSwell: 2, speed: 1.5, waveCount: 3, palette: 'lava', waveHeight: 0.6, strands: 0.3 },
+    p8: { layout: 'circle', dashes: 1, palette: 'rainbow', lines: 40, ribbonWidth: 0.2, radius: 0.6 },
+    p9: { dashes: 0.6, twist: 1, palette: 'nebula', colorFlow: 0.3, ribbonWidth: 0.25 },
+    p10: { palette: 'blood', strands: 0.6, lines: 80, waveHeight: 0.5, twist: 0.8, glows: 1.5 },
+    p11: { angle: 90, strands: 1, lines: 60, palette: 'fire', ribbonWidth: 0.15 },
+    p12: { layout: 'circle', ribbons: 4, spread: 0.12, palette: 'rainbow', radius: 0.45, lines: 20 },
+    p13: { layout: 'circle', strands: 1, dashes: 0.8, lines: 120, lineWidth: 0.6, palette: 'lava', radius: 0.35, ribbonWidth: 0.4 }
   };
 
   const opt = (value, en, cs) => ({ value, label: L(en, cs) });
@@ -104,12 +122,7 @@
   const FIELDS = [
     {
       key: 'variant', type: 'select', label: L('Variant', 'Varianta'),
-      options: [
-        opt('nebula', '1 · Nebula', '1 · Mlhovina'), opt('ocean', '2 · Ocean', '2 · Oceán'), opt('sunset', '3 · Sunset', '3 · Západ slunce'),
-        opt('aurora', '4 · Aurora', '4 · Polární záře'), opt('neon', '5 · Neon', '5 · Neon'), opt('fire', '6 · Fire', '6 · Oheň'),
-        opt('silver', '7 · Silver', '7 · Stříbro'), opt('rainbow', '8 · Rainbow', '8 · Duha'),
-        opt('custom', 'Own settings', 'Vlastní nastavení')
-      ],
+      options: Object.keys(VARIANTS).map((k) => opt(k, k.slice(1), k.slice(1))).concat(opt('custom', 'Own settings', 'Vlastní nastavení')),
       apply: (v) => (VARIANTS[v] ? Object.assign({}, DEFAULTS, VARIANTS[v], { variant: v }) : { variant: v })
     },
 
@@ -122,8 +135,16 @@
     R('twistSpeed', 'Speed of the twist', 'Rychlost kroucení', -2, 2, 0.01, x2),
     R('edges', 'Brighter edges', 'Světlejší okraje', 0, 1, 0.01, pct),
     R('depth', 'Depth', 'Hloubka', 0, 1, 0.01, pct, { hint: L('The near side of the ribbon brighter than the far one', 'Bližší strana stuhy jasnější než vzdálená') }),
-    R('ribbons', 'Number of ribbons', 'Počet stuh', 1, 3, 1, (v) => `${v}`),
+    R('ribbons', 'Number of ribbons', 'Počet stuh', 1, 6, 1, (v) => `${v}`),
     R('spread', 'Space between the ribbons', 'Rozestup stuh', 0, 1, 0.01, x2, { show: (s) => s.ribbons > 1 }),
+    R('strands', 'Loose threads', 'Rozvolněná vlákna', 0, 1, 0.01, pct, { hint: L('Each line waves a little on its own, as hair or threads', 'Každá čára se vlní trochu po svém, jako vlasy nebo nitě') }),
+    R('dashes', 'Pulses along the lines', 'Pulzy po čarách', 0, 1, 0.01, pct),
+    {
+      key: 'layout', type: 'select', label: L('Shape of the ribbon', 'Tvar stuhy'), apply: own,
+      options: [opt('line', 'Across the screen', 'Přes obrazovku'), opt('circle', 'A ring', 'Prstenec')]
+    },
+    R('radius', 'Size of the ring', 'Velikost prstence', 0.15, 1.2, 0.01, x2, { show: (s) => s.layout === 'circle' }),
+    { key: 'mirror', type: 'toggle', label: L('Mirrored', 'Zrcadlově'), hint: L('A copy turned upside down', 'Kopie obrácená vzhůru nohama'), apply: own },
 
     H('Motion', 'Pohyb'),
     {
@@ -149,7 +170,8 @@
     {
       key: 'palette', type: 'select', label: L('Colours', 'Barvy'), apply: own,
       options: [
-        opt('nebula', 'Nebula', 'Mlhovina'), opt('ocean', 'Ocean', 'Oceán'), opt('sunset', 'Sunset', 'Západ slunce'), opt('aurora', 'Aurora', 'Polární záře'),
+        opt('dusk', 'Dusk', 'Soumrak'), opt('nebula', 'Nebula', 'Mlhovina'), opt('ocean', 'Ocean', 'Oceán'), opt('ice', 'Ice', 'Led'), opt('lava', 'Lava', 'Láva'),
+        opt('toxic', 'Toxic', 'Jed'), opt('candy', 'Candy', 'Bonbón'), opt('gold', 'Gold', 'Zlato'), opt('blood', 'Blood', 'Krev'), opt('sunset', 'Sunset', 'Západ slunce'), opt('aurora', 'Aurora', 'Polární záře'),
         opt('neon', 'Neon', 'Neon'), opt('fire', 'Fire', 'Oheň'), opt('silver', 'Silver', 'Stříbro'), opt('rainbow', 'Rainbow', 'Duha'),
         opt('custom', 'Own colours', 'Vlastní barvy')
       ]
@@ -196,40 +218,63 @@
   precision highp float;
   uniform sampler2D u_rib;
   uniform vec2 u_res;
-  uniform float u_lines, u_ribbons, u_halfW, u_persp, u_angle, u_zoom, u_posY, u_edges, u_depth;
+  uniform float u_lines, u_ribbons, u_used, u_halfW, u_persp, u_angle, u_zoom, u_posY, u_edges, u_depth;
+  uniform float u_time, u_strands, u_circle, u_radius, u_span;
   out float v_side;
   out float v_x;
   out float v_b;
   out float v_r;
-  // the place on the screen (height units, -1..1) of the point at u (0..1 across) and s
-  vec3 at(float u, float s, float rib) {
+  out float v_h;
+  float hash1(float n) { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
+  // the place on the screen (height units, -1..1) of the point at u (0..1 along) and s
+  // (-1..1 across) of a line of ribbon rib; flip -1: the mirrored copy
+  vec3 at(float u, float s, float rib, float line, float flip) {
     vec4 d = texture(u_rib, vec2((u * ${SEG}.0 + 0.5) / ${SEG + 1}.0, (rib + 0.5) / u_ribbons));
     float y = d.x + d.y * s * cos(d.z);
     float z = d.y * s * sin(d.z);
+    // loose threads: each line a small wave of its own
+    if (u_strands > 0.0) {
+      float h1 = hash1(line + rib * 311.0), h2 = hash1(line * 1.7 + 5.0 + rib * 97.0), h3 = hash1(line * 3.1 + 11.0);
+      float k1 = u_circle > 0.5 ? floor(1.0 + h1 * 4.0) : 1.0 + h1 * 2.5;
+      y += u_strands * (d.y * 1.4 + 0.05) * (0.4 + 0.6 * h2) * sin(u * 6.2832 * k1 + u_time * (0.4 + h2 * 1.2) + h3 * 6.2832);
+    }
+    y *= flip;
     float k = 1.0 / (1.0 + z * u_persp);
-    float aspect = u_res.x / u_res.y;
-    vec2 p = vec2((u * 2.0 - 1.0) * aspect * 1.08, y) * k * u_zoom;
+    vec2 p;
+    if (u_circle > 0.5) {
+      float a = u * 6.2832;
+      p = vec2(cos(a), sin(a)) * (u_radius + y * 0.5) * k * u_zoom;
+    } else {
+      p = vec2((u * 2.0 - 1.0) * u_span, y) * k * u_zoom;
+    }
     float c = cos(u_angle), sn = sin(u_angle);
     p = mat2(c, sn, -sn, c) * p + vec2(0.0, u_posY);
     return vec3(p, z);
   }
   void main() {
-    float line = mod(float(gl_InstanceID), u_lines);
-    float rib = floor(float(gl_InstanceID) / u_lines);
+    float per = u_lines * u_used;
+    float inst = float(gl_InstanceID);
+    float flip = inst >= per ? -1.0 : 1.0;
+    inst = mod(inst, per);
+    float line = mod(inst, u_lines);
+    float rib = floor(inst / u_lines);
     float s = u_lines > 1.0 ? line / (u_lines - 1.0) * 2.0 - 1.0 : 0.0;
     float i = float(gl_VertexID / 2);
     float side = float(gl_VertexID % 2) * 2.0 - 1.0;
     float u = i / ${SEG}.0;
     float du = 1.0 / ${SEG}.0;
-    vec3 p = at(u, s, rib);
-    vec2 t = at(min(1.0, u + du), s, rib).xy - at(max(0.0, u - du), s, rib).xy;
+    vec3 p = at(u, s, rib, line, flip);
+    // the direction of the line from its neighbours (one-sided at its ends: round a twisted
+    // ring a line's end meets another line's start)
+    vec2 t = at(min(1.0, u + du), s, rib, line, flip).xy - at(max(0.0, u - du), s, rib, line, flip).xy;
     t = length(t) > 1e-6 ? normalize(t) : vec2(1.0, 0.0);
     vec2 n = vec2(-t.y, t.x);
     vec2 q = p.xy + n * side * u_halfW * 2.0 / u_res.y;
     gl_Position = vec4(q.x * u_res.y / u_res.x, q.y, 0.0, 1.0);
     v_side = side;
-    v_x = u;
-    v_r = rib;
+    v_x = u_circle > 0.5 ? u * 2.0 : u; // round a ring the gradient goes there and back
+    v_r = rib + (flip < 0.0 ? 0.5 : 0.0);
+    v_h = hash1(line * 7.3 + rib * 13.0 + (flip < 0.0 ? 3.0 : 0.0));
     // the edges of the ribbon brighter, its near side brighter than the far one
     float edge = mix(1.0, 0.35 + 0.65 * s * s, u_edges);
     v_b = edge * clamp(1.0 - p.z * u_depth * 2.5, 0.25, 1.8);
@@ -241,14 +286,21 @@
   in float v_x;
   in float v_b;
   in float v_r;
-  uniform float u_bright, u_flow, u_lineA;
+  in float v_h;
+  uniform float u_bright, u_flow, u_lineA, u_dashes, u_time;
   ${PAL}
   out vec4 o;
   void main() {
     float prof = smoothstep(1.0, 0.15, abs(v_side));
     float x = v_x + u_flow + v_r * 0.13;
     x = 1.0 - abs(fract(x * 0.5) * 2.0 - 1.0); // there and back again: the gradient may flow
-    o = vec4(pal(x) * prof * v_b * u_bright * u_lineA, 1.0);
+    // pulses: bright dashes running along each line, each line at its own pace
+    float dash = 1.0;
+    if (u_dashes > 0.0) {
+      float ph = fract(v_x * (4.0 + v_h * 8.0) - u_time * (0.25 + v_h * 0.6) + v_h * 7.0);
+      dash = mix(1.0, smoothstep(0.0, 0.06, ph) * smoothstep(0.45, 0.12, ph) * 2.2, u_dashes);
+    }
+    o = vec4(pal(x) * prof * v_b * u_bright * u_lineA * dash, 1.0);
   }`;
 
   const FULL = `#version 300 es
@@ -345,7 +397,7 @@
   }
 
   const N = SEG + 1; // places across a ribbon
-  const MAX_RIB = 3;
+  const MAX_RIB = 6;
 
   ModMelo.register({
     defaults: DEFAULTS,
@@ -413,7 +465,7 @@
       let level = 0, gain = 0.3;
       const ph = [0, 1.7, 3.1, 0.6, 2.2];
       const raw = new Float32Array(N), sum = new Float64Array(N + 1);
-      const mid = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
+      const mid = Array.from({ length: MAX_RIB }, () => new Float32Array(N));
 
       function listen(dt) {
         an.getByteFrequencyData(bins);
@@ -456,10 +508,13 @@
           const f = S.waveCount * Math.PI * 2;
           const o = r * 1.3;
           const a0 = (band[0] * 0.9 * m + S.idle * 0.55), a1 = (band[1] * 0.55 * m + S.idle * 0.2), a2 = band[2] * 0.3 * m, a3 = band[3] * 0.15 * m;
+          // round a ring every wave goes round a whole number of times (no seam)
+          const ring = S.layout === 'circle';
+          const kk = ring ? [Math.max(1, Math.round(S.waveCount * 2)), Math.max(2, Math.round(S.waveCount * 3)) + 1, 5, 9].map((k) => k * Math.PI * 2) : [f * 0.75, f * 1.6, f * 3.4, f * 7.1];
           for (let i = 0; i < N; i++) {
             const x = i / (N - 1);
-            raw[i] = a0 * Math.sin(x * f * 0.75 + ph[0] + o) + a1 * Math.sin(x * f * 1.6 - ph[1] + o * 0.7)
-              + a2 * Math.sin(x * f * 3.4 + ph[2] - o) + a3 * Math.sin(x * f * 7.1 - ph[3]);
+            raw[i] = a0 * Math.sin(x * kk[0] + ph[0] + o) + a1 * Math.sin(x * kk[1] - ph[1] + o * 0.7)
+              + a2 * Math.sin(x * kk[2] + ph[2] - o) + a3 * Math.sin(x * kk[3] - ph[3]);
           }
         }
         // smooth across (heavily for the wave and the spectrum) and in time
@@ -489,12 +544,15 @@
           for (let i = 0; i < N; i++) {
             const x = i / (N - 1);
             const k = (r * N + i) * 4;
-            // softer towards the sides of the screen, so the ribbon comes in from the edges
-            const edge = 0.45 + 0.55 * Math.sin(Math.PI * x);
-            const mm = S.waveMode === 'flow' ? m[i] : m[(i + r * 23) % N];
+            const ring = S.layout === 'circle';
+            // softer towards the sides of the screen, so the ribbon comes in from the edges;
+            // round a ring the wave and the spectrum go there and back (no seam)
+            const edge = ring ? 1 : 0.45 + 0.55 * Math.sin(Math.PI * x);
+            const j = ring && S.waveMode !== 'flow' ? Math.round(Math.abs(x * 2 - 1) * (N - 1)) : i;
+            const mm = S.waveMode === 'flow' ? m[i] : m[(j + r * 23) % N];
             rib[k] = off + sway + S.waveHeight * Math.tanh(mm * 1.1) * edge * 1.15;
-            rib[k + 1] = wBase * (1 - S.widthWave * 0.5 + S.widthWave * 0.5 * Math.sin(x * Math.PI * 2 * 0.9 + ph[4] + r));
-            rib[k + 2] = x * Math.PI * S.twist + twist * Math.PI + r * 1.1;
+            rib[k + 1] = wBase * (1 - S.widthWave * 0.5 + S.widthWave * 0.5 * Math.sin(x * Math.PI * 2 * (ring ? 1 : 0.9) + ph[4] + r));
+            rib[k + 2] = x * Math.PI * (ring ? Math.round(S.twist) : S.twist) + twist * Math.PI + r * 1.1;
             rib[k + 3] = 1;
           }
         }
@@ -551,6 +609,15 @@
         gl.uniform1f(U.u_persp, S.perspective * 1.5);
         gl.uniform1f(U.u_angle, (S.angle * Math.PI) / 180);
         gl.uniform1f(U.u_zoom, S.zoom);
+        gl.uniform1f(U.u_used, n);
+        gl.uniform1f(U.u_time, time);
+        gl.uniform1f(U.u_strands, S.strands);
+        gl.uniform1f(U.u_dashes, S.dashes);
+        gl.uniform1f(U.u_circle, S.layout === 'circle' ? 1 : 0);
+        gl.uniform1f(U.u_radius, S.radius);
+        // across the whole screen, also turned or seen from further away (its ends never show)
+        const aspect = scene.w / scene.h;
+        gl.uniform1f(U.u_span, (S.angle ? Math.hypot(aspect, 1) * 1.05 : aspect * 1.08) / Math.min(1, S.zoom));
         gl.uniform1f(U.u_posY, S.posY);
         gl.uniform1f(U.u_edges, S.edges);
         gl.uniform1f(U.u_depth, S.depth);
@@ -559,7 +626,7 @@
         // thin lines: the more of them, the less light each, so the ribbon keeps its brightness
         gl.uniform1f(U.u_lineA, clamp(45 / lines, 0.15, 1.2) * Math.min(1, S.lineWidth));
         gl.uniform3fv(U.u_pal, flat);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (SEG + 1), lines * n);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (SEG + 1), lines * n * (S.mirror ? 2 : 1));
         gl.disable(gl.BLEND);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.activeTexture(gl.TEXTURE0);

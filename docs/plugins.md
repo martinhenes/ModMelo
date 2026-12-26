@@ -260,4 +260,10 @@ Output plugins need a part of the API of their own.
   into a texture with mipmaps, less light each the more there are; the picture adds the sky
   (stars and drifting dust scattered in cells, two glows in the ribbon's colours) and the glow
   from the coarse mipmaps. Five colours from left to right; "colours flowing" moves the gradient
-  there and back. Eight variants, as Wave Terrain.
+  there and back. Loose threads: each line gets a small wave of its own (its phase and speed
+  from a hash of its number); a ring: u goes round a circle (the waves then go round a whole
+  number of times, the wave and the spectrum there and back, so there is no seam); mirrored: a
+  second set of instances with y turned over; pulses: dashes running along each line in the
+  fragment shader; up to six ribbons. The ribbon is as long as the screen's diagonal when turned
+  or zoomed out, so its ends never show. Thirteen numbered variants (chosen by hand from 36 in a
+  demo page), as Wave Terrain: a named variant is all its own values.
