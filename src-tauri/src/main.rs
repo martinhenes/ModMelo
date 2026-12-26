@@ -731,6 +731,42 @@ fn set_view_on_top(app: tauri::AppHandle, title: String, on: bool) -> bool {
     found
 }
 
+// Such a window always over the player's window (every window of the player: settings, the
+// engine's, the Visualizer's and the plugins' views): macOS a
+// child window of it (it goes with it when it moves), Windows owned by it (above it, minimised
+// with it). False while no window has that title yet (it gets it a moment after it opens).
+// Linux: not yet (the window stays a window of its own).
+#[tauri::command]
+fn set_view_owner(app: tauri::AppHandle, title: String) -> bool {
+    let Some(w) = view_by_title(&app, &title) else { return false };
+    let Some(main) = app.get_webview_window("main") else { return false };
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
+        let (c, m) = (w.clone(), main.clone());
+        let _ = main.run_on_main_thread(move || {
+            if let (Ok(cp), Ok(mp)) = (c.ns_window(), m.ns_window()) {
+                let child: &NSWindow = unsafe { &*(cp as *const NSWindow) };
+                let parent: &NSWindow = unsafe { &*(mp as *const NSWindow) };
+                unsafe { parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above) };
+            }
+        });
+    }
+    #[cfg(all(target_os = "windows", target_pointer_width = "64"))]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWLP_HWNDPARENT};
+        let (c, m) = (w.clone(), main.clone());
+        let _ = main.run_on_main_thread(move || {
+            if let (Ok(ch), Ok(mh)) = (c.hwnd(), m.hwnd()) {
+                unsafe { SetWindowLongPtrW(ch.0 as _, GWLP_HWNDPARENT, mh.0 as isize) };
+            }
+        });
+    }
+    #[cfg(not(any(target_os = "macos", all(target_os = "windows", target_pointer_width = "64"))))]
+    let _ = (w, main);
+    true
+}
+
 fn view_by_title(app: &tauri::AppHandle, title: &str) -> Option<tauri::WebviewWindow> {
     app.webview_windows()
         .into_iter()
@@ -1020,6 +1056,7 @@ fn main() {
             view_bounds,
             show_view,
             set_view_on_top,
+            set_view_owner,
             drag_view,
             download_file,
             cancel_download,

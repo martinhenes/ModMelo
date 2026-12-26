@@ -966,7 +966,10 @@ const extPlugins = {
     }
     w.addEventListener('message', (e) => this.onMessage(p, e));
     w.addEventListener('pagehide', () => setTimeout(() => this.check(), 0));
-    if (api.showView) this.retry(() => api.showView(p.title, was), p);
+    // shown where it was, then always over the player's window (its view and its settings)
+    const own = () => api.setViewOwner && this.retry(() => api.setViewOwner(p.title), p);
+    if (api.showView) this.retry(() => api.showView(p.title, was), p).then(own);
+    else own();
     w.focus();
     return p;
   },

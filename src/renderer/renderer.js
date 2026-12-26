@@ -4030,6 +4030,7 @@ const enginePop = {
           const avail = (w.screen.availHeight || 900) * dpr - 40;
           // under the mini player when it opens (not over it); later only its height follows
           await api.showView(this.winTitle, [b[0], b[1], b[2], Math.min(avail, Math.round(need * dpr))], !this.winPlaced);
+          if (!this.winPlaced && api.setViewOwner) await api.setViewOwner(this.winTitle); // always over the player
           this.winPlaced = true;
           return;
         }
@@ -8998,7 +8999,11 @@ const vizPop = {
     if (!api.showView) return;
     for (let i = 0; i < 12; i++) {
       if (!this.wins[kind]) return;
-      if (await api.showView(this.title(kind), was)) return;
+      if (await api.showView(this.title(kind), was)) {
+        // always over the player's window, as every window of the player
+        if (api.setViewOwner) await api.setViewOwner(this.title(kind));
+        return;
+      }
       await new Promise((r) => setTimeout(r, 100));
     }
   },

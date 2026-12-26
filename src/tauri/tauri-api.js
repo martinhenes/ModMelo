@@ -1204,6 +1204,8 @@ window.api = {
   showView: (title, bounds, below = false) => invoke('show_view', { title, bounds: bounds || null, below }).catch(() => false),
   // …and keeps it on top of other windows; false while no window has that title (yet)
   setViewOnTop: (title, on) => invoke('set_view_on_top', { title, on: !!on }).catch(() => false),
+  // …and always over the player's window (settings windows): false while it has not got its title
+  setViewOwner: (title) => invoke('set_view_owner', { title }).catch(() => false),
   // …and is moved by its own bar (it has the player's kind of title bar on macOS)
   dragView: PLATFORM === 'darwin' ? (title) => invoke('drag_view', { title }).catch(() => {}) : null,
   openFiles: () => pick(false),
