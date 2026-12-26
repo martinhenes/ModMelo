@@ -282,6 +282,8 @@ I18N.add('hu', {
   'an.popOut': "Megnyitás külön ablakban",
   'an.popped': "Külön ablakban látható",
   'an.popIn': "Vissza az alkalmazásba",
+  'an.fullscreen': "Teljes képernyő",
+  'an.fullscreenExit': "Kilépés a teljes képernyőből (Esc)",
   'an.popInTip': "A megjelenítés visszahelyezése az alkalmazásba",
   'an.popFail': "Az ablakot nem sikerült megnyitni",
   'an.popPinTip': "Mindig felül",

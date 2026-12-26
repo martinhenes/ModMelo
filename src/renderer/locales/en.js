@@ -286,6 +286,8 @@ I18N.add('en', {
   'an.popOut': "Open in a separate window",
   'an.popped': "Shown in a separate window",
   'an.popIn': "Back into the app",
+  'an.fullscreen': "Full screen",
+  'an.fullscreenExit': "Exit full screen (Esc)",
   'an.popInTip': "Return the visualization to the app",
   'an.popFail': "The window could not be opened",
   'an.popPinTip': "Always on top",

@@ -269,6 +269,8 @@ I18N.add('fr', {
   'an.popOut': "Ouvrir dans une fenêtre séparée",
   'an.popped': "Affiché dans une fenêtre séparée",
   'an.popIn': "Revenir dans l’application",
+  'an.fullscreen': "Plein écran",
+  'an.fullscreenExit': "Quitter le plein écran (Échap)",
   'an.popInTip': "Ramener la visualisation dans l’application",
   'an.popFail': "Impossible d’ouvrir la fenêtre",
   'an.popPinTip': "Toujours au premier plan",

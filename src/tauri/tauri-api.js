@@ -1430,6 +1430,9 @@ window.api = {
   toggleMaximize: async () => {
     if (!winState.mini && !winState.strip) await win.toggleMaximize();
   },
+  // the window over the whole screen (a full-screen panel of the Visualizer: vizFull)
+  setFullscreen: (on) => win.setFullscreen(!!on),
+  isFullscreen: () => win.isFullscreen(),
   onWindowState: (cb) => {
     stateListeners.add(cb);
     cb(windowState());

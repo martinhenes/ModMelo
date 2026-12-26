@@ -1019,6 +1019,8 @@ const extPlugins = {
       p.voicesSent = undefined;
       this.syncVoices();
     }
+    else if (d.type === 'activity' && p.panel) vizTools.poke(p.el);
+    else if (d.type === 'escape' && p.panel && vizFull.el === p.el) vizFull.exit();
     else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
   },
 

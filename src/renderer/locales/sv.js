@@ -285,6 +285,8 @@ I18N.add('sv', {
   'an.popOut': "Öppna i ett eget fönster",
   'an.popped': "Visas i ett eget fönster",
   'an.popIn': "Tillbaka till appen",
+  'an.fullscreen': "Helskärm",
+  'an.fullscreenExit': "Avsluta helskärm (Esc)",
   'an.popInTip': "Flytta tillbaka visualiseringen till appen",
   'an.popFail': "Fönstret kunde inte öppnas",
   'an.popPinTip': "Alltid överst",

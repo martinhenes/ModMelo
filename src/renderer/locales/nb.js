@@ -285,6 +285,8 @@ I18N.add('nb', {
   'an.popOut': "Åpne i et eget vindu",
   'an.popped': "Vises i et eget vindu",
   'an.popIn': "Tilbake i appen",
+  'an.fullscreen': "Fullskjerm",
+  'an.fullscreenExit': "Avslutt fullskjerm (Esc)",
   'an.popInTip': "Flytt visualiseringen tilbake i appen",
   'an.popFail': "Vinduet kunne ikke åpnes",
   'an.popPinTip': "Alltid øverst",

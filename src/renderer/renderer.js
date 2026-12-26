@@ -8423,13 +8423,19 @@ const vizPanels = {
           '<div class="panel-h"><span class="ph-left"><span class="label-sm ext-name"></span></span>' +
           '<button type="button" class="icon-btn ext-gear"><svg><use href="#i-gear"/></svg></button></div>' +
           '<div class="ext-box"></div>' +
-          '<button type="button" class="icon-btn viz-pop-btn"><svg><use href="#i-popout"/></svg></button>' +
+          '<div class="viz-tools"><button type="button" class="icon-btn viz-full-btn"><svg><use href="#i-fullscreen"/></svg></button>' +
+          '<button type="button" class="icon-btn viz-pop-btn"><svg><use href="#i-popout"/></svg></button></div>' +
           '<div class="viz-popped hidden"><span class="ext-popped"></span><button type="button" class="btn ext-back"><svg><use href="#i-popin"/></svg><span></span></button></div>';
         e.querySelector('.ext-gear').addEventListener('click', () => extPlugins.openSettings(v.id));
         // its window: the plugin's switch in Plugins is that window (toggle opens it within the click)
-        e.querySelector('.viz-pop-btn').addEventListener('click', () => extPlugins.toggle(v.id, true));
+        e.querySelector('.viz-pop-btn').addEventListener('click', () => {
+          if (vizFull.el === e) vizFull.exit();
+          extPlugins.toggle(v.id, true);
+        });
+        e.querySelector('.viz-full-btn').addEventListener('click', () => vizFull.toggle(e));
         e.querySelector('.ext-back').addEventListener('click', () => extPlugins.toggle(v.id, false));
         grid.appendChild(e);
+        vizTools.poke(e); // its buttons go after a while, as the others'
       }
       e.style.gridArea = `ext${i}`;
       e.querySelector('.ext-name').textContent = v.name;
@@ -8439,6 +8445,7 @@ const vizPanels = {
       const pop = e.querySelector('.viz-pop-btn');
       pop.title = T('an.popOut');
       pop.classList.toggle('hidden', !vizPop.able);
+      vizFull.label(e);
       e.querySelector('.ext-popped').textContent = T('an.popped');
       e.querySelector('.ext-back').title = T('an.popInTip');
       e.querySelector('.ext-back span').textContent = T('an.popIn');
@@ -8684,6 +8691,162 @@ const vizPanels = {
 // back. window.open gives an empty page of this origin (in Tauri: main_window in main.rs
 // and window.open in tauri-api.js); this page draws into its canvas in its own loop, so no
 // audio data has to travel between windows.
+// A panel of the Visualizer over the whole screen: the panel covers the player's window and the
+// window goes full screen (api.setFullscreen in the desktop app, the page's own full screen in
+// a browser and on Android). Back: its button, Escape (also from a plugin's page: extPlugins),
+// another screen of the player, or the system ending the full screen (macOS: its green button)
+const vizFull = {
+  el: null,
+  native: false, // the window went full screen for it (and goes back with it)
+  settled: false, // past the system's animation into full screen
+
+  label(el) {
+    const b = el && el.querySelector('.viz-full-btn');
+    if (!b) return;
+    const on = this.el === el;
+    b.title = T(on ? 'an.fullscreenExit' : 'an.fullscreen');
+    b.setAttribute('aria-label', b.title);
+    b.querySelector('use').setAttribute('href', on ? '#i-fullscreen-exit' : '#i-fullscreen');
+  },
+
+  async enter(el) {
+    if (this.el) await this.exit();
+    this.el = el;
+    this.settled = false;
+    el.classList.add('viz-full');
+    this.label(el);
+    vizTools.poke(el);
+    vizStart(); // drawn again at its new size, also with nothing playing
+    this.native = false;
+    try {
+      if (api.setFullscreen) {
+        if (!(await api.isFullscreen())) {
+          await api.setFullscreen(true);
+          this.native = true;
+        }
+      } else if (document.fullscreenEnabled && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        this.native = true;
+      }
+    } catch {
+      /* the panel still covers the window */
+    }
+    setTimeout(() => {
+      if (this.el !== el) return;
+      this.settled = true;
+      vizStart();
+    }, 1200);
+  },
+
+  async exit() {
+    const el = this.el;
+    if (!el) return;
+    this.el = null;
+    el.classList.remove('viz-full', 'cursor-idle');
+    vizTools.cursor(el, false);
+    this.label(el);
+    vizTools.poke(el);
+    vizStart();
+    if (!this.native) return;
+    this.native = false;
+    try {
+      if (api.setFullscreen) await api.setFullscreen(false);
+      else if (document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      /* already back */
+    }
+  },
+
+  toggle(el) {
+    return this.el === el ? this.exit() : this.enter(el);
+  },
+
+  bind() {
+    for (const b of $$('.viz-full-btn')) {
+      const panel = b.closest('.an-panel');
+      if (panel.classList.contains('ext-panel')) continue; // ensureExt
+      b.addEventListener('click', () => this.toggle(panel));
+    }
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (this.el && e.key === 'Escape') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.exit();
+        }
+      },
+      true
+    );
+    // the full screen ended by the system: the panel goes back too
+    document.addEventListener('fullscreenchange', () => {
+      if (this.el && this.native && !api.setFullscreen && !document.fullscreenElement) {
+        this.native = false;
+        this.exit();
+      }
+    });
+    let t = 0;
+    window.addEventListener('resize', () => {
+      if (this.el) vizStart();
+      if (!this.el || !this.native || !api.isFullscreen) return;
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        if (this.el && this.native && this.settled && !(await api.isFullscreen())) {
+          this.native = false;
+          this.exit();
+        }
+      }, 500);
+    });
+  }
+};
+
+// The buttons of a panel show while the mouse moves over it (or a finger touches it) and go
+// after IDLE ms of nothing; over a full-screen panel the pointer goes too. A plugin's page
+// says when the mouse moves over it (extPlugins: 'activity'), as its events stay in its iframe
+const vizTools = {
+  IDLE: 5000,
+
+  poke(panel) {
+    const t = panel && panel.querySelector('.viz-tools');
+    if (!t) return;
+    t.classList.remove('idle');
+    if (panel.classList.contains('cursor-idle')) {
+      panel.classList.remove('cursor-idle');
+      this.cursor(panel, false);
+    }
+    clearTimeout(panel.vizIdle);
+    panel.vizIdle = setTimeout(() => {
+      t.classList.add('idle');
+      if (panel.classList.contains('viz-full')) {
+        panel.classList.add('cursor-idle');
+        this.cursor(panel, true);
+      }
+    }, this.IDLE);
+  },
+
+  // the pointer over a plugin's page: only that page can hide it
+  cursor(panel, hide) {
+    const f = panel.querySelector('.ext-box .frame');
+    if (f && f.contentWindow) f.contentWindow.postMessage({ mm: 1, type: 'cursor', hide: !!hide }, '*');
+  },
+
+  pokeAll() {
+    for (const p of $$('.an-grid .an-panel')) if (p.querySelector('.viz-tools')) this.poke(p);
+  },
+
+  bind() {
+    const grid = $('.an-grid');
+    if (!grid) return;
+    const on = (e) => {
+      const p = e.target.closest && e.target.closest('.an-panel');
+      if (p) this.poke(p);
+    };
+    grid.addEventListener('pointermove', on);
+    grid.addEventListener('pointerdown', on);
+    grid.addEventListener('focusin', on);
+  }
+};
+
 const POP_ICON_IN = '<path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4M20 4l-8 8M12 6v6h6"/>';
 const POP_ICON_PIN = '<path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>';
 const vizPop = {
@@ -8720,8 +8883,12 @@ const vizPop = {
 
   bind() {
     for (const b of $$('.viz-pop-btn')) {
+      if (!b.dataset.pop) continue; // a plugin's panel: ensureExt
       b.classList.toggle('hidden', !this.able);
-      b.addEventListener('click', () => this.open(b.dataset.pop));
+      b.addEventListener('click', () => {
+        if (vizFull.el === this.panel(b.dataset.pop)) vizFull.exit();
+        this.open(b.dataset.pop);
+      });
     }
     for (const b of $$('[data-pop-back]')) b.addEventListener('click', () => this.back(b.dataset.popBack));
     // the player goes: its windows go with it
@@ -13553,7 +13720,9 @@ function showView(view) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
   $('#btnVizPanels').classList.toggle('hidden', view !== 'analyzer');
+  if (vizFull.el && view !== 'analyzer') vizFull.exit();
   extPlugins.syncPanels(); // a plugin's page in a panel runs only while the panel is seen
+  if (view === 'analyzer') vizTools.pokeAll(); // its buttons show for a moment
   $('#app').classList.remove('drawer-open');
   if (view === 'archives') archivesView.show();
   if (view === 'radio') {
@@ -14356,6 +14525,8 @@ function bindEvents() {
     else if (b) stepVisType(sw.dataset.kind, Number(b.dataset.step));
   }));
   vizPop.bind();
+  vizFull.bind();
+  vizTools.bind();
   extPlugins.bind();
   bindPlugTabs();
   $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));

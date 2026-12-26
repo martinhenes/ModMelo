@@ -282,6 +282,8 @@ I18N.add('pt', {
   'an.popOut': "Abrir numa janela separada",
   'an.popped': "Mostrado numa janela separada",
   'an.popIn': "Voltar à aplicação",
+  'an.fullscreen': "Ecrã inteiro",
+  'an.fullscreenExit': "Sair do ecrã inteiro (Esc)",
   'an.popInTip': "Devolver a visualização à aplicação",
   'an.popFail': "Não foi possível abrir a janela",
   'an.popPinTip': "Sempre visível",

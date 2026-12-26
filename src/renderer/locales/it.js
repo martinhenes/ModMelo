@@ -282,6 +282,8 @@ I18N.add('it', {
   'an.popOut': "Apri in una finestra separata",
   'an.popped': "Mostrato in una finestra separata",
   'an.popIn': "Torna nell’app",
+  'an.fullscreen': "Schermo intero",
+  'an.fullscreenExit': "Esci da schermo intero (Esc)",
   'an.popInTip': "Riporta la visualizzazione nell’app",
   'an.popFail': "Impossibile aprire la finestra",
   'an.popPinTip': "Sempre in primo piano",

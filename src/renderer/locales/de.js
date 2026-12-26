@@ -269,6 +269,8 @@ I18N.add('de', {
   'an.popOut': "In eigenem Fenster öffnen",
   'an.popped': "In eigenem Fenster angezeigt",
   'an.popIn': "Zurück in die App",
+  'an.fullscreen': "Vollbild",
+  'an.fullscreenExit': "Vollbild beenden (Esc)",
   'an.popInTip': "Visualisierung zurück in die App holen",
   'an.popFail': "Das Fenster ließ sich nicht öffnen",
   'an.popPinTip': "Immer im Vordergrund",

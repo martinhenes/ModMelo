@@ -1537,11 +1537,20 @@ body.paused .eq i { animation-play-state: paused; }
 html.viz-resizing, html.viz-resizing * { user-select: none !important; -webkit-user-select: none !important; }
 html.viz-resizing .ext-box .frame { pointer-events: none; }
 .an-panel { display: flex; flex-direction: column; padding: 10px 12px 12px; min-height: 0; min-width: 0; position: relative; }
-/* Spectrum and oscilloscope: a window of their own (vizPop in renderer.js) */
-.viz-pop-btn { position: absolute; right: 16px; bottom: 16px; width: 26px; height: 26px; border-radius: 7px; background: rgba(10, 12, 18, 0.55); opacity: 0.6; transition: opacity 0.15s; }
-.viz-pop-btn svg { width: 15px; height: 15px; }
-.an-panel:hover .viz-pop-btn, .viz-pop-btn:focus-visible { opacity: 1; }
-.an-panel.popped canvas, .an-panel.popped .viz-pop-btn { display: none; }
+/* A panel's buttons, bottom right: full screen (vizFull in renderer.js) and a window of its own
+   (vizPop). They go when the mouse has done nothing over the panel for a while (vizTools) */
+.viz-tools { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: flex; gap: 6px; transition: opacity 0.4s; }
+.viz-tools .icon-btn { width: 26px; height: 26px; border-radius: 7px; background: rgba(10, 12, 18, 0.55); }
+.viz-tools svg { width: 15px; height: 15px; }
+.viz-tools.idle { opacity: 0; pointer-events: none; }
+.viz-tools.idle:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+.an-panel.popped canvas, .an-panel.popped .viz-tools { display: none; }
+/* A panel over the whole window (and the window full screen) */
+.an-panel.viz-full { position: fixed; inset: 0; z-index: 9000; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; }
+.an-panel.viz-full .panel-h { display: none; }
+.an-panel.viz-full canvas, .an-panel.viz-full .ext-box { border-radius: 0; }
+.an-panel.viz-full .viz-tools { right: 20px; bottom: 20px; }
+.an-panel.viz-full.cursor-idle, .an-panel.viz-full.cursor-idle * { cursor: none !important; }
 .viz-popped { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-3); font-size: 12px; border: 1px dashed var(--line-2); border-radius: 6px; text-align: center; padding: 8px; }
 /* A visualizer plugin as a panel: its page in an iframe (extPlugins.syncPanels) */
 .ext-box { flex: 1; min-height: 0; position: relative; border-radius: 6px; overflow: hidden; background: var(--bg); color: var(--text-3); font-size: 12px; padding: 0; }

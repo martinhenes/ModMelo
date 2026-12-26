@@ -282,6 +282,8 @@ I18N.add('es', {
   'an.popOut': "Abrir en una ventana aparte",
   'an.popped': "Se muestra en una ventana aparte",
   'an.popIn': "Volver a la aplicación",
+  'an.fullscreen': "Pantalla completa",
+  'an.fullscreenExit': "Salir de pantalla completa (Esc)",
   'an.popInTip': "Devolver la visualización a la aplicación",
   'an.popFail': "No se pudo abrir la ventana",
   'an.popPinTip': "Siempre visible",

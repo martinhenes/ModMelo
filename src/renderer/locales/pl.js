@@ -282,6 +282,8 @@ I18N.add('pl', {
   'an.popOut': "Otwórz w osobnym oknie",
   'an.popped': "Wyświetlane w osobnym oknie",
   'an.popIn': "Wróć do aplikacji",
+  'an.fullscreen': "Pełny ekran",
+  'an.fullscreenExit': "Zamknij pełny ekran (Esc)",
   'an.popInTip': "Przenieś wizualizację z powrotem do aplikacji",
   'an.popFail': "Nie udało się otworzyć okna",
   'an.popPinTip': "Zawsze na wierzchu",

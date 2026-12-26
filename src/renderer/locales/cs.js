@@ -272,6 +272,8 @@ I18N.add('cs', {
   'an.popOut': "Otevřít v samostatném okně",
   'an.popped': "Zobrazeno v samostatném okně",
   'an.popIn': "Vrátit do aplikace",
+  'an.fullscreen': "Na celou obrazovku",
+  'an.fullscreenExit': "Zpět z celé obrazovky (Esc)",
   'an.popInTip': "Vrátit vizualizaci zpět do aplikace",
   'an.popFail': "Okno se nepodařilo otevřít",
   'an.popPinTip': "Vždy navrchu",

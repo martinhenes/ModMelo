@@ -3,8 +3,10 @@
   The runtime of an external plugin's page (extplugins.js): the page is an iframe of no origin
   (sandbox="allow-scripts"). It says hello to the player, gets { boot, code } back, offers the
   ModMelo object (register, host) and runs the plugin's code as a script of its own.
-  Messages to the player: hello, ready, set { patch }, openSettings, error { message }
-  Messages from the player: init { boot, code }, settings { settings }, audio { port }
+  Messages to the player: hello, ready, set { patch }, openSettings, error { message },
+    activity (the mouse moved or a finger touched, now and then), escape (the Escape key)
+  Messages from the player: init { boot, code }, settings { settings }, audio { port },
+    cursor { hide } (the pointer over this page, hidden over a full-screen panel)
 */
 (function () {
   let B = null; // what the player gives: id, mode, lang, theme, settings, sampleRate, strings, app
@@ -113,8 +115,25 @@
       }
     } else if (d.type === 'worker' && d.msg) {
       engine.onmessage(d.msg);
+    } else if (d.type === 'cursor') {
+      document.documentElement.style.cursor = d.hide ? 'none' : '';
+      document.body.style.cursor = d.hide ? 'none' : '';
     }
   });
+
+  // The player shows a panel's buttons while the mouse moves over it, and it does not see the
+  // mouse over this page: so a word when it moves (at most every 300 ms), and the Escape key
+  // (back from a full-screen panel)
+  let moved = 0;
+  const activity = () => {
+    const now = Date.now();
+    if (now - moved < 300) return;
+    moved = now;
+    post('activity');
+  };
+  window.addEventListener('pointermove', activity, true);
+  window.addEventListener('pointerdown', activity, true);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('escape'); }, true);
 
   const txt = (v) => (v && typeof v === 'object' ? (B && v[B.lang] != null ? v[B.lang] : v.en != null ? v.en : Object.values(v)[0]) : v == null ? '' : String(v));
 

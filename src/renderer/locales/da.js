@@ -285,6 +285,8 @@ I18N.add('da', {
   'an.popOut': "Åbn i et separat vindue",
   'an.popped': "Vises i et separat vindue",
   'an.popIn': "Tilbage i appen",
+  'an.fullscreen': "Fuld skærm",
+  'an.fullscreenExit': "Afslut fuld skærm (Esc)",
   'an.popInTip': "Flyt visualiseringen tilbage i appen",
   'an.popFail': "Vinduet kunne ikke åbnes",
   'an.popPinTip': "Altid øverst",
