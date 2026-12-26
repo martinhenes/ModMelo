@@ -22,6 +22,20 @@ cd ios/App && xcodebuild -project App.xcodeproj -scheme App -destination 'platfo
 The version is `MARKETING_VERSION` in `ios/App/App.xcodeproj/project.pbxproj` (and the User-Agent
 `ModMelo/X.Y.Z (iOS)` in `android-api.js`); raise `CURRENT_PROJECT_VERSION` for each App Store upload.
 
+## App Store
+
+The app is the iOS platform of the App Store Connect record with the bundle id `cz.sampl.modmelo`
+(team T2J4GC64UQ). Archive and upload:
+
+```bash
+cd ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath build/ModMelo.xcarchive -allowProvisioningUpdates archive
+```
+
+then upload the archive from Xcode's Organizer, or with `xcodebuild -exportArchive` and an export
+options plist with `method` app-store-connect and `destination` upload. Raise
+`CURRENT_PROJECT_VERSION` for each upload. Screenshots: 6.9" iPhone (1320 × 2868), e.g. from the
+iPhone 18 Pro Max simulator with `xcrun simctl io <device> screenshot`.
+
 ## How it differs from Android
 
 | | Android | iOS |
@@ -42,8 +56,14 @@ copy music to from a computer.
 
 ## Known limits
 
-- **Web Audio stops in the background.** WebKit interrupts an AudioContext when the app leaves the
-  screen, so modules and chip music (libopenmpt and the other engines play through AudioWorklets)
-  go quiet on the home screen or the lock screen. Radio and MP3/FLAC/OGG files play on (an `<audio>`
-  element, UIBackgroundModes audio). Checked in the iOS 27.2 simulator.
+- **Web Audio in the background.** In the iOS 27.2 simulator WebKit interrupted the AudioContext as
+  soon as the app left the screen, so modules and chip music (the engines play through AudioWorklets)
+  went quiet; radio played on. Since then the page sets `navigator.audioSession.type = 'playback'`
+  (android-api.js), which on an iPhone made Web Audio play with the silent switch on; whether it also
+  plays on in the background there is not checked yet.
+- The app does not activate the AVAudioSession itself: WebKit does when the page plays. An activation
+  of its own interrupted WebKit's sound on an iPhone (it stopped after half a second).
+- Capacitor serves the app's own files of media types (mp3, m4a, wav…) with a response without an
+  HTTP status; fetch() reports status 0. android-api.js turns those into a 200.
+- iPhone only (TARGETED_DEVICE_FAMILY 1): the layout on an iPad is not checked yet.
 - The file type tile (`tile:` covers) is not drawn for the lock screen; songs without a cover show none.

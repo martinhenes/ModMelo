@@ -18,6 +18,28 @@ import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 const Sampl = registerPlugin('Sampl');
 const IOS = Capacitor.getPlatform() === 'ios';
 const UA = IOS ? 'ModMelo/1.8.0 (iOS)' : 'ModMelo/1.8.0 (Android)';
+// iOS: WebKit plays Web Audio (the modules, chip music, and the radio through the analyser) as
+// "ambient" sound by default, which the iPhone's silent switch mutes and the background stops;
+// "playback" makes it the app's music (WebKit's Audio Session API, iOS 16.4+)
+if (IOS && navigator.audioSession) {
+  try {
+    navigator.audioSession.type = 'playback';
+  } catch {
+    /* older WebKit */
+  }
+}
+// iOS: Capacitor serves the app's own files of media types (MP3, M4A, WAV…, by the extension)
+// with a response that has no HTTP status, which fetch() reports as status 0, not ok: the
+// players that fetch a song (the engines, the decoders) took it for an error. Such a response
+// of the app's file server is a 200.
+if (IOS && window.fetch) {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const res = await nativeFetch(input, init);
+    if (res.status !== 0 || !String(res.url || (input && input.url) || input).includes('/_capacitor_file_/')) return res;
+    return new Response(res.body, { status: 200, headers: res.headers });
+  };
+}
 const HEAD_BYTES = 1024 * 1024; // tags and covers are read from the start of the file
 const STATE_KEY = 'sampl.state';
 const safeDecode = (s) => {

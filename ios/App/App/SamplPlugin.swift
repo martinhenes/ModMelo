@@ -19,7 +19,7 @@ public class SamplPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate 
         "library", "browseResult", "session", "requestPermissions"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
-    static var userAgent: String {
+    nonisolated static var userAgent: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         return "ModMelo/\(v) (iOS)"
     }
@@ -541,22 +541,23 @@ public class SamplPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate 
         notifyListeners("media", data: ["action": action], retainUntilConsumed: true)
     }
 
-    /// A phone call, Siri, an alarm: paused for it and played on afterwards (callPause in renderer.js)
+    /// A phone call, Siri, an alarm: paused for it and played on afterwards (callPause in renderer.js).
+    /// The app does not activate the audio session itself: WebKit does when the page plays, and an
+    /// activation of our own interrupted WebKit's sound (it stopped after half a second on an iPhone).
     @objc private func interrupted(_ n: Notification) {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-        if type == .began {
-            emitMedia("call")
-        } else {
-            let opts = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-            if opts.contains(.shouldResume) { try? AVAudioSession.sharedInstance().setActive(true) }
-            emitMedia("callend")
-        }
+        let reason = n.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt ?? 0
+        CAPLog.print("⚡️  Sampl audio interruption \(type == .began ? "began" : "ended"), reason \(reason)")
+        // the system suspended the app (nothing played): no call to pause for
+        if reason == AVAudioSession.InterruptionReason.appWasSuspended.rawValue { return }
+        emitMedia(type == .began ? "call" : "callend")
     }
 
     /// Headphones pulled out: the music stops instead of going on from the speaker
     @objc private func routeChanged(_ n: Notification) {
-        guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-              AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+        guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt else { return }
+        CAPLog.print("⚡️  Sampl audio route change, reason \(raw)")
+        guard AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
         emitMedia("pause")
     }
 
@@ -577,8 +578,6 @@ public class SamplPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate 
             MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyIsLiveStream: (call.getDouble("duration") ?? 0) <= 0
         ]
-        // off the main thread (the bridge calls in on a queue of its own): activating can take a moment
-        if active && playing { try? AVAudioSession.sharedInstance().setActive(true) }
         DispatchQueue.main.async {
             let center = MPNowPlayingInfoCenter.default()
             guard active else {
