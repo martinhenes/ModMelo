@@ -1,8 +1,9 @@
 /*
-  Android implementation of window.api (the Electron build gets it from preload.js).
+  Android and iOS implementation of window.api (the desktop build gets it from tauri-api.js).
   Bundled by scripts/build-android.mjs with esbuild into www/mobile-api.js and loaded
-  before renderer.js. Native parts live in the "Sampl" Capacitor plugin
-  (android/app/src/main/java/cz/sampl/modmelo/SamplPlugin.java).
+  before renderer.js. Native parts live in the "Sampl" Capacitor plugin, with the same
+  methods on both: android/app/src/main/java/cz/sampl/modmelo/SamplPlugin.java and
+  ios/App/App/SamplPlugin.swift.
 */
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { parseBuffer, selectCover } from 'music-metadata';
@@ -15,7 +16,8 @@ import { unpackMusic, playableName } from '../archives/unpack.js';
 import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 
 const Sampl = registerPlugin('Sampl');
-const UA = 'ModMelo/1.8.0 (Android)';
+const IOS = Capacitor.getPlatform() === 'ios';
+const UA = IOS ? 'ModMelo/1.8.0 (iOS)' : 'ModMelo/1.8.0 (Android)';
 const HEAD_BYTES = 1024 * 1024; // tags and covers are read from the start of the file
 const STATE_KEY = 'sampl.state';
 const safeDecode = (s) => {
@@ -84,6 +86,8 @@ const androidUpdate = {
   // "confirm" (Android shows its install screen), "aborted" or "failed" (with a message)
   onStatus: (cb) => Sampl.addListener('updateStatus', (e) => cb(e.state, e.message))
 };
+// iOS: the App Store updates the app
+const iosUpdate = { kind: async () => 'store' };
 
 const radioCtx = {
   fetchJson: async (url) => {
@@ -392,8 +396,20 @@ async function archiveFetch(id, entry, { signal } = {}) {
 
 // Tracks up to 1.7.6 point to filesDir/archive-cache; the native plugin has moved the files
 const OLD_CACHE = '/files/archive-cache/';
-const NEW_CACHE = '/cache/archive-cache/';
-const OFFLINE_DIR = '/files/offline/'; // kept for offline playlists (archiveFile "keep/…")
+// iOS: Library/Caches/archive-cache and Library/ModMelo/offline (SamplPlugin.swift)
+const NEW_CACHE = IOS ? '/Library/Caches/archive-cache/' : '/cache/archive-cache/';
+const OFFLINE_DIR = IOS ? '/Library/ModMelo/offline/' : '/files/offline/'; // kept for offline playlists (archiveFile "keep/…")
+
+// iOS gives the app a new folder (…/Containers/Data/Application/<UUID>/) with each install and
+// update: the saved file:// paths of its own files are moved to the current one
+const CONTAINER_RE = /(\/Containers\/Data\/Application\/)[0-9A-Fa-f-]{36}\//g;
+let homePromise = null;
+function appHome() {
+  homePromise ||= Sampl.info()
+    .then((i) => (/\/Containers\/Data\/Application\/([0-9A-Fa-f-]{36})\//.exec(i.home || '') || [])[1] || '')
+    .catch(() => '');
+  return homePromise;
+}
 
 const cacheRel = (uri) => {
   const i = typeof uri === 'string' ? uri.indexOf(NEW_CACHE) : -1;
@@ -412,7 +428,7 @@ const decodeName = (s) => {
 async function ensureFile(track, { onFetch } = {}) {
   // a file of the device picked one by one: Android may have taken its access back
   const u = String(track.uri || track.path || '');
-  if (u.startsWith('content://')) {
+  if (u.startsWith('content://') || (IOS && u.startsWith('file:') && cacheRel(u) == null)) {
     const r = await Sampl.canRead({ uri: u }).catch(() => ({ ok: true }));
     if (!r.ok) throw Object.assign(new Error('no access'), { code: 'noaccess' });
     return false;
@@ -535,14 +551,14 @@ window.api = {
     write: (dir, name, text) => Sampl.syncWrite({ id: dir, name, text }),
     remove: (dir, name) => Sampl.syncRemove({ id: dir, name })
   },
-  platform: 'android',
+  platform: IOS ? 'ios' : 'android',
   mobile: true,
   openFiles: async () => tracksUnpacking((await Sampl.pickFiles({ exts: [...AUDIO_EXTS, ...formats.PACKAGE_EXTS], copyExts: COPY_EXTS })).files),
   // The grants of single files that no list needs any more go back (Android's limit), once a while
   // after the start: keep = every content:// URI the saved state names
   releaseUnusedGrants: async () => {
     const text = localStorage.getItem(STATE_KEY) || '';
-    const keep = [...new Set(text.match(/content:\/\/[^"\\]+/g) || [])];
+    const keep = [...new Set(text.match(IOS ? /file:\/\/[^"\\]+/g : /content:\/\/[^"\\]+/g) || [])];
     return Sampl.releaseUnusedGrants({ keep });
   },
   openFolder: async () => tracksUnpacking((await Sampl.pickFolder({ exts: formats.scanPatterns() })).files),
@@ -590,8 +606,12 @@ window.api = {
   radioInfo: (radioId, channelId) => radios.info(radioId, channelId),
   loadState: async () => {
     try {
-      const text = localStorage.getItem(STATE_KEY) || 'null';
-      return JSON.parse(text.includes(OLD_CACHE) ? text.split(OLD_CACHE).join(NEW_CACHE) : text);
+      let text = localStorage.getItem(STATE_KEY) || 'null';
+      if (IOS) {
+        const home = await appHome();
+        if (home) text = text.replace(CONTAINER_RE, `$1${home}/`);
+      } else if (text.includes(OLD_CACHE)) text = text.split(OLD_CACHE).join(NEW_CACHE);
+      return JSON.parse(text);
     } catch {
       return null;
     }
@@ -611,7 +631,7 @@ window.api = {
   openExternal: async (url) => {
     if (/^https?:\/\//i.test(url)) window.open(url, '_blank');
   },
-  update: androidUpdate,
+  update: IOS ? iosUpdate : androidUpdate,
   // no mini player window: its layout never applies (MINI_MQ in renderer.js)
   noMini: true,
   fetchText: (url) => radioCtx.fetchText(url),
@@ -619,7 +639,8 @@ window.api = {
   appInfo: async () => {
     const i = await Sampl.info().catch(() => ({}));
     const chrome = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';
-    return { version: i.version || '', electron: '', chrome, platform: `Android ${i.android || ''}`.trim(), arch: i.abi || '', userData: '' };
+    const platform = IOS ? `${i.device || 'iOS'} ${i.ios || ''}` : `Android ${i.android || ''}`;
+    return { version: i.version || '', electron: '', chrome, platform: platform.trim(), arch: i.abi || '', userData: '' };
   },
   // Files a song loads besides itself: the sample file of a two-file TFMX song
   companions: async (uri) => {

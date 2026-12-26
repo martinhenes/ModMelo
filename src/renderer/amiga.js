@@ -70,7 +70,7 @@ const amigaMode = {
   sig: '',
 
   get able() {
-    return typeof api !== 'undefined' && api.platform !== 'android';
+    return typeof api !== 'undefined' && !api.mobile;
   },
 
   // ------------------------------------------------------------------ on / off
