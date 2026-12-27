@@ -622,6 +622,68 @@ body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMi
   overflow: hidden;
 }
 .scope-panel canvas, .an-panel canvas { display: block; width: 100%; height: 100%; }
+/* Now Playing's visualization (nowViz in renderer.js): its menu goes over the panel's edges, so
+   the panel does not clip; the oscilloscope a strip, the others as tall as a picture */
+.now-viz { position: relative; overflow: visible; }
+.now-viz > canvas, .now-viz > .ext-box { border-radius: 9px; }
+.now-viz.tall { height: auto; aspect-ratio: 16 / 9; }
+.now-viz > .ext-box { position: absolute; inset: 0; }
+.now-viz > .viz-popped { position: absolute; inset: 0; border: 0; gap: 6px; padding: 4px; font-size: 11px; }
+.now-viz > .viz-tools { top: 6px; right: 6px; bottom: auto; gap: 3px; }
+.now-viz > .viz-tools .icon-btn { width: 22px; height: 22px; border-radius: 6px; }
+.now-viz > .viz-tools svg { width: 13px; height: 13px; }
+.now-viz-step svg { transform: rotate(90deg); stroke-width: 2.4; }
+.now-viz-step.next svg { transform: rotate(-90deg); }
+.now-viz.menu-open > .viz-tools, .pl-viz.menu-open > .viz-tools, .an-panel.menu-open > .viz-tools { opacity: 1; pointer-events: auto; }
+/* full screen: its gear (only there), its menu, and what goes over the visualization */
+.viz-tools .viz-set-btn { display: none; }
+.viz-full .viz-tools .viz-set-btn { display: grid; }
+.now-viz-menu.viz-full-menu { position: fixed; z-index: 9010; min-width: 210px; max-height: none; }
+.nvm-ico { width: 13px; height: 13px; flex: none; color: var(--text-2); }
+.viz-info {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 9001; pointer-events: none;
+  padding: 120px 190px 44px 56px; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .55));
+  color: #fff; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+.viz-info.hidden { display: none; }
+.vi-row { display: flex; align-items: center; gap: clamp(14px, 1.6vw, 26px); min-width: 0; }
+.vi-cover {
+  flex: none; width: clamp(64px, 8vw, 132px); height: clamp(64px, 8vw, 132px); border-radius: 10px;
+  background-size: cover; background-position: center; box-shadow: 0 10px 34px rgba(0, 0, 0, .5);
+}
+.vi-text { min-width: 0; }
+.vi-title {
+  font-size: clamp(26px, 4.4vw, 68px); font-weight: 250; line-height: 1.05; letter-spacing: -.015em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 24px rgba(0, 0, 0, .5);
+}
+.vi-artist {
+  margin-top: 12px; font-size: clamp(12px, 1.25vw, 18px); font-weight: 500; letter-spacing: .22em; text-transform: uppercase;
+  color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vi-artist:empty { display: none; }
+.vi-bar { display: flex; align-items: center; gap: 14px; max-width: 760px; margin-top: 24px; font: 500 12.5px/1 var(--mono); color: rgba(255, 255, 255, .75); font-variant-numeric: tabular-nums; }
+.vi-line { position: relative; flex: 1; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .2); }
+.vi-line i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p, 0%); border-radius: 2px; background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .55); }
+.vi-line i::after { content: ''; position: absolute; right: -4px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .8); }
+.viz-info.live .vi-line i, .viz-info.live .vi-cur { visibility: hidden; }
+/* classic: the player bar over the visualization, as the theme draws it */
+body.viz-full-classic #player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9005; }
+body.viz-full-classic .an-panel.viz-full > .viz-tools { bottom: calc(var(--viz-bar-h, 64px) + 16px); }
+.now-viz-menu {
+  position: absolute; top: 32px; right: 6px; z-index: 6; min-width: 200px; max-height: 280px; overflow-y: auto;
+  padding: 4px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+}
+.now-viz-menu.hidden { display: none; }
+.now-viz-menu button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.now-viz-menu button:hover, .now-viz-menu button:focus-visible { background: var(--hover); outline: none; }
+.nvm-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1.5px solid var(--text-3); }
+.now-viz-menu [aria-checked="true"] .nvm-dot { background: var(--accent); border-color: var(--accent); }
+.nvm-head { padding: 8px 8px 3px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.nvm-sep { height: 1px; margin: 4px 2px; background: var(--line); }
+.now-viz-menu .nvm-more { color: var(--accent); }
 
 .now-info { grid-area: info; min-width: 0; }
 .np-title {
@@ -907,6 +969,7 @@ body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMi
   .now-art-col { display: contents; }
   .now-art-col .art { grid-area: cover; width: 104px; height: 104px; }
   .now-art-col .scope-panel { grid-area: scope; height: auto; align-self: stretch; }
+  .now-art-col .now-viz.tall { aspect-ratio: auto; }
   .now-art-col .upnext { grid-area: next; margin-top: 0; }
   .tech { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1554,11 +1617,12 @@ html.viz-resizing .ext-box .frame { pointer-events: none; }
 .viz-tools.idle:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 .an-panel.popped canvas, .an-panel.popped .viz-tools { display: none; }
 /* A panel over the whole window (and the window full screen) */
-.an-panel.viz-full { position: fixed; inset: 0; z-index: 9000; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; }
+.an-panel.viz-full, .now-viz.viz-full { position: fixed; inset: 0; z-index: 9000; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; aspect-ratio: auto; height: auto; }
 .an-panel.viz-full .panel-h { display: none; }
-.an-panel.viz-full canvas, .an-panel.viz-full .ext-box { border-radius: 0; }
+.an-panel.viz-full canvas, .an-panel.viz-full .ext-box, .now-viz.viz-full > canvas, .now-viz.viz-full > .ext-box { border-radius: 0; }
 .an-panel.viz-full .viz-tools { right: 20px; bottom: 20px; }
-.an-panel.viz-full.cursor-idle, .an-panel.viz-full.cursor-idle * { cursor: none !important; }
+.now-viz.viz-full > .viz-tools { top: 20px; right: 20px; }
+.an-panel.viz-full.cursor-idle, .an-panel.viz-full.cursor-idle *, .now-viz.viz-full.cursor-idle, .now-viz.viz-full.cursor-idle * { cursor: none !important; }
 .viz-popped { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-3); font-size: 12px; border: 1px dashed var(--line-2); border-radius: 6px; text-align: center; padding: 8px; }
 /* A visualizer plugin as a panel: its page in an iframe (extPlugins.syncPanels) */
 .ext-box { flex: 1; min-height: 0; position: relative; border-radius: 6px; overflow: hidden; background: var(--bg); color: var(--text-3); font-size: 12px; padding: 0; }
@@ -2202,21 +2266,15 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
     -webkit-app-region: no-drag;
   }
   .pl-viz canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .pl-viz-btn {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 22px;
-    height: 22px;
-    display: grid;
-    place-items: center;
-    border-radius: 6px;
-    color: var(--text-2);
-    background: rgba(13, 14, 18, .55);
-    opacity: .75;
-  }
-  .pl-viz-btn svg { width: 13px; height: 13px; }
-  .pl-viz:hover .pl-viz-btn, .pl-viz-btn:focus-visible { opacity: 1; color: var(--text); }
+  /* its chooser (miniViz in renderer.js): the buttons top right, gone after a while; the menu
+     over the whole little window, as the panel is too low for it */
+  .pl-viz > .ext-box { position: absolute; inset: 0; border-radius: 8px; }
+  .pl-viz > .viz-popped { position: absolute; inset: 0; border: 0; flex-direction: row; gap: 6px; padding: 2px 6px; font-size: 10.5px; }
+  .pl-viz > .viz-popped .btn { padding: 2px 6px; }
+  .pl-viz > .viz-tools { top: 4px; right: 4px; bottom: auto; gap: 2px; }
+  .pl-viz > .viz-tools .icon-btn { width: 20px; height: 20px; border-radius: 6px; }
+  .pl-viz > .viz-tools svg { width: 12px; height: 12px; }
+  .pl-viz > .now-viz-menu { position: fixed; top: calc(var(--wb-h, 0px) + 4px); right: 6px; max-height: calc(100vh - var(--wb-h, 0px) - 10px); }
   .no-mini-viz .pl-viz { display: none; }
   .platform-darwin:not(.mini):not(.strip) .pl-now { padding-left: 64px; }
   .platform-win32 .pl-now, .platform-linux .pl-now { padding-right: 130px; }

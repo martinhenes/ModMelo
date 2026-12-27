@@ -752,11 +752,35 @@ const extPlugins = {
     }
     // a panel whose plugin went
     for (const p of Object.values(this.wins)) if (p.panel && !p.el.isConnected) this.unmountPanel(p);
+    this.syncHosts();
   },
 
-  async mountPanel(el, id) {
-    const key = `panel:${id}`;
-    const box = el.querySelector('.ext-box');
+  // Now Playing's and the mini player's visualization, when it is a plugin (vizChooser in
+  // renderer.js): its page in the panel while the panel is on the screen and the plugin's own
+  // window is closed (as above)
+  syncHosts() {
+    if (typeof vizHosts === 'undefined') return;
+    for (const h of vizHosts) {
+      const el = h.el();
+      if (!el) continue;
+      const k = h.cur();
+      const id = k.startsWith('ext:') ? k.slice(4) : '';
+      const popped = !!id && !!this.wins[`view:${id}`];
+      if (id) {
+        el.classList.toggle('popped', popped);
+        h.box().classList.toggle('hidden', popped);
+        $(h.o.popped).classList.toggle('hidden', !popped);
+      }
+      const want = !!id && !popped && h.seen() && !!this.rec(id);
+      const p = Object.values(this.wins).find((w) => w.key.startsWith(`${h.kind}:`));
+      if (p && (!want || p.id !== id)) this.unmountPanel(p);
+      if (want && !(p && p.id === id && this.wins[p.key] === p)) this.mountPanel(el, id, h.kind, h.box());
+    }
+  },
+
+  async mountPanel(el, id, kind = 'panel', inBox = null) {
+    const key = `${kind}:${id}`;
+    const box = inBox || el.querySelector('.ext-box');
     box.textContent = '';
     box.insertAdjacentHTML('beforeend', this.frameHtml());
     const p = { key, id, mode: 'view', panel: true, el, w: null, frame: box.querySelector('.frame') };

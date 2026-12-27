@@ -69,6 +69,8 @@ const state = {
     stChart: true, // Statistics: the chart is shown (the button next to the bin hides it)
     miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
     miniVizOn: true, // the mini player shows that visualization
+    vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | none
+    nowViz: 'scope', // Now Playing's visualization: scope (the small oscilloscope) | spec | anscope (the Visualizer's) | ext:<plugin>
     stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first)
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
@@ -1676,7 +1678,7 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'arPerPage', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
@@ -5220,7 +5222,7 @@ function setCover(url) {
   // system's media controls) instead of the empty note
   const t = url || currentStation ? null : currentTrack();
   const shown = url || (t ? tileArt(carTiles.forTrack(t)) : '');
-  for (const el of [$('#cover'), $('#npCover')]) setBg(el, shown || null);
+  for (const el of [$('#cover'), $('#npCover'), $('#viCover')]) setBg(el, shown || null);
   if ((url || '') === coverNow) return;
   coverNow = url || '';
   syncMediaSession();
@@ -5653,6 +5655,7 @@ function updateNowPlaying() {
   const info = nowInfo();
   $('#nowTitle').textContent = info.title;
   $('#nowArtist').textContent = [info.artist, info.album].filter(Boolean).join(' · ');
+  vizInfo.song(info.title, info.artist || info.album || '');
   $('#nowTech').innerHTML = info.tech ? `<span class="dot"></span>${esc(info.tech)}` : '';
   const rinf = playingRadioInfo();
   if (rinf && rinf.ok && rinf.now && isFluke73(rinf.now.artist, rinf.now.title)) setCover(FLUKE73_ART);
@@ -6295,6 +6298,7 @@ function updateTime() {
       setRangeFill(bar);
     }
   }
+  vizInfo.time(cur, dur, live);
 }
 
 // The size of a song's file for Now playing: asked for once, then kept on the track
@@ -8292,8 +8296,9 @@ function vizFrame(now) {
     viz.anR.getFloatTimeDomainData(viz.tdR);
     // The 8192-point spectrum is only shown (and used for the tone) on the Analyzer screen,
     // and in the mini player when that shows a spectrum
-    const miniSpec = state.settings.miniViz !== 'scope' && isShown($('#miniVizCanvas'));
-    if (onAnalyzer || miniSpec || pops.some((p) => p.kind === 'spec')) viz.an.getFloatFrequencyData(viz.freq);
+    const miniSpec = miniViz.cur() === 'spec' && isShown($('#miniVizCanvas'));
+    const nowSpec = nowViz.cur() === 'spec' && isShown($('#scopeSmall'));
+    if (onAnalyzer || miniSpec || nowSpec || pops.some((p) => p.kind === 'spec')) viz.an.getFloatFrequencyData(viz.freq);
     if (!playing) {
       viz.tdL.fill(0);
       viz.tdR.fill(0);
@@ -8313,7 +8318,9 @@ function vizFrame(now) {
   const small = $('#scopeSmall');
   const barVu = $('#barVu');
   const mini = $('#miniVizCanvas');
-  if (isShown(spec) || isShown(scope) || isShown(mini) || pops.length) {
+  const nowK = nowViz.cur();
+  const nowOwn = isShown(small) && (nowK === 'spec' || nowK === 'anscope');
+  if (isShown(spec) || isShown(scope) || isShown(mini) || nowOwn || pops.length) {
     const env = vizEnv(ready, tdR, now);
     // a pop-out window: the Analyzer's type and colours, its own memory (peaks, history)
     for (const p of pops) {
@@ -8327,12 +8334,19 @@ function vizFrame(now) {
     if (isShown(mini)) {
       // compact: without scales and labels; its own memory (peaks, history) apart from the Analyzer's
       const me = { ...env, compact: true, mem: (key, init) => env.mem(`mini:${key}`, init) };
-      if (state.settings.miniViz === 'scope') SCOPE_TYPES[state.settings.scopeType]?.draw(mini, me);
+      if (miniViz.cur() === 'scope') SCOPE_TYPES[state.settings.scopeType]?.draw(mini, me);
       else SPEC_TYPES[state.settings.specType]?.draw(mini, me);
+    }
+    // Now Playing's, when it shows the Visualizer's spectrum or oscilloscope: their type and
+    // colours, its own memory; without scales while it is small
+    if (nowOwn) {
+      const ne = { ...env, compact: small.clientHeight < 150, mem: (key, init) => env.mem(`now:${key}`, init) };
+      if (nowK === 'spec') SPEC_TYPES[state.settings.specType]?.draw(small, ne);
+      else SCOPE_TYPES[state.settings.scopeType]?.draw(small, ne);
     }
   }
   if (isShown(vu)) drawVu(vu, false);
-  if (isShown(small)) drawScope(small, ready ? viz.tdL : null, ready ? tdR : null, false);
+  if (isShown(small) && nowK === 'scope') drawScope(small, ready ? viz.tdL : null, ready ? tdR : null, false);
   if (state.settings.barVu && isShown(barVu)) drawVu(barVu, true);
   if (state.view === 'analyzer') updateStats(now);
 
@@ -8424,7 +8438,8 @@ const vizPanels = {
           '<div class="panel-h"><span class="ph-left"><span class="label-sm ext-name"></span></span>' +
           '<button type="button" class="icon-btn ext-gear"><svg><use href="#i-gear"/></svg></button></div>' +
           '<div class="ext-box"></div>' +
-          '<div class="viz-tools"><button type="button" class="icon-btn viz-full-btn"><svg><use href="#i-fullscreen"/></svg></button>' +
+          '<div class="viz-tools"><button type="button" class="icon-btn viz-set-btn" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-gear"/></svg></button>' +
+          '<button type="button" class="icon-btn viz-full-btn"><svg><use href="#i-fullscreen"/></svg></button>' +
           '<button type="button" class="icon-btn viz-pop-btn"><svg><use href="#i-popout"/></svg></button></div>' +
           '<div class="viz-popped hidden"><span class="ext-popped"></span><button type="button" class="btn ext-back"><svg><use href="#i-popin"/></svg><span></span></button></div>';
         e.querySelector('.ext-gear').addEventListener('click', () => extPlugins.openSettings(v.id));
@@ -8447,6 +8462,9 @@ const vizPanels = {
       pop.title = T('an.popOut');
       pop.classList.toggle('hidden', !vizPop.able);
       vizFull.label(e);
+      const sb = e.querySelector('.viz-set-btn');
+      sb.title = T('full.settings');
+      sb.setAttribute('aria-label', sb.title);
       e.querySelector('.ext-popped').textContent = T('an.popped');
       e.querySelector('.ext-back').title = T('an.popInTip');
       e.querySelector('.ext-back span').textContent = T('an.popIn');
@@ -8716,6 +8734,7 @@ const vizFull = {
     this.settled = false;
     el.classList.add('viz-full');
     this.label(el);
+    this.overlay();
     vizTools.poke(el);
     vizStart(); // drawn again at its new size, also with nothing playing
     this.native = false;
@@ -8744,6 +8763,8 @@ const vizFull = {
     if (!el) return;
     this.el = null;
     el.classList.remove('viz-full', 'cursor-idle');
+    vizFullMenu.close();
+    this.overlay();
     vizTools.cursor(el, false);
     this.label(el);
     vizTools.poke(el);
@@ -8762,9 +8783,24 @@ const vizFull = {
     return this.el === el ? this.exit() : this.enter(el);
   },
 
+  // what goes over the full-screen panel (settings.vizOverlay): modern, classic or none
+  overlay() {
+    const v = this.el ? state.settings.vizOverlay || 'modern' : '';
+    document.body.classList.toggle('viz-full-modern', v === 'modern');
+    document.body.classList.toggle('viz-full-classic', v === 'classic');
+    vizInfo.on = v === 'modern';
+    $('#vizInfo').classList.toggle('hidden', !vizInfo.on);
+    if (vizInfo.on) {
+      vizInfo.paint();
+      vizInfo.time(media.currentTime || 0, media.duration, isLive());
+    }
+    // the panel's buttons above the player bar
+    if (v === 'classic') document.body.style.setProperty('--viz-bar-h', `${$('#player').offsetHeight}px`);
+  },
+
   bind() {
     for (const b of $$('.viz-full-btn')) {
-      const panel = b.closest('.an-panel');
+      const panel = b.closest('.an-panel, .now-viz');
       if (panel.classList.contains('ext-panel')) continue; // ensureExt
       b.addEventListener('click', () => this.toggle(panel));
     }
@@ -8774,7 +8810,8 @@ const vizFull = {
         if (this.el && e.key === 'Escape') {
           e.preventDefault();
           e.stopImmediatePropagation();
-          this.exit();
+          if (vizFullMenu.open) vizFullMenu.close(); // first the menu, then the full screen
+          else this.exit();
         }
       },
       true
@@ -8805,7 +8842,7 @@ const vizFull = {
 // after IDLE ms of nothing; over a full-screen panel the pointer goes too. A plugin's page
 // says when the mouse moves over it (extPlugins: 'activity'), as its events stay in its iframe
 const vizTools = {
-  IDLE: 5000,
+  IDLE: 1000,
 
   poke(panel) {
     const t = panel && panel.querySelector('.viz-tools');
@@ -8817,6 +8854,11 @@ const vizTools = {
     }
     clearTimeout(panel.vizIdle);
     panel.vizIdle = setTimeout(() => {
+      // not while the pointer rests on the buttons themselves or a menu of theirs is open
+      if (t.matches(':hover') || panel.classList.contains('menu-open')) {
+        this.poke(panel);
+        return;
+      }
       t.classList.add('idle');
       if (panel.classList.contains('viz-full')) {
         panel.classList.add('cursor-idle');
@@ -8836,15 +8878,339 @@ const vizTools = {
   },
 
   bind() {
-    const grid = $('.an-grid');
-    if (!grid) return;
     const on = (e) => {
-      const p = e.target.closest && e.target.closest('.an-panel');
+      const p = e.target.closest && e.target.closest('.an-panel, .now-viz, .pl-viz');
       if (p) this.poke(p);
     };
-    grid.addEventListener('pointermove', on);
-    grid.addEventListener('pointerdown', on);
-    grid.addEventListener('focusin', on);
+    for (const el of [$('.an-grid'), $('#nowViz'), $('#miniViz')]) {
+      if (!el) continue;
+      el.addEventListener('pointermove', on);
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('focusin', on);
+    }
+  }
+};
+
+// A visualization chooser: a panel that shows one of several visualizations: its own drawn ones
+// (the small oscilloscope, the Visualizer's spectrum or oscilloscope with their type and colours)
+// or a visualizer plugin, its page in the panel as in a panel of the Visualizer
+// (extPlugins.syncHosts). Its buttons (top right, gone after a while as a panel's): the previous
+// one, a menu of them all, the next one (and full screen where the panel has it).
+// o: { key (its setting), el, canvas, box, popped, back, pick, prev, next, menu (selectors),
+//      kind ('now' | 'mini': the plugin page's key), own() (its own visualizations),
+//      seen() (the panel is on the screen), tall(k) (as tall as a picture) }
+function vizChooser(o) {
+  return {
+    o,
+    open: false,
+    kind: o.kind,
+    el: () => $(o.el),
+    box: () => $(o.box),
+
+    list() {
+      const out = o.own();
+      if (typeof extPlugins !== 'undefined') for (const v of extPlugins.visualizers()) out.push({ k: `ext:${v.id}`, label: v.name, ext: true });
+      return out;
+    },
+
+    // the one shown: the one chosen, while it is there (a plugin taken away: the first one)
+    cur() {
+      const l = this.list();
+      const k = state.settings[o.key];
+      return l.some((x) => x.k === k) ? k : l[0].k;
+    },
+
+    seen() {
+      const el = this.el();
+      // full screen (position: fixed) has no offsetParent: it is seen all the same
+      return !!el && o.seen() && (isShown(el) || el.classList.contains('viz-full'));
+    },
+
+    set(k) {
+      if (k !== state.settings[o.key]) setSetting(o.key, k);
+    },
+
+    step(d) {
+      const l = this.list();
+      const i = Math.max(0, l.findIndex((x) => x.k === this.cur()));
+      this.set(l[(i + d + l.length) % l.length].k);
+    },
+
+    apply() {
+      const el = this.el();
+      if (!el) return;
+      const k = this.cur();
+      const ext = k.startsWith('ext:');
+      // a plugin's box and whether its page is in a window of its own: extPlugins.syncHosts
+      el.classList.toggle('tall', !!(o.tall && o.tall(k)));
+      $(o.canvas).classList.toggle('hidden', ext);
+      if (!ext) {
+        el.classList.remove('popped');
+        $(o.box).classList.add('hidden');
+        $(o.popped).classList.add('hidden');
+      }
+      const item = this.list().find((x) => x.k === k);
+      const pick = $(o.pick);
+      pick.title = `${T('now.viz.choose')}: ${item ? item.label : ''}`;
+      pick.setAttribute('aria-label', pick.title);
+      pick.querySelector('use').setAttribute('href', k === 'spec' ? '#i-stats' : '#i-wave');
+      if (this.open) this.render();
+      if (typeof extPlugins !== 'undefined') extPlugins.syncHosts();
+      if (typeof vizStart === 'function') vizStart(); // drawn at once, also with nothing playing
+    },
+
+    render() {
+      const cur = this.cur();
+      const item = (x) =>
+        `<button type="button" role="menuitemradio" aria-checked="${x.k === cur}" data-k="${esc(x.k)}"><span class="nvm-dot"></span><span>${esc(x.label)}</span></button>`;
+      const l = this.list();
+      const own = l.filter((x) => !x.ext);
+      const ext = l.filter((x) => x.ext);
+      $(o.menu).innerHTML =
+        own.map(item).join('') +
+        (ext.length ? `<div class="nvm-head">${esc(T('now.viz.plugins'))}</div>${ext.map(item).join('')}` : '') +
+        `<div class="nvm-sep"></div><button type="button" class="nvm-more" data-more>${esc(T('viz.more'))}</button>`;
+    },
+
+    show() {
+      this.open = true;
+      this.render();
+      $(o.menu).classList.remove('hidden');
+      $(o.pick).setAttribute('aria-expanded', 'true');
+      this.el().classList.add('menu-open');
+      const on = $(`${o.menu} [aria-checked="true"]`) || $(`${o.menu} button`);
+      if (on) on.focus({ preventScroll: true });
+    },
+
+    close() {
+      if (!this.open) return;
+      this.open = false;
+      $(o.menu).classList.add('hidden');
+      $(o.pick).setAttribute('aria-expanded', 'false');
+      this.el().classList.remove('menu-open');
+    },
+
+    bind() {
+      const el = this.el();
+      if (!el) return;
+      $(o.prev).addEventListener('click', () => this.step(-1));
+      $(o.next).addEventListener('click', () => this.step(1));
+      $(o.pick).addEventListener('click', () => (this.open ? this.close() : this.show()));
+      $(o.back).addEventListener('click', () => {
+        const k = this.cur();
+        if (k.startsWith('ext:')) extPlugins.toggle(k.slice(4), false);
+      });
+      const menu = $(o.menu);
+      menu.addEventListener('click', (e) => {
+        if (e.target.closest('[data-more]')) {
+          this.close();
+          if (state.mini && api.setMini) api.setMini(false); // the plugins are in the full window
+          setSetting('plugTab', 'external');
+          showView('plugins');
+          const tab = $('#plugTabs .tab[data-plug="external"]');
+          if (tab) tab.click();
+          return;
+        }
+        const b = e.target.closest('[data-k]');
+        if (!b) return;
+        this.set(b.dataset.k);
+        this.close();
+      });
+      menu.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const bs = [...menu.querySelectorAll('button')];
+        const i = bs.indexOf(document.activeElement);
+        const nx = bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length];
+        if (nx) nx.focus();
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if (!this.open) return;
+        const path = e.composedPath();
+        if (!path.includes(menu) && !path.includes($(o.pick))) this.close();
+      });
+      document.addEventListener(
+        'keydown',
+        (e) => {
+          if (this.open && e.key === 'Escape') {
+            e.stopPropagation();
+            this.close();
+            $(o.pick).focus();
+          }
+        },
+        true
+      );
+      this.apply();
+      vizTools.poke(el);
+    }
+  };
+}
+
+// Now Playing's: the small oscilloscope it always had (a strip), or the others (as tall as a picture)
+const nowViz = vizChooser({
+  key: 'nowViz',
+  kind: 'now',
+  el: '#nowViz',
+  canvas: '#scopeSmall',
+  box: '#nowVizBox',
+  popped: '#nowVizPopped',
+  back: '#nowVizBack',
+  pick: '#nowVizPick',
+  prev: '#nowVizPrev',
+  next: '#nowVizNext',
+  menu: '#nowVizMenu',
+  own: () => [
+    { k: 'scope', label: T('now.viz.scope') },
+    { k: 'spec', label: T('now.viz.spec') },
+    { k: 'anscope', label: T('now.viz.anScope') }
+  ],
+  seen: () => state.view === 'now' && !state.mini && !state.strip,
+  tall: (k) => k !== 'scope'
+});
+
+// The mini player's: the Visualizer's spectrum or oscilloscope, or a plugin
+const miniViz = vizChooser({
+  key: 'miniViz',
+  kind: 'mini',
+  el: '#miniViz',
+  canvas: '#miniVizCanvas',
+  box: '#miniVizBox',
+  popped: '#miniVizPopped',
+  back: '#miniVizBack',
+  pick: '#miniVizPick',
+  prev: '#miniVizPrev',
+  next: '#miniVizNext',
+  menu: '#miniVizMenu',
+  own: () => [
+    { k: 'spec', label: T('now.viz.spec') },
+    { k: 'scope', label: T('now.viz.anScope') }
+  ],
+  seen: () => state.mini && state.settings.miniVizOn !== false
+});
+
+const vizHosts = [nowViz, miniViz];
+
+// Full screen: what goes over the visualization (settings.vizOverlay): modern (the song's title
+// and artist large, a thin line of where it is with its time), classic (the player bar as the
+// theme draws it) or none. The gear among a full-screen panel's buttons opens a menu of them,
+// with the plugin's settings when the panel shows a plugin.
+const vizInfo = {
+  on: false,
+  title: '',
+  artist: '',
+
+  song(title, artist) {
+    this.title = title || '';
+    this.artist = artist || '';
+    if (this.on) this.paint();
+  },
+
+  paint() {
+    const el = $('#vizInfo');
+    setText(el.querySelector('.vi-title'), this.title);
+    setText(el.querySelector('.vi-artist'), this.artist);
+  },
+
+  time(cur, dur, live) {
+    if (!this.on) return;
+    const el = $('#vizInfo');
+    setText(el.querySelector('.vi-cur'), fmtTime(cur));
+    setText(el.querySelector('.vi-dur'), live ? T('time.live') : fmtTime(dur));
+    const p = live || !dur ? 0 : Math.max(0, Math.min(1, cur / dur));
+    el.querySelector('.vi-line').style.setProperty('--p', `${(p * 100).toFixed(2)}%`);
+    el.classList.toggle('live', !!live);
+  }
+};
+
+const vizFullMenu = {
+  open: false,
+  btn: null,
+
+  // the plugin a full-screen panel shows, or ''
+  pluginOf(panel) {
+    if (!panel) return '';
+    if (panel.classList.contains('ext-panel')) return panel.dataset.ext || '';
+    const host = vizHosts.find((h) => h.el() === panel);
+    const k = host ? host.cur() : '';
+    return k.startsWith('ext:') ? k.slice(4) : '';
+  },
+
+  render() {
+    const cur = state.settings.vizOverlay || 'modern';
+    const item = (v, label) =>
+      `<button type="button" role="menuitemradio" aria-checked="${v === cur}" data-ov="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
+    const id = this.pluginOf(vizFull.el);
+    $('#vizFullMenu').innerHTML =
+      `<div class="nvm-head">${esc(T('full.look'))}</div>` +
+      item('modern', 'full.modern') + item('classic', 'full.classic') + item('none', 'full.none') +
+      (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
+  },
+
+  show(btn) {
+    this.btn = btn;
+    this.open = true;
+    this.render();
+    const m = $('#vizFullMenu');
+    m.classList.remove('hidden');
+    // next to its gear: above it at the bottom of the screen, below it at the top
+    const r = btn.getBoundingClientRect();
+    m.style.right = `${Math.max(8, innerWidth - r.right)}px`;
+    if (r.top > innerHeight / 2) {
+      m.style.top = 'auto';
+      m.style.bottom = `${innerHeight - r.top + 8}px`;
+    } else {
+      m.style.bottom = 'auto';
+      m.style.top = `${r.bottom + 8}px`;
+    }
+    btn.setAttribute('aria-expanded', 'true');
+    if (vizFull.el) vizFull.el.classList.add('menu-open');
+    const on = m.querySelector('[aria-checked="true"]');
+    if (on) on.focus({ preventScroll: true });
+  },
+
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    $('#vizFullMenu').classList.add('hidden');
+    if (this.btn) this.btn.setAttribute('aria-expanded', 'false');
+    for (const p of $$('.menu-open')) if (!p.matches('.now-viz') || !nowViz.open) p.classList.remove('menu-open');
+    if (vizFull.el) vizTools.poke(vizFull.el);
+  },
+
+  bind() {
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('.viz-set-btn');
+      if (!b) return;
+      if (this.open && this.btn === b) this.close();
+      else this.show(b);
+    });
+    const m = $('#vizFullMenu');
+    m.addEventListener('click', (e) => {
+      const ov = e.target.closest('[data-ov]');
+      if (ov) {
+        setSetting('vizOverlay', ov.dataset.ov);
+        this.render();
+        return;
+      }
+      const ps = e.target.closest('[data-plugset]');
+      if (ps) {
+        this.close();
+        extPlugins.openSettings(ps.dataset.plugset);
+      }
+    });
+    m.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const bs = [...m.querySelectorAll('button')];
+      const i = bs.indexOf(document.activeElement);
+      const nx = bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length];
+      if (nx) nx.focus();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.open) return;
+      const path = e.composedPath();
+      if (!path.includes(m) && !path.some((n) => n.classList && n.classList.contains('viz-set-btn'))) this.close();
+    });
   }
 };
 
@@ -9225,16 +9591,6 @@ const titleMarquee = {
     el.classList.toggle('marquee', on);
   }
 };
-
-// The mini player's visualization: its button shows (and switches to) the other kind
-function renderMiniViz() {
-  const scope = state.settings.miniViz === 'scope';
-  const b = $('#miniVizToggle');
-  b.querySelector('use').setAttribute('href', scope ? '#i-stats' : '#i-wave');
-  const tip = T(scope ? 'tip.miniVizSpec' : 'tip.miniVizScope');
-  b.title = tip;
-  b.setAttribute('aria-label', tip);
-}
 
 function renderVisTypes() {
   const show = (kind, list, idx) => {
@@ -13725,9 +14081,10 @@ function showView(view) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
   $('#btnVizPanels').classList.toggle('hidden', view !== 'analyzer');
-  if (vizFull.el && view !== 'analyzer') vizFull.exit();
+  if (vizFull.el && !vizFull.el.closest(`#view-${view}`)) vizFull.exit(); // its screen went
   extPlugins.syncPanels(); // a plugin's page in a panel runs only while the panel is seen
   if (view === 'analyzer') vizTools.pokeAll(); // its buttons show for a moment
+  if (view === 'now') vizTools.poke($('#nowViz'));
   $('#app').classList.remove('drawer-open');
   if (view === 'archives') archivesView.show();
   if (view === 'radio') {
@@ -13780,6 +14137,8 @@ function applySettings() {
   $('#npTechMore').classList.toggle('open', !!s.techOpen);
   $('#npTechMore').setAttribute('aria-expanded', String(!!s.techOpen));
   body.classList.toggle('no-mini-viz', s.miniVizOn === false);
+  for (const h of vizHosts) h.apply();
+  if (vizFull.el) vizFull.overlay();
   $$('.swatch').forEach((b) => b.classList.toggle('active', b.dataset.accent === s.accent));
   $$('#densitySeg button').forEach((b) => b.classList.toggle('active', b.dataset.density === s.density));
   $('#pvCompact').checked = !!s.pvCompact;
@@ -14056,6 +14415,8 @@ const MAIN_STRING_KEYS = ['dlg.vst3', 'dlg.addFiles', 'dlg.addFolder', 'dlg.expo
 function applyLanguage() {
   I18N.setLang(state.settings.lang);
   vizPop.relabel();
+  for (const h of vizHosts) h.apply(); // their buttons' titles and menus in the new language
+  if (vizFullMenu.open) vizFullMenu.render();
   updater.render();
   $('#setLang').value = I18N.lang;
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
@@ -14078,7 +14439,6 @@ function applyLanguage() {
   if (exportPop.open) exportPop.render();
   mixerView.label();
   if (mixerView.visible()) mixerView.render();
-  renderMiniViz();
   palPop.refresh();
   if (state.view === 'stats') statsView.render();
   if ($('.col-split')) colSplits.apply(); // the handles' tooltip
@@ -14098,6 +14458,8 @@ function applyWindowState(s) {
   $('#wbPin').classList.toggle('on', state.alwaysOnTop);
   $('#setOnTop').checked = state.alwaysOnTop;
   $('#btnMini').title = T(state.mini ? 'tip.bigWindow' : 'tip.mini');
+  // a plugin's page runs only in the panels on the screen (the mini player's or the full window's)
+  if (typeof extPlugins !== 'undefined') extPlugins.syncPanels();
 }
 
 // ---------------------------------------------------------------------------
@@ -14154,12 +14516,6 @@ function bindEvents() {
   // no text in it (the views' own labels: L / R, M, ±1 and the like)
   $('#miniVizCanvas').getContext('2d').fillText = () => {};
   titleMarquee.init();
-  $('#miniVizToggle').addEventListener('click', () => {
-    setSetting('miniViz', state.settings.miniViz === 'scope' ? 'spec' : 'scope');
-    renderMiniViz();
-    vizStart(); // a frame even while paused
-  });
-  renderMiniViz();
   $('#btnStripClose').addEventListener('click', () => api.closeWindow && api.closeWindow());
   $('#btnPin').addEventListener('click', () => api.setAlwaysOnTop(!state.alwaysOnTop));
   // the mini player's and the thin bar's own title bar
@@ -14532,6 +14888,9 @@ function bindEvents() {
   vizPop.bind();
   vizFull.bind();
   vizTools.bind();
+  nowViz.bind();
+  miniViz.bind();
+  vizFullMenu.bind();
   extPlugins.bind();
   bindPlugTabs();
   $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));
