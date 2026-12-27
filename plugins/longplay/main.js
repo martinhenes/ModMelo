@@ -1,11 +1,14 @@
 /* ==========================================================================
-   ModMelo plugin: Longplay
+   ModMelo plugin: YouTube (up to 1.0 Longplay; its id stays "longplay", so it updates)
    The game the music comes from, played on YouTube behind the music: for Turrican 2 a longplay
    of Turrican 2. The plugin guesses the game from the song (the archive's file name and folder,
    the title, the album) and the computer from where it comes from (HVSC: C64, Amiga formats:
    Amiga, AY: ZX Spectrum…), asks sampl.cz's search (which holds the YouTube key and keeps every
    search for everyone) for "<game> <computer> longplay", and picks the best video: long, with
-   the game's words and "longplay" in its title, not a remix or a review. The player shows it over
+   the game's words and "longplay" in its title, not a remix or a review. Music of the demoscene
+   has no longplay: when no video of a game fits, or the song says it is from a demo, it asks for
+   "<name> <computer> demo", and when nothing fits at all, for the song's description: its title,
+   artist and what the archive says of it (wanted, describe, lookUp). The player shows it over
    this view, muted (API 6: host.onTrack, host.video). Its settings list the other videos for the
    game to pick from, and the words to search with.
    Licence: GPL-2.0-or-later (as ModMelo).
@@ -16,7 +19,7 @@
   const SEARCH = 'https://sampl.cz/modmelo/yt/api/search?q=';
 
   const DEFAULTS = {
-    words: 'longplay',
+    words: 'auto', // a longplay, else a demo | longplay | demo | gameplay | playthrough | none
     computer: true,
     start: 'begin',
     follow: true,
@@ -65,7 +68,22 @@
     return '';
   }
 
-  // { game, computer } or null when the song gives nothing to search with
+  // does the song say it is from a demo (its name, album, folder or the archive's words on it)?
+  const DEMO = /\b(?:mega|tech)?demo(?:s|scene)?\b|\btrackmo\b|\bcracktro\b/i;
+  const isDemo = (t) => [t.title, t.album, t.file, t.folder, t.info].some((x) => DEMO.test(String(x || '').replace(/_/g, ' ')));
+
+  // The song in words, to search with when its game or demo gives nothing: the title, the artist
+  // and the archive's line about it (the group, the album, the composer of the original) without
+  // its places in charts, votes, dates, lengths, sizes, formats and the archives' own names
+  const NOISE = /^(?:#?[\d.,:/%\s-]+|#\d+.*|[\d.,]+\s*(?:votes?|kb|mb|bytes|♫|♪|%|\/.*)|\d{1,2}\.? ?\p{L}+ \d{4}|original|cover|remix|unknown|n\/a|https?:.*|.*(?:tracker|→).*|(?:mod|xm|s3m|it|med|okt|ahx|hvl|sid|ay|ym|nsf|spc|vgm|opl[23l]*|mp3|ogg|flac)|.*\b(?:modland|modarchive|mod archive|amiga ?remix|remix\.kwed.*|remix64.*|scene\.org|zx-?art|aminet|hvsc|asma|amp|cz tunes)\b.*)$/iu;
+  function describe(t) {
+    const info = String(t.info || '').split(/\s·\s/).map((x) => x.replace(/^original(?:\s+by)?:?\s*/i, '').trim()).filter((x) => x && !NOISE.test(x));
+    const title = String(t.title || '').replace(EXT, '').replace(PREFIX, '');
+    const words = [title, t.artist, ...info].join(' ').replace(/https?:\S+/g, ' ').replace(/[^\p{L}\p{N}']+/gu, ' ').trim().toLowerCase().split(' ');
+    return [...new Set(words)].filter((w) => w && !/^(?:unknown|artist|untitled)$/.test(w)).slice(0, 9).join(' ');
+  }
+
+  // { game, computer, demo, about } or null when the song gives nothing to search with
   function guess(t) {
     if (!t || t.kind === 'stream') return null;
     const names = [];
@@ -83,9 +101,11 @@
     if (t.folder && !/^(music|downloads?|desktop|mods?|modules?|sid|sids|songs?|chiptunes?|hvsc|c64music|musicians|games)$/i.test(t.folder)) names.push(t.folder);
     for (const n of names) {
       const g = clean(n);
-      if (g.length >= 3 && /\p{L}/u.test(g)) return { game: g.toLowerCase(), computer: computer(t) };
+      if (g.length >= 3 && /\p{L}/u.test(g)) return { game: g.toLowerCase(), computer: computer(t), demo: isDemo(t), about: describe(t) };
     }
-    return null;
+    // no name of a game in it: its description alone
+    const about = describe(t);
+    return about.length >= 4 && /\p{L}{3}/u.test(about) ? { game: about, computer: '', demo: false, about, only: true } : null;
   }
 
   // a song and its subsong, the same each time it plays: its address in an archive, else its file
@@ -95,27 +115,42 @@
     return base ? `${base}#${t.sub || 0}` : '';
   }
 
-  function query(g, s) {
+  // the kind of video looked for first
+  const wanted = (g, s) => (s.words === 'auto' ? (g.demo ? 'demo' : 'longplay') : s.words);
+
+  function query(g, s, kind = wanted(g, s)) {
     const own = (s.queries || {})[g.game];
     if (own) return own;
-    return [g.game, s.computer && g.computer ? g.computer.toLowerCase() : '', s.words === 'none' ? '' : s.words].filter(Boolean).join(' ');
+    if (g.only || kind === 'about') return g.about;
+    return [g.game, s.computer && g.computer ? g.computer.toLowerCase() : '', kind === 'none' ? '' : kind].filter(Boolean).join(' ');
   }
 
-  // the best videos first: long, with the game's words and "longplay" in the title, not a remix
-  function rank(items, g) {
-    const words = g.game.split(' ').filter((w) => w.length > 1 || /\d/.test(w));
+  // the best videos first: with the game's words in the title, not a remix; a longplay and long,
+  // or a demo (a few minutes are the whole of it), as `want` says
+  const LONG = /longplay|playthrough|walkthrough|full game|complete/;
+  function rank(items, g, want = 'longplay') {
+    const all = g.game.split(' ').filter((w) => w.length > 1 || /\d/.test(w));
+    const main = all.filter((w) => !/^(?:the|of|and|in|on|to|an|for)$/.test(w));
+    const words = main.length ? main : all;
     const romans = { 2: 'ii', 3: 'iii', 4: 'iv', 5: 'v' };
     return items
       .map((it, i) => {
         const title = it.title.toLowerCase();
         const hit = words.filter((w) => title.includes(w) || (romans[w] && new RegExp(`\\b${romans[w]}\\b`).test(title))).length;
+        const long = LONG.test(title), demo = !long && DEMO.test(title);
+        const match = hit / Math.max(1, words.length);
+        // by the description: whatever is of the song, its music too
+        if (want === 'about') return { it, score: match * 6 - i * 0.15 - (/reaction|review|ranking|unboxing/.test(title) ? 3 : 0), match, sure: false };
         let score = (hit / Math.max(1, words.length)) * 6 - i * 0.15;
-        if (/longplay|playthrough|walkthrough|full game|complete/.test(title)) score += 3;
-        if (it.seconds >= 1200) score += 2;
+        if (want === 'demo') score += demo ? 3 : long ? -2 : 0;
+        else score += long ? 3 : demo ? 2 : 0;
+        if (demo || want === 'demo') {
+          if (it.seconds && it.seconds < 90) score -= 3;
+        } else if (it.seconds >= 1200) score += 2;
         else if (it.seconds >= 600) score += 1;
         else if (it.seconds && it.seconds < 240) score -= 3;
         if (/remix|cover|soundtrack|\bost\b|music|tribute|reaction|review|top ?\d|ranking|why is|unboxing/.test(title)) score -= 3;
-        return { it, score, match: hit / Math.max(1, words.length) };
+        return { it, score, match, sure: match === 1 && score >= 6 && (long || demo || it.seconds >= 600) };
       })
       .sort((a, b) => b.score - a.score);
   }
@@ -125,6 +160,35 @@
     const d = await r.json().catch(() => ({}));
     if (!r.ok && !(d.items && d.items.length)) throw new Error(d.error || `HTTP ${r.status}`);
     return Array.isArray(d.items) ? d.items : [];
+  }
+
+  // The videos for a game, the best first (as rank). In "auto" a search for a longplay that finds
+  // no video surely of it is followed by one for a demo; when no video fits then, by one for the
+  // song's description. Only when needed: each search costs the service a part of its day
+  async function lookUp(g, s, find = search) {
+    const own = (s.queries || {})[g.game];
+    const want = g.only && !own ? 'about' : wanted(g, s);
+    const items = await find(query(g, s));
+    let out = rank(items, g, want);
+    if (own || g.only) return out;
+    const more = async (kind) => {
+      try {
+        const found = await find(query(g, s, kind));
+        const seen = new Set(found.map((x) => x.id));
+        return [found, out.filter((x) => !seen.has(x.it.id))];
+      } catch {
+        return null; // what was found before stays
+      }
+    };
+    if (s.words === 'auto' && want !== 'demo' && !out.some((x) => x.sure)) {
+      const m = await more('demo');
+      if (m) out = rank([...m[0], ...m[1].map((x) => x.it)], g, 'demo');
+    }
+    if (g.about && g.about !== g.game && !out.some((x) => x.match >= 0.5)) {
+      const m = await more('about');
+      if (m) out = [...rank(m[0], { game: g.about }, 'about'), ...m[1]];
+    }
+    return out;
   }
 
   const mmss = (sec) => {
@@ -167,7 +231,7 @@
     { type: 'heading', label: L('Searching', 'Hledání') },
     {
       key: 'words', type: 'select', label: L('Videos of', 'Videa'),
-      options: [opt('longplay', 'Longplays (the whole game)', 'Longplay (celá hra)'), opt('gameplay', 'Gameplay', 'Hraní'), opt('playthrough', 'Playthroughs', 'Průchod hrou'), opt('none', 'Just the game\'s name', 'Jen název hry')]
+      options: [opt('auto', 'Longplay, or a demo', 'Longplay, nebo demo'), opt('longplay', 'Longplays (the whole game)', 'Longplay (celá hra)'), opt('demo', 'Demos (the demoscene)', 'Dema (demoscéna)'), opt('gameplay', 'Gameplay', 'Hraní'), opt('playthrough', 'Playthroughs', 'Průchod hrou'), opt('none', 'Just the name', 'Jen název')]
     },
     { key: 'computer', type: 'toggle', label: L('With the computer\'s name', 'S názvem počítače'), hint: L('"Amiga", "C64", "ZX Spectrum"… after the game, from where the song comes from', '„Amiga“, „C64“, „ZX Spectrum“… za názvem hry, podle toho, odkud skladba je') },
     { type: 'heading', label: L('Playing', 'Přehrávání') },
@@ -200,7 +264,7 @@
         }
       };
       const T = (en, cs) => host.t(L(en, cs));
-      say(T('Longplay', 'Longplay'), T('Play a song of a game: its video comes here.', 'Pusť skladbu ze hry: přijde sem video z ní.'));
+      say('YouTube', T('Play a song of a game or a demo: its video comes here.', 'Pusť skladbu ze hry nebo z dema: přijde sem video z ní.'));
 
       let S = host.settings;
       let track = null, g = null, q = '', list = [], cur = '', at = 0, shown = false, gen = 0;
@@ -246,6 +310,18 @@
         say(a, b);
       }
 
+      // The system may refuse to start the first video by itself, and takes it when asked again: asked
+      // a few times until it runs (not while the music stands and the video waits for it)
+      let running = false, kickTimer = 0;
+      function kick(n = 6) {
+        clearTimeout(kickTimer);
+        kickTimer = setTimeout(() => {
+          if (!shown || running || n <= 0) return;
+          if (!(S.follow && track && !track.playing)) host.video.play();
+          kick(n - 1);
+        }, 1500);
+      }
+
       // a video from where: given (a song kept), else as the settings say
       function show(it, from) {
         let start = from;
@@ -258,20 +334,23 @@
         if (it.id === cur) host.video.seek(start);
         else {
           cur = it.id;
+          running = false;
           host.video.load(it.id, { start });
+          kick();
         }
         shown = true;
         say(it.title || g.game, it.channel || '');
-        if (track && S.follow && !track.playing) setTimeout(() => host.video.pause(), 1200);
+        // the music stands: the video too, unless the music has started meanwhile
+        if (track && S.follow && !track.playing) setTimeout(() => shown && track && !track.playing && host.video.pause(), 1200);
         keep(true);
       }
 
       // the video for the game: the one picked in the settings, else the best not refused
       function choose() {
         const pick = (S.picks || {})[g.game];
-        const byPick = pick && list.find((x) => x.id === pick);
-        if (byPick) return show(byPick);
-        const best = rank(list, g).find((r) => r.match >= 0.5 && !tried.has(r.it.id));
+        const byPick = pick && list.find((x) => x.it.id === pick);
+        if (byPick) return show(byPick.it);
+        const best = list.find((r) => r.match >= 0.5 && !tried.has(r.it.id));
         if (best) show(best.it);
         else hide(g.game, T('No video found for it. Its settings show what the search found.', 'Video se nenašlo. Nastavení ukáže, co hledání našlo.'));
       }
@@ -283,7 +362,9 @@
         const my = ++gen;
         if (!shown) say(g.game, T('Looking for its video…', 'Hledám video…'));
         try {
-          list = await search(q);
+          const found = await lookUp(ng, S);
+          if (my !== gen) return false;
+          list = found;
         } catch (err) {
           if (my !== gen) return false;
           list = [];
@@ -303,12 +384,15 @@
         if (!ng) {
           g = null;
           q = '';
-          return hide(T('Longplay', 'Longplay'), t ? T('This song gives no game to look for.', 'U této skladby není jasné, jakou hru hledat.') : T('Nothing plays.', 'Nic nehraje.'));
+          return hide('YouTube', t ? T('This song gives no game or demo to look for.', 'U této skladby není jasné, jakou hru nebo demo hledat.') : T('Nothing plays.', 'Nic nehraje.'));
         }
         const nq = query(ng, S);
         if (key === was) {
           // the same song: it started or stopped playing
-          if (shown && S.follow) t.playing ? host.video.play() : host.video.pause();
+          if (shown && S.follow) {
+            t.playing ? host.video.play() : host.video.pause();
+            if (t.playing && !running) kick();
+          }
           return;
         }
         const kept = songs[key];
@@ -350,7 +434,7 @@
         S = s;
         if (!g) return;
         const nq = query(g, S);
-        if (nq !== q) {
+        if (nq !== q || before.words !== S.words) {
           // other words: a new search, and this song's video is the one found now
           delete songs[song];
           find(g, nq).then((ok) => ok && choose());
@@ -361,6 +445,7 @@
       });
 
       host.video.on((e) => {
+        if (e.ev === 'state' && e.id === cur) running = e.state === 'playing' || (running && e.state === 'buffering');
         if (e.ev === 'error' && e.id === cur) {
           // not allowed in other pages (101, 150) or gone: the next one
           tried.add(cur);
@@ -411,7 +496,7 @@
         song.textContent = track ? [track.title, track.artist].filter(Boolean).join(' · ') : T('Nothing plays.', 'Nic nehraje.');
         now.appendChild(song);
         if (!g) {
-          if (track) now.appendChild(Object.assign(document.createElement('div'), { className: 'lp-note', textContent: T('This song gives no game to look for.', 'U této skladby není jasné, jakou hru hledat.') }));
+          if (track) now.appendChild(Object.assign(document.createElement('div'), { className: 'lp-note', textContent: T('This song gives no game or demo to look for.', 'U této skladby není jasné, jakou hru nebo demo hledat.') }));
           return;
         }
         // the search words, to change
@@ -461,17 +546,16 @@
         list.textContent = T('Looking…', 'Hledám…');
         now.appendChild(list);
         const my = ++gen;
-        let items = [];
+        let ranked = [];
         try {
-          items = await search(query(g, S));
+          ranked = await lookUp(g, S);
         } catch (err) {
           if (my === gen) list.textContent = err.message === 'quota' ? T('The search has run out for today.', 'Hledání má pro dnešek vyčerpáno.') : T('The search is not available now.', 'Hledání teď není k dispozici.');
           return;
         }
         if (my !== gen) return;
         list.textContent = '';
-        if (!items.length) list.textContent = T('Nothing found: try other words.', 'Nic se nenašlo: zkus jiná slova.');
-        const ranked = rank(items, g);
+        if (!ranked.length) list.textContent = T('Nothing found: try other words.', 'Nic se nenašlo: zkus jiná slova.');
         const pick = (S.picks || {})[g.game];
         const on = pick || (ranked.find((r) => r.match >= 0.5) || {}).it?.id;
         for (const { it } of ranked) {
@@ -509,6 +593,6 @@
     },
 
     // for tests: node can load this file with a ModMelo stub and call these
-    _test: { clean, guess, computer, query, rank, songKey }
+    _test: { clean, guess, computer, query, rank, lookUp, describe, songKey, DEFAULTS }
   });
 })();

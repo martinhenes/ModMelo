@@ -1,8 +1,8 @@
 {
   "id": "longplay",
-  "name": "Longplay",
+  "name": "YouTube",
   "type": "visualizer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 6,
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
@@ -16,14 +16,14 @@
     "sampl.cz"
   ],
   "summary": {
-    "en": "The game the music comes from, played on YouTube behind it: a longplay of Turrican 2 for Turrican 2.",
-    "cs": "Hra, ze které hudba je, jako video z YouTube: k Turricanu 2 longplay Turricanu 2.",
-    "de": "Das Spiel, aus dem die Musik stammt, als Video von YouTube: zu Turrican 2 ein Longplay von Turrican 2."
+    "en": "The game or the demo the music comes from, played on YouTube behind it: a longplay of Turrican 2 for Turrican 2.",
+    "cs": "Hra nebo demo, ze kterých hudba je, jako video z YouTube: k Turricanu 2 longplay Turricanu 2.",
+    "de": "Das Spiel oder die Demo, aus der die Musik stammt, als Video von YouTube: zu Turrican 2 ein Longplay von Turrican 2."
   },
   "description": {
-    "en": "Plays the game the song comes from as a video from YouTube, muted, while the music plays: a longplay of the whole game, found by itself. It guesses the game from the song (the archive's file name, the title, the album or the folder) and the computer from where the song comes from (C64 from HVSC, Amiga, ZX Spectrum, Atari, NES…), and picks a long video with the game in its title, not a remix or a review. The next tune of the same game goes on with the same video. Its settings show the other videos found for the game, to pick one, and the words to search with; a video can start from the beginning, somewhere in the middle or where it was the last time, and pauses with the music. The search runs on sampl.cz, which keeps each search for everyone.",
-    "cs": "Pustí hru, ze které skladba je, jako video z YouTube bez zvuku, zatímco hraje hudba: longplay celé hry, který si najde sám. Hru odhadne ze skladby (z názvu souboru v archivu, z názvu, alba nebo složky) a počítač podle toho, odkud skladba je (C64 z HVSC, Amiga, ZX Spectrum, Atari, NES…), a vybere dlouhé video s hrou v názvu, ne remix ani recenzi. Další skladba ze stejné hry pokračuje stejným videem. Nastavení ukáže další videa nalezená k té hře, abys mohl vybrat jiné, a slova, se kterými se hledá; video může začít od začátku, někde uprostřed nebo tam, kde naposledy skončilo, a pozastaví se s hudbou. Hledá se na sampl.cz, které si každé hledání pamatuje pro všechny.",
-    "de": "Spielt das Spiel, aus dem der Song stammt, als Video von YouTube ohne Ton, während die Musik läuft: ein Longplay des ganzen Spiels, von selbst gefunden. Das Spiel errät es aus dem Song (Dateiname im Archiv, Titel, Album oder Ordner) und den Computer aus seiner Herkunft (C64 aus HVSC, Amiga, ZX Spectrum, Atari, NES…), und wählt ein langes Video mit dem Spiel im Titel, kein Remix und keine Kritik. Der nächste Titel desselben Spiels läuft mit demselben Video weiter. Die Einstellungen zeigen die anderen gefundenen Videos zur Auswahl und die Suchwörter; ein Video kann von vorne, irgendwo in der Mitte oder dort beginnen, wo es zuletzt war, und pausiert mit der Musik. Gesucht wird auf sampl.cz, das jede Suche für alle behält."
+    "en": "Plays the game the song comes from as a video from YouTube, muted, while the music plays: a longplay of the whole game, found by itself. It guesses the game from the song (the archive's file name, the title, the album or the folder) and the computer from where the song comes from (C64 from HVSC, Amiga, ZX Spectrum, Atari, NES…), and picks a long video with the game in its title, not a remix or a review. For music of the demoscene, which has no longplay, it finds the demo; when nothing fits, it searches by the song's title, artist and description. The next tune of the same game goes on with the same video. Its settings show the other videos found for the game, to pick one, and the words to search with; a video can start from the beginning, somewhere in the middle or where it was the last time, and pauses with the music. The search runs on sampl.cz, which keeps each search for everyone.",
+    "cs": "Pustí hru, ze které skladba je, jako video z YouTube bez zvuku, zatímco hraje hudba: longplay celé hry, který si najde sám. Hru odhadne ze skladby (z názvu souboru v archivu, z názvu, alba nebo složky) a počítač podle toho, odkud skladba je (C64 z HVSC, Amiga, ZX Spectrum, Atari, NES…), a vybere dlouhé video s hrou v názvu, ne remix ani recenzi. K hudbě z demoscény, která longplay nemá, najde demo; když nic nesedí, hledá podle názvu, autora a popisu skladby. Další skladba ze stejné hry pokračuje stejným videem. Nastavení ukáže další videa nalezená k té hře, abys mohl vybrat jiné, a slova, se kterými se hledá; video může začít od začátku, někde uprostřed nebo tam, kde naposledy skončilo, a pozastaví se s hudbou. Hledá se na sampl.cz, které si každé hledání pamatuje pro všechny.",
+    "de": "Spielt das Spiel, aus dem der Song stammt, als Video von YouTube ohne Ton, während die Musik läuft: ein Longplay des ganzen Spiels, von selbst gefunden. Das Spiel errät es aus dem Song (Dateiname im Archiv, Titel, Album oder Ordner) und den Computer aus seiner Herkunft (C64 aus HVSC, Amiga, ZX Spectrum, Atari, NES…), und wählt ein langes Video mit dem Spiel im Titel, kein Remix und keine Kritik. Zu Musik der Demoszene, die kein Longplay hat, findet es die Demo; passt nichts, sucht es nach Titel, Künstler und Beschreibung des Songs. Der nächste Titel desselben Spiels läuft mit demselben Video weiter. Die Einstellungen zeigen die anderen gefundenen Videos zur Auswahl und die Suchwörter; ein Video kann von vorne, irgendwo in der Mitte oder dort beginnen, wo es zuletzt war, und pausiert mit der Musik. Gesucht wird auf sampl.cz, das jede Suche für alle behält."
   },
   "screenshots": []
 }

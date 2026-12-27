@@ -293,7 +293,10 @@ Output plugins need a part of the API of their own.
 - `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
   into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
   font exception (TOPAZ-LICENSE.txt).
-- `longplay` (Longplay): the game a song comes from, as a YouTube video (API 6). It guesses the
+- `longplay` (YouTube; up to 1.0 Longplay): the game or the demo a song comes from, as a YouTube
+  video (API 6). When the search for a longplay finds no video surely of it, or the song says it is
+  from a demo, it searches "<name> <computer> demo". When nothing fits at all, it searches
+  by the song's title, artist and the archive's line about it. It guesses the
   game from the track: the album, then the archive's file name (the format's prefix of Amiga
   files such as `mdat.` and the extension cut off, and the name of the tune after it: " - ",
   brackets, "level", "title", "remix"…; ZX-Art and The Mod Archive name files "author - title",
