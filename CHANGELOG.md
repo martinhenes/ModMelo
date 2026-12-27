@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.8.2 – 27 December 2026
+
+### New
+
+- **Longplay: the game behind its music.** A new visualizer plugin plays the game a song comes from as a video
+  from YouTube, muted, while the music plays: for Turrican 2 a longplay of Turrican 2. It finds the game from the
+  song (the archive's file name, the title, the album) and the computer from where it comes from (C64, Amiga, ZX
+  Spectrum, Atari, NES…), and picks a long video of the whole game. The next tune of the same game goes on with
+  the same video, and each song – each subsong too – remembers which video played and where. Its settings list
+  the other videos found, to pick one, and the words to search with.
+- **RSS Ticker.** A new plugin runs headlines in the top bar, and at the top of the screen over a full-screen
+  visualization: the news and the coming live shows of SLAY Radio, the scene news, releases and events of CSDb,
+  and feeds of your own (give a page's address and the feeds it names are offered). A click opens one.
+- **Safer plugins.** Every plugin on the list is signed, and ModMelo imports and updates only a plugin whose
+  signature it can check with the key built into it, so a plugin changed on the server is refused. Each plugin
+  says what it may do – see the song that plays, show a YouTube video, read web pages, show headlines, connect to
+  named sites – and the player holds it to that: a plugin that did not ask cannot connect anywhere. The list
+  shows it, and ModMelo asks before such a plugin comes in, and again if an update asks for more.
+- **Swipe in full screen.** On a phone or a touch screen a quick swipe to the left plays the next song or radio
+  channel, to the right the one before.
+- **New on the plugin list:** Bounce (white balls jumping to the music on a white floor, lit as in a photo
+  studio) and the Space Art theme (a dark starry sky with a nebula behind the player).
+- **For plugin developers: plugin API 6** – the song that plays, a YouTube video over the view, texts from the
+  web fetched by the player, plugins of the type "other" running in the background with a ticker, and
+  permissions. See the Plugin development page.
+
+### Fixed
+
+- **Android: the full-screen visualization's buttons were under the status bar** held upright; they, the song
+  and the player bar keep clear of the status bar, the camera's cut-out and the navigation bar now. Upright the
+  song was cut off; it goes across the whole width.
+- **Android: a plugin's settings and the menus of the player bar opened under the full-screen visualization**
+  (from its gear, and the sleep timer and the player's settings with the Classic look); they come over it now.
+
 ## 1.8.1 – 27 December 2026
 
 ### New
