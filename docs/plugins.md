@@ -297,6 +297,10 @@ Output plugins need a part of the API of their own.
   half tones are backgrounds of 2 px lines. Fonts, sharp at 16 px and its multiples only: Pet Me 64
   2Y by Kreative Korporation, unchanged as its licence asks (PETME-LICENSE.txt), and C64 Extra 2Y
   with the letters it lacks, drawn by `scripts/make-c64-extra-font.py`.
+- `obsidian` (Midnight Obsidian): a theme of CSS only, a calm modern dark look with deep graphite
+  surfaces, 1 px hairline borders, a single sky-cyan accent without neon glows, monospace metadata,
+  thin overlay scrollbars, desaturated archive badges, a crisp white play button, and a clean
+  seek bar inside the player controls.
 - `longplay` (YouTube; up to 1.0 Longplay): the game or the demo a song comes from, as a YouTube
   video (API 6). When the search for a longplay finds no video surely of it, or the song says it is
   from a demo, it searches "<name> <computer> demo". When nothing fits at all, it searches

@@ -1,0 +1,1017 @@
+/* ==========================================================================
+   ModMelo theme: Midnight Obsidian (Demoscene Refined)
+   A calm, high-contrast modern dark theme: deep graphite surfaces separated by
+   subtle 1 px hairline borders, one sky-cyan accent without neon glows,
+   monospace typography for technical metadata, thin overlay scrollbars,
+   desaturated archive badges, generous whitespace, a crisp white play button,
+   and a clean sky-cyan seek bar inside the player controls.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- palette & tokens */
+html.ext-theme body {
+  --ob-bg: #0b0d12;
+  --ob-surface: #11141c;
+  --ob-surface-2: #151923;
+  --ob-hover: #181d28;
+  --ob-active: #1e2433;
+  --ob-border: #1e2330;
+  --ob-border-soft: rgba(255, 255, 255, .07);
+  --ob-border-strong: rgba(255, 255, 255, .12);
+  --ob-text: #f1f5f9;
+  --ob-text-2: #8492a6;
+  --ob-text-3: #5b667a;
+  --ob-accent: #38bdf8;
+  --ob-accent-2: #7dd3fc;
+  --ob-accent-soft: rgba(56, 189, 248, .12);
+  --ob-on-accent: #07121b;
+
+  --bg: var(--ob-bg);
+  --panel: var(--ob-surface);
+  --panel-2: var(--ob-surface-2);
+  --hover: var(--ob-hover);
+  --active: var(--ob-active);
+  --line: var(--ob-border);
+  --line-2: var(--ob-border-strong);
+  --text: var(--ob-text);
+  --text-2: var(--ob-text-2);
+  --text-3: var(--ob-text-3);
+  --danger: #f87171;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --heart: #f43f5e;
+  --heart-glow: transparent;
+
+  --accent: var(--ob-accent);
+  --accent-2: var(--ob-accent-2);
+  --accent-soft: var(--ob-accent-soft);
+  --on-accent: var(--ob-on-accent);
+
+  --tb-h: 42px;
+  --pl-h: 72px;
+  --side-w: 212px;
+  --row-h: 54px;
+  --thumb: 36px;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --gap: 20px;
+
+  --ob-ui: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+
+  color-scheme: dark;
+  background: var(--ob-bg);
+  font-family: var(--ob-ui);
+  letter-spacing: -.005em;
+}
+html.ext-theme {
+  background: #0b0d12;
+}
+html.ext-theme body.density-compact {
+  --pl-h: 62px;
+  --row-h: 40px;
+  --thumb: 28px;
+  --gap: 14px;
+}
+
+/* Strip any background effects / glows cleanly */
+html.ext-theme body .app,
+html.ext-theme body .main {
+  background: var(--ob-bg);
+  background-image: none;
+}
+
+/* ---------------------------------------------------------------- typography */
+html.ext-theme body button,
+html.ext-theme body input,
+html.ext-theme body select,
+html.ext-theme body textarea {
+  font-family: var(--ob-ui);
+}
+html.ext-theme body .mono,
+html.ext-theme body .pl-tech,
+html.ext-theme body .time,
+html.ext-theme body .badge,
+html.ext-theme body .r-num,
+html.ext-theme body .r-dur,
+html.ext-theme body .ar-size,
+html.ext-theme body .ar-score,
+html.ext-theme body .ar-crumb,
+html.ext-theme body .ext-ver,
+html.ext-theme body .fmt-badge,
+html.ext-theme body .tk-src,
+html.ext-theme body .st-rank,
+html.ext-theme body .st-n,
+html.ext-theme body .st-time,
+html.ext-theme body .stat-val,
+html.ext-theme body kbd {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- thin overlay scrollbars */
+html.ext-theme body * {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+html.ext-theme body *:hover {
+  scrollbar-color: rgba(148, 163, 184, .28) transparent;
+}
+html.ext-theme body ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+html.ext-theme body ::-webkit-scrollbar-track {
+  background: transparent;
+}
+html.ext-theme body ::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+html.ext-theme body *:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, .22);
+  background-clip: padding-box;
+}
+html.ext-theme body *:hover::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, .42);
+  background-clip: padding-box;
+}
+html.ext-theme body ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------- unified top bar */
+html.ext-theme body .topbar {
+  background: var(--ob-bg);
+  border-bottom: 1px solid var(--ob-border);
+  gap: 8px;
+  padding: 0 12px;
+}
+html.ext-theme body.platform-darwin .topbar {
+  padding-left: 80px;
+}
+html.ext-theme body .topbar #viewTitle {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--ob-text);
+  text-transform: none;
+  text-shadow: none;
+}
+html.ext-theme body .tb-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--ob-text-2);
+  transition: background .14s ease, color .14s ease;
+}
+html.ext-theme body .tb-btn:hover {
+  background: var(--ob-hover);
+  color: var(--ob-text);
+}
+html.ext-theme body .tb-btn.on {
+  color: var(--ob-accent);
+  background: var(--ob-accent-soft);
+  filter: none;
+}
+
+/* Global search shaped like a modern command bar */
+html.ext-theme body .search {
+  height: 28px;
+  width: 268px;
+  flex: 0 1 268px;
+  padding: 0 10px;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid var(--ob-border-soft);
+  color: var(--ob-text-3);
+  transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+}
+html.ext-theme body .search:hover {
+  border-color: var(--ob-border-strong);
+  background: rgba(255, 255, 255, .05);
+}
+html.ext-theme body .search:focus-within {
+  border-color: rgba(56, 189, 248, .55);
+  background: var(--ob-surface-2);
+  color: var(--ob-text-2);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, .12);
+}
+html.ext-theme body .search input {
+  -webkit-appearance: none;
+  appearance: none;
+  font-size: 12.5px;
+  color: var(--ob-text);
+}
+html.ext-theme body .search input::placeholder {
+  color: var(--ob-text-3);
+}
+
+/* Subtle, restrained community ticker */
+html.ext-theme body .ext-ticker:not(.full) {
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, .02);
+  border: 1px solid var(--ob-border-soft);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+}
+html.ext-theme body .tk-item {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ob-text-2);
+  padding-right: 16px;
+}
+html.ext-theme body .tk-item::before {
+  color: var(--ob-text-3);
+  opacity: .55;
+  padding-right: 10px;
+}
+html.ext-theme body .tk-src {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  color: var(--ob-accent);
+  opacity: .85;
+}
+
+/* ---------------------------------------------------------------- sidebar */
+html.ext-theme body .sidebar {
+  background: var(--ob-surface);
+  border-right: 1px solid var(--ob-border);
+  padding: 14px 10px;
+  gap: 3px;
+}
+html.ext-theme body .brand {
+  padding: 2px 8px 16px;
+  gap: 10px;
+}
+html.ext-theme body .brand-logo {
+  width: 28px;
+  height: 28px;
+  filter: none;
+  opacity: .92;
+}
+html.ext-theme body .brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--ob-text);
+  text-transform: none;
+  filter: none;
+}
+html.ext-theme body .brand-name span {
+  color: var(--ob-text-2);
+  font-weight: 500;
+}
+html.ext-theme body .nav-item {
+  height: 36px;
+  padding: 0 11px;
+  gap: 11px;
+  border-radius: var(--radius-sm);
+  color: var(--ob-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background .14s ease, color .14s ease;
+}
+html.ext-theme body .nav-item.sub {
+  height: 32px;
+  font-size: 12.5px;
+}
+html.ext-theme body .nav-item svg {
+  width: 16px;
+  height: 16px;
+  opacity: .82;
+}
+html.ext-theme body .nav-item:hover {
+  background: var(--ob-hover);
+  color: var(--ob-text);
+}
+html.ext-theme body .nav-item:hover svg {
+  opacity: 1;
+}
+html.ext-theme body .nav-item.active {
+  background: var(--ob-hover);
+  color: var(--ob-text);
+  font-weight: 600;
+  text-shadow: none;
+}
+html.ext-theme body .nav-item.active svg {
+  color: var(--ob-accent);
+  opacity: 1;
+  filter: none;
+}
+html.ext-theme body .nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ob-accent);
+}
+html.ext-theme body .badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .05);
+  color: var(--ob-text-2);
+  border: 1px solid var(--ob-border-soft);
+}
+html.ext-theme body .nav-item.active .badge {
+  background: var(--ob-accent-soft);
+  border-color: rgba(56, 189, 248, .22);
+  color: var(--ob-accent-2);
+}
+html.ext-theme body .nav-section {
+  margin: 18px 10px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .09em;
+  color: var(--ob-text-3);
+}
+html.ext-theme body .app.rail .nav-item.active::before {
+  left: 1px;
+}
+
+/* ---------------------------------------------------------------- headings & views */
+html.ext-theme body .view-head {
+  padding: 22px calc(var(--gap) + 6px) 14px;
+  gap: 14px;
+}
+html.ext-theme body .vh-text h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  color: var(--ob-text);
+  text-transform: none;
+  filter: none;
+}
+html.ext-theme body .vh-text p {
+  font-size: 12.5px;
+  color: var(--ob-text-2);
+  margin-top: 3px;
+}
+html.ext-theme body .pad {
+  padding: var(--gap) calc(var(--gap) + 6px) calc(var(--gap) + 12px);
+}
+html.ext-theme body .label-sm {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--ob-text-3);
+}
+
+/* ---------------------------------------------------------------- archives & radio layout */
+html.ext-theme body .radio-layout {
+  gap: 20px;
+  padding: 0 calc(var(--gap) + 6px) var(--gap);
+}
+html.ext-theme body .radio-list {
+  gap: 4px;
+  padding-right: 12px;
+  border-right: 1px solid var(--ob-border);
+}
+html.ext-theme body .radio-layout > .col-split {
+  left: calc(var(--gap) + 6px + var(--list-w) - 5px);
+}
+html.ext-theme body .col-split::after {
+  width: 1px;
+  left: 4.5px;
+}
+html.ext-theme body .col-split:hover::after,
+html.ext-theme body .col-split.drag::after,
+html.ext-theme body .col-split:focus-visible::after {
+  background: rgba(56, 189, 248, .65);
+}
+html.ext-theme body .rl-row {
+  gap: 4px;
+}
+html.ext-theme body .rl-item {
+  padding: 9px 10px;
+  gap: 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background .14s ease, border-color .14s ease;
+}
+html.ext-theme body .rl-item:hover {
+  background: var(--ob-hover);
+}
+html.ext-theme body .rl-item.active {
+  background: var(--ob-hover);
+  border-color: var(--ob-border-soft);
+  box-shadow: inset 2px 0 0 var(--ob-accent);
+}
+html.ext-theme body .rl-item.active .rl-name {
+  color: var(--ob-text);
+}
+html.ext-theme body .rl-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ob-text);
+}
+html.ext-theme body .rl-line {
+  font-size: 11.5px;
+  color: var(--ob-text-3);
+}
+/* Unified, calmer archive badges (desaturated so they scan cleanly) */
+html.ext-theme body .rl-logo {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  transition: filter .16s ease;
+}
+html.ext-theme body .rl-logo.txt {
+  filter: saturate(.42) brightness(.84);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+html.ext-theme body .rl-item:hover .rl-logo.txt,
+html.ext-theme body .rl-item.active .rl-logo.txt {
+  filter: saturate(.72) brightness(.96);
+}
+html.ext-theme body .rd-logo.txt {
+  filter: saturate(.58) brightness(.9);
+}
+html.ext-theme body .rl-dice {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  opacity: .3;
+  transition: opacity .14s ease, color .14s ease, background .14s ease;
+}
+html.ext-theme body .rl-row:hover .rl-dice,
+html.ext-theme body .rl-dice:focus-visible {
+  opacity: .9;
+}
+html.ext-theme body .rl-dice:hover {
+  color: var(--ob-accent);
+  background: var(--ob-hover);
+}
+html.ext-theme body .rl-play {
+  border-radius: var(--radius-sm);
+  border-color: var(--ob-border-soft);
+  background: rgba(255, 255, 255, .03);
+}
+
+/* Archive / radio detail header card */
+html.ext-theme body .ar-detail,
+html.ext-theme body .radio-detail {
+  gap: 14px;
+}
+html.ext-theme body .rd-head {
+  padding: 14px 16px;
+  gap: 14px;
+  border-radius: var(--radius);
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-border-soft);
+}
+html.ext-theme body .rd-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+html.ext-theme body .rd-name {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--ob-text);
+}
+html.ext-theme body .rd-tag {
+  font-size: 12.5px;
+  color: var(--ob-text-2);
+  margin-top: 2px;
+}
+html.ext-theme body .rd-head .rd-home {
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ob-border-soft);
+  background: rgba(255, 255, 255, .03);
+  color: var(--ob-text-2);
+  font-size: 12px;
+  font-weight: 550;
+  text-decoration: none;
+  transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+html.ext-theme body .rd-head .rd-home:hover {
+  background: var(--ob-hover);
+  border-color: var(--ob-border-strong);
+  color: var(--ob-text);
+  text-decoration: none;
+}
+
+/* Archive toolbar, search and filter pill */
+html.ext-theme body .ar-bar {
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ob-border);
+}
+html.ext-theme body .ar-crumb {
+  font-size: 11.5px;
+  color: var(--ob-text-2);
+}
+html.ext-theme body .ar-crumb-here {
+  color: var(--ob-text);
+  font-weight: 500;
+}
+html.ext-theme body .ar-search {
+  gap: 6px;
+}
+html.ext-theme body .ar-search input[type="search"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 30px;
+  width: 210px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid var(--ob-border-soft);
+  color: var(--ob-text);
+  font-size: 12.5px;
+  transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+}
+html.ext-theme body .ar-search input[type="search"]:focus {
+  border-color: rgba(56, 189, 248, .55);
+  background: var(--ob-surface-2);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, .12);
+}
+/* Turn the cramped funnel+floating-number into a crisp inline pill */
+html.ext-theme body .ar-scope-btn {
+  width: auto;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ob-border-soft);
+  background: rgba(255, 255, 255, .03);
+  color: var(--ob-text-2);
+}
+html.ext-theme body .ar-scope-btn svg {
+  width: 14px;
+  height: 14px;
+}
+html.ext-theme body .ar-scope-btn:hover {
+  background: var(--ob-hover);
+  border-color: var(--ob-border-strong);
+  color: var(--ob-text);
+}
+html.ext-theme body .ar-scope-btn.on {
+  background: var(--ob-accent-soft);
+  border-color: rgba(56, 189, 248, .35);
+  color: var(--ob-accent-2);
+}
+html.ext-theme body .ar-scope-n {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, .18);
+  color: var(--ob-accent-2);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+html.ext-theme body .ar-scope-n.hidden {
+  display: none;
+}
+
+/* Folder & track entries */
+html.ext-theme body .ar-entries {
+  gap: 2px;
+  padding-right: 4px;
+}
+html.ext-theme body .ar-row {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  gap: 12px;
+  transition: background .12s ease;
+}
+html.ext-theme body .ar-row:hover {
+  background: var(--ob-hover);
+}
+html.ext-theme body .ar-row > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ob-text-3);
+}
+html.ext-theme body .ar-row.dir > svg {
+  color: #c8a86b;
+}
+html.ext-theme body .ar-row.dir .ar-name {
+  font-weight: 550;
+  color: var(--ob-text);
+}
+html.ext-theme body .ar-name {
+  font-size: 13px;
+}
+html.ext-theme body .ar-info {
+  font-size: 11.5px;
+  color: var(--ob-text-3);
+}
+html.ext-theme body .ar-row.kbd-cur,
+html.ext-theme body .rl-item.kbd-cur {
+  background: var(--ob-accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, .45);
+}
+html.ext-theme body .ar-score {
+  border-radius: 5px;
+  border: 1px solid rgba(251, 191, 36, .18);
+}
+html.ext-theme body .ar-pack {
+  border-radius: 4px;
+  background: rgba(251, 191, 36, .12);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, .2);
+}
+html.ext-theme body .ar-group {
+  background: var(--ob-bg);
+  border-bottom: 1px solid var(--ob-border);
+  padding: 12px 10px 6px;
+}
+html.ext-theme body .ar-hint {
+  border: 1px solid rgba(56, 189, 248, .28);
+  background: rgba(56, 189, 248, .06);
+  border-radius: var(--radius);
+}
+
+/* ---------------------------------------------------------------- lists & playlist */
+html.ext-theme body .row {
+  border-radius: var(--radius-sm);
+  padding-left: 10px;
+  padding-right: 10px;
+  transition: background .12s ease;
+}
+html.ext-theme body .row:hover {
+  background: var(--ob-hover);
+}
+html.ext-theme body .row.selected {
+  background: var(--ob-hover);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, .35);
+}
+html.ext-theme body .row.playing {
+  background: rgba(56, 189, 248, .08);
+  box-shadow: inset 2px 0 0 var(--ob-accent);
+}
+html.ext-theme body .row.playing .r-title {
+  color: var(--ob-accent-2);
+  text-shadow: none;
+}
+html.ext-theme body .r-thumb {
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+}
+html.ext-theme body .tag {
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  border: 1px solid rgba(56, 189, 248, .2);
+}
+html.ext-theme body .tag.live {
+  border-color: rgba(248, 113, 113, .22);
+}
+html.ext-theme body .st-row {
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+}
+html.ext-theme body .st-row:hover {
+  background: var(--ob-hover);
+}
+html.ext-theme body .st-row.on {
+  background: rgba(56, 189, 248, .08);
+  box-shadow: inset 2px 0 0 var(--ob-accent);
+}
+html.ext-theme body .rd-songs li {
+  border-color: var(--ob-border);
+}
+html.ext-theme body .rd-songs li:hover {
+  background: var(--ob-hover);
+}
+
+/* ---------------------------------------------------------------- now playing */
+html.ext-theme body .now-art-col .art {
+  border-radius: var(--radius);
+  box-shadow:
+    0 0 0 1px var(--ob-border-soft),
+    0 20px 44px rgba(0, 0, 0, .48);
+}
+html.ext-theme body .scope-panel {
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-border-soft);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+html.ext-theme body .fmt-badge {
+  border-radius: 5px;
+  border: 1px solid var(--ob-border-soft);
+  background: var(--ob-surface-2);
+}
+
+/* ---------------------------------------------------------------- buttons, inputs, tabs */
+html.ext-theme body .btn {
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid var(--ob-border-soft);
+  color: var(--ob-text);
+  font-weight: 550;
+  box-shadow: none;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+html.ext-theme body .btn:hover {
+  background: rgba(255, 255, 255, .07);
+  border-color: var(--ob-border-strong);
+}
+html.ext-theme body .btn.primary {
+  background: var(--ob-accent);
+  border-color: transparent;
+  color: var(--ob-on-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+html.ext-theme body .btn.primary:hover {
+  background: var(--ob-accent-2);
+  filter: none;
+}
+html.ext-theme body .btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ob-text-2);
+}
+html.ext-theme body .btn.ghost:hover {
+  background: var(--ob-hover);
+  color: var(--ob-text);
+}
+html.ext-theme body .icon-btn {
+  border-radius: var(--radius-sm);
+  color: var(--ob-text-2);
+  transition: background .14s ease, color .14s ease;
+}
+html.ext-theme body .icon-btn:hover {
+  background: var(--ob-hover);
+  color: var(--ob-text);
+}
+html.ext-theme body .icon-btn.on {
+  color: var(--ob-accent);
+  filter: none;
+}
+html.ext-theme body .link-btn {
+  color: var(--ob-accent);
+}
+html.ext-theme body .select {
+  border-radius: var(--radius-sm);
+  background-color: var(--ob-surface-2);
+  border: 1px solid var(--ob-border-soft);
+}
+html.ext-theme body .segmented {
+  border-radius: var(--radius-sm);
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-border-soft);
+  padding: 2px;
+}
+html.ext-theme body .segmented button {
+  border-radius: 5px;
+  font-weight: 550;
+}
+html.ext-theme body .segmented button.active {
+  background: var(--ob-active);
+  color: var(--ob-text);
+}
+html.ext-theme body .tabs {
+  gap: 22px;
+  padding: 0 calc(var(--gap) + 6px);
+  border-bottom: 1px solid var(--ob-border);
+}
+html.ext-theme body .tab {
+  font-weight: 550;
+  color: var(--ob-text-2);
+  padding: 10px 0 11px;
+}
+html.ext-theme body .tab:hover {
+  color: var(--ob-text);
+}
+html.ext-theme body .tab.active {
+  color: var(--ob-text);
+  font-weight: 600;
+}
+html.ext-theme body .tab.active::after {
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  width: auto;
+  height: 2px;
+  margin-left: 0;
+  border-radius: 2px;
+  background: var(--ob-accent);
+  box-shadow: none;
+}
+html.ext-theme body .rd-channels .chip {
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid var(--ob-border-soft);
+  color: var(--ob-text-2);
+}
+html.ext-theme body .rd-channels .chip:hover {
+  background: var(--ob-hover);
+  color: var(--ob-text);
+}
+html.ext-theme body .rd-channels .chip.active {
+  background: var(--ob-accent-soft);
+  border-color: rgba(56, 189, 248, .35);
+  color: var(--ob-accent-2);
+}
+
+/* ---------------------------------------------------------------- cards, dialogs, menus */
+html.ext-theme body .card,
+html.ext-theme body .fx-card,
+html.ext-theme body .ext-card {
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-border-soft);
+  border-radius: var(--radius);
+}
+html.ext-theme body .fx-card.on {
+  border-color: rgba(56, 189, 248, .32);
+}
+html.ext-theme body .set-row {
+  border-bottom: 1px solid var(--ob-border);
+  padding: 14px 0;
+}
+html.ext-theme body .ctx-menu,
+html.ext-theme body .engine-pop,
+html.ext-theme body .now-viz-menu,
+html.ext-theme body .ar-scope,
+html.ext-theme body .st-tip,
+html.ext-theme body dialog,
+html.ext-theme body .toast {
+  background: rgba(17, 20, 28, .96);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: var(--radius);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .55);
+}
+html.ext-theme body .ctx-menu button {
+  border-radius: var(--radius-sm);
+}
+html.ext-theme body .ctx-menu button:hover,
+html.ext-theme body .ctx-menu button:focus-visible {
+  background: var(--ob-accent-soft);
+  color: var(--ob-accent-2);
+}
+html.ext-theme body kbd {
+  border-radius: 5px;
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-border-strong);
+  border-bottom-width: 2px;
+  color: var(--ob-text-2);
+}
+html.ext-theme body .switch span {
+  background: var(--ob-active);
+}
+html.ext-theme body .switch input:checked + span {
+  background: var(--ob-accent);
+}
+html.ext-theme body ::selection {
+  background: rgba(56, 189, 248, .28);
+  color: #f8fafc;
+}
+
+/* ---------------------------------------------------------------- player bar */
+html.ext-theme body .player {
+  position: relative;
+  background: var(--ob-surface);
+  border-top: 1px solid var(--ob-border);
+  padding: 0 20px 0 14px;
+  gap: 20px;
+}
+html.ext-theme body .pl-cover {
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px var(--ob-border-soft);
+}
+html.ext-theme body .pl-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ob-text);
+}
+html.ext-theme body .pl-artist {
+  font-size: 12px;
+  color: var(--ob-text-2);
+}
+html.ext-theme body .pl-tech {
+  font-size: 10.5px;
+  color: var(--ob-text-2);
+  opacity: .85;
+  gap: 6px;
+}
+html.ext-theme body .pl-tech .dot {
+  width: 5px;
+  height: 5px;
+  background: var(--ob-accent);
+}
+
+/* Clean high-contrast white Play/Pause button (no glow) */
+html.ext-theme body .play-btn {
+  width: 36px;
+  height: 36px;
+  background: #f1f5f9;
+  color: #0b0d12;
+  box-shadow: none;
+  transition: transform .12s ease, background .12s ease;
+}
+html.ext-theme body .play-btn:hover {
+  background: #ffffff;
+  filter: none;
+  transform: scale(1.04);
+}
+html.ext-theme body .play-btn:active {
+  transform: scale(.98);
+}
+html.ext-theme body.density-compact .play-btn {
+  width: 32px;
+  height: 32px;
+}
+html.ext-theme body .spinner {
+  border: 2px solid rgba(56, 189, 248, .2);
+  border-top-color: var(--ob-accent);
+}
+html.ext-theme body .fav-btn.on,
+html.ext-theme body .fav-btn.on:hover {
+  color: var(--heart);
+  filter: none;
+}
+html.ext-theme body .engine-btn.on,
+html.ext-theme body .sleep-btn.on {
+  color: var(--ob-accent);
+  background: var(--ob-accent-soft);
+}
+
+/* Clean modern range inputs (seekbar in controls & volume) */
+html.ext-theme body input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--ob-accent) var(--p), rgba(255, 255, 255, .14) var(--p));
+  transition: height .12s ease, background .12s ease;
+}
+html.ext-theme body input[type="range"]::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: #f8fafc;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .55);
+  transform: scale(.85);
+  transition: transform .12s ease, opacity .12s ease;
+}
+html.ext-theme body input[type="range"]:hover::-webkit-slider-thumb,
+html.ext-theme body input[type="range"]:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+html.ext-theme body .pl-center {
+  gap: 2px;
+  align-self: center;
+}
+html.ext-theme body .pl-controls .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+html.ext-theme body .pl-seek {
+  gap: 10px;
+}
+html.ext-theme body .pl-seek .time {
+  font-size: 10.5px;
+  color: var(--ob-text-2);
+  min-width: 34px;
+}
+html.ext-theme body #seekBar::-webkit-slider-runnable-track {
+  height: 4px;
+}
+html.ext-theme body #seekBar:hover::-webkit-slider-runnable-track,
+html.ext-theme body #seekBar:focus-visible::-webkit-slider-runnable-track {
+  height: 5px;
+}
+html.ext-theme body #seekBar:hover::-webkit-slider-thumb,
+html.ext-theme body #seekBar:focus-visible::-webkit-slider-thumb {
+  margin-top: -3px;
+}
+
+/* ---------------------------------------------------------------- reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  html.ext-theme body *,
+  html.ext-theme body *::before,
+  html.ext-theme body *::after {
+    transition-duration: 0s !important;
+  }
+}
