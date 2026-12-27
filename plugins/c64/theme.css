@@ -1,0 +1,485 @@
+/* ==========================================================================
+   ModMelo theme: C64
+   The player drawn on the screen of a Commodore 64: its deep blue and light blue, frames,
+   brackets, dither and lines as of PETSCII characters, everything on a grid of pixels.
+   Fonts: Pet Me 64 2Y by Kreative Korporation (Kreative Software Relay Fonts Free Use License,
+   PETME-LICENSE.txt), unchanged; what it lacks (Czech, Polish, Hungarian, Greek… letters) in
+   C64 Extra 2Y (asked first: its capitals with an accent are clearer too), drawn for this theme (scripts/make-c64-extra-font.py). Both are 8 x 16 pixels
+   at 16 px, and sharp only at 16 px and its multiples: so there is one size of text.
+   ========================================================================== */
+@font-face { font-family: "C64 2Y"; src: url("embed:PetMe642Y.ttf") format("truetype"); }
+@font-face { font-family: "C64 Extra"; src: url("embed:C64Extra2Y.ttf") format("truetype"); }
+
+/* ---------------------------------------------------------------- palette */
+html.ext-theme body {
+  --c-bg: #13154f;
+  --c-deep: #0e1040;
+  --c-bar: #1a1c72;
+  --c-blue: #6f82e6;   /* light blue: frames, icons */
+  --c-dim: #44519d;    /* quieter frames */
+  --c-cyan: #67b9d2;
+  --c-white: #e6e8ff;
+  --c-yellow: #cdcf7c;
+  --c-green: #7cc36e;
+  --c-red: #e07a80;
+  --c-pick: #2c3079;
+
+  --bg: var(--c-bg);
+  --panel: var(--c-bg);
+  --panel-2: var(--c-deep);
+  --panel-3: var(--c-deep);
+  --hover: #22256b;
+  --active: var(--c-pick);
+  --line: var(--c-dim);
+  --line-2: var(--c-blue);
+  --text: var(--c-white);
+  --text-2: #b9c1f7;
+  --text-3: #8f9cee;
+  --danger: var(--c-red);
+  --ok: var(--c-green);
+  --warn: var(--c-yellow);
+  --heart: var(--c-red);
+  --heart-glow: transparent;
+
+  --accent: var(--c-cyan);
+  --accent-2: #8ad3e8;
+  --accent-soft: var(--c-pick);
+  --on-accent: #10123f;
+
+  --radius: 0px;
+  --radius-sm: 0px;
+  --side-w: 208px;
+  --mono: "C64 Extra", "C64 2Y", ui-monospace, monospace;
+
+  /* PETSCII's half tone, and a line with diamonds on it */
+  --c-dither: repeating-conic-gradient(var(--c-blue) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+  --c-beads: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10' shape-rendering='crispEdges' fill='%236f82e6'%3E%3Cpath d='M4 0h2v2h2v2h2v2h-2v2h-2v2h-2v-2h-2v-2h-2v-2h2v-2h2zM12 4h4v2h-4zM18 4h2v2h-2zM22 4h2v-2h2v2h2v2h-2v2h-2v-2h-2zM30 4h2v2h-2zM34 4h4v2h-4z'/%3E%3C/svg%3E") repeat-x left center / 40px 10px;
+
+  color-scheme: dark;
+  font-family: var(--mono);
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+}
+
+/* ---------------------------------------------------------------- pixels */
+html.ext-theme body *,
+html.ext-theme body *::before,
+html.ext-theme body *::after {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+html.ext-theme body,
+html.ext-theme body button,
+html.ext-theme body input,
+html.ext-theme body select,
+html.ext-theme body textarea {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+html.ext-theme body *:not(svg):not(svg *) {
+  font-family: var(--mono) !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  line-height: 18px;
+}
+html.ext-theme body svg:not(.xmas-lights):not(.xmas-tree):not(.st-plot svg) { shape-rendering: crispEdges; stroke-linecap: square; stroke-linejoin: miter; }
+html.ext-theme body .st-plot svg text { font-family: var(--mono); }
+
+/* ---------------------------------------------------------------- frames, all of them lines of
+   2 px in the colour --fc, drawn as backgrounds: no element more, nothing moves */
+/* lines with a gap before square corners */
+html.ext-theme body .rl-row,
+html.ext-theme body #radioList .rl-item,
+html.ext-theme body .station,
+html.ext-theme body .card,
+html.ext-theme body .ext-card,
+html.ext-theme body .fx-card,
+html.ext-theme body .now-empty-art,
+html.ext-theme body .btn {
+  --fc: var(--c-blue);
+  --fb: transparent;
+  --fs: 6px;
+  border: 0;
+  background:
+    linear-gradient(var(--fc) 0 0) 0 0 / var(--fs) var(--fs),
+    linear-gradient(var(--fc) 0 0) 100% 0 / var(--fs) var(--fs),
+    linear-gradient(var(--fc) 0 0) 0 100% / var(--fs) var(--fs),
+    linear-gradient(var(--fc) 0 0) 100% 100% / var(--fs) var(--fs),
+    linear-gradient(var(--fc) 0 0) 50% 0 / calc(100% - 2 * var(--fs) - 4px) 2px,
+    linear-gradient(var(--fc) 0 0) 50% 100% / calc(100% - 2 * var(--fs) - 4px) 2px,
+    linear-gradient(var(--fc) 0 0) 0 50% / 2px calc(100% - 2 * var(--fs) - 4px),
+    linear-gradient(var(--fc) 0 0) 100% 50% / 2px calc(100% - 2 * var(--fs) - 4px),
+    var(--fb);
+  background-repeat: no-repeat;
+}
+/* a frame with its corners cut */
+html.ext-theme body .play-btn,
+html.ext-theme body .nav-item.active::after,
+html.ext-theme body dialog,
+html.ext-theme body .ctx-menu,
+html.ext-theme body .engine-pop,
+html.ext-theme body .now-viz-menu,
+html.ext-theme body .ar-scope,
+html.ext-theme body .toast,
+html.ext-theme body .action-bar,
+html.ext-theme body .st-tip {
+  --fc: var(--c-cyan);
+  --fb: var(--c-deep);
+  border: 0;
+  background:
+    linear-gradient(var(--fc) 0 0) 50% 0 / calc(100% - 8px) 2px,
+    linear-gradient(var(--fc) 0 0) 50% 100% / calc(100% - 8px) 2px,
+    linear-gradient(var(--fc) 0 0) 0 50% / 2px calc(100% - 8px),
+    linear-gradient(var(--fc) 0 0) 100% 50% / 2px calc(100% - 8px),
+    linear-gradient(var(--fc) 0 0) 2px 2px / 2px 2px,
+    linear-gradient(var(--fc) 0 0) calc(100% - 2px) 2px / 2px 2px,
+    linear-gradient(var(--fc) 0 0) 2px calc(100% - 2px) / 2px 2px,
+    linear-gradient(var(--fc) 0 0) calc(100% - 2px) calc(100% - 2px) / 2px 2px,
+    linear-gradient(var(--fb) 0 0) 50% 50% / calc(100% - 4px) calc(100% - 4px);
+  background-repeat: no-repeat;
+}
+/* square brackets at both sides */
+html.ext-theme body .search,
+html.ext-theme body .pl-controls .icon-btn,
+html.ext-theme body .ar-search input[type="search"],
+html.ext-theme body .select,
+html.ext-theme body .segmented,
+html.ext-theme body .subsongs {
+  --fc: var(--c-blue);
+  --fb: transparent;
+  --fi: none;
+  border: 0;
+  background:
+    var(--fi) right 10px center / 10px 6px,
+    linear-gradient(var(--fc) 0 0) 0 0 / 2px 100%,
+    linear-gradient(var(--fc) 0 0) 100% 0 / 2px 100%,
+    linear-gradient(var(--fc) 0 0) 0 0 / 6px 2px,
+    linear-gradient(var(--fc) 0 0) 0 100% / 6px 2px,
+    linear-gradient(var(--fc) 0 0) 100% 0 / 6px 2px,
+    linear-gradient(var(--fc) 0 0) 100% 100% / 6px 2px,
+    linear-gradient(var(--fb) 0 0) 50% 50% / calc(100% - 4px) calc(100% - 4px);
+  background-repeat: no-repeat;
+}
+
+/* ---------------------------------------------------------------- top bar */
+html.ext-theme body .topbar {
+  background: var(--c-bar);
+  border-top: 2px solid var(--c-blue);
+  border-bottom: 2px solid var(--c-blue);
+}
+html.ext-theme body .tb-title { display: flex; align-items: center; gap: 8px; text-transform: uppercase; }
+html.ext-theme body .tb-title::before,
+html.ext-theme body .tb-title::after {
+  content: "";
+  flex: none;
+  width: 26px;
+  height: 12px;
+  background: linear-gradient(var(--c-cyan) 0 0) right center / 8px 8px no-repeat, linear-gradient(var(--c-bar) 0 0) right center / 12px 100% no-repeat, var(--c-dither);
+}
+html.ext-theme body .tb-title::after { transform: scaleX(-1); }
+html.ext-theme body.has-ticker .topbar .tb-title { max-width: 40%; }
+html.ext-theme body .tb-btn { color: var(--c-white); }
+html.ext-theme body .tb-btn:hover { background: var(--c-blue); color: var(--c-deep); }
+html.ext-theme body .tb-btn.on { background: var(--c-cyan); color: var(--c-deep); }
+html.ext-theme body .search { --fb: #30358c; height: 24px; color: var(--text-2); }
+html.ext-theme body .search:focus-within { --fc: var(--c-cyan); }
+html.ext-theme body ::placeholder { color: var(--text-2); opacity: 1; }
+html.ext-theme body :is(.search, .ar-search) ::placeholder { text-transform: uppercase; }
+html.ext-theme body .ext-ticker:not(.full) { border: 0; background: none; -webkit-mask: none; mask: none; }
+html.ext-theme body .tk-item { color: var(--c-white); }
+html.ext-theme body .tk-item::before { content: "·"; }
+html.ext-theme body .tk-src { color: var(--c-cyan); }
+html.ext-theme body .ext-ticker.full { background: var(--c-bar); border-bottom: 2px solid var(--c-blue); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ---------------------------------------------------------------- sidebar */
+html.ext-theme body .sidebar { background: var(--c-bg); border-right: 3px solid var(--c-blue); }
+html.ext-theme body .brand { position: relative; padding: 2px 4px 20px; gap: 6px; }
+html.ext-theme body .brand::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 6px; height: 10px; background: var(--c-beads); }
+html.ext-theme body .brand-logo { filter: none; width: 28px; height: 28px; }
+/* letters as wide as tall (32 px pressed to a half), each in a colour of its own */
+html.ext-theme body .brand-name {
+  height: 16px;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #a86bbd 16px, #6f82e6 16px 32px, #67b9d2 32px 48px, #7cc36e 48px 64px, #cdcf7c 64px 80px, #d9925a 80px 96px, #cf6f78 96px);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html.ext-theme body .brand .brand-name,
+html.ext-theme body .brand .brand-name span { font-size: 32px !important; line-height: 32px; }
+html.ext-theme body .brand .brand-name { height: 32px; margin: -8px 0; transform: scaleY(.5); }
+html.ext-theme body .brand-name span { color: transparent; }
+html.ext-theme body .app.rail .brand::after { left: 0; right: 0; }
+
+html.ext-theme body .nav-item { color: var(--c-white); text-transform: uppercase; }
+html.ext-theme body .nav-item:hover { background: var(--hover); }
+html.ext-theme body .nav-item.active { background: var(--c-cyan); color: var(--c-deep); }
+html.ext-theme body .nav-item.active::after { content: ""; position: absolute; inset: 2px; pointer-events: none; --fc: var(--c-deep); --fb: transparent; }
+html.ext-theme body .badge { background: none; padding: 0; color: var(--c-blue); }
+html.ext-theme body .badge::before { content: "["; }
+html.ext-theme body .badge::after { content: "]"; }
+html.ext-theme body .nav-item.active .badge { color: var(--c-deep); }
+html.ext-theme body .nav-section { position: relative; margin: 10px 4px 2px; padding-top: 16px; color: var(--c-blue); text-transform: uppercase; }
+html.ext-theme body .nav-section::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 10px; background: var(--c-beads); }
+html.ext-theme body .nav-section::after { content: ":"; }
+html.ext-theme body .app:not(.rail) .nav-item.sub > svg { display: none; }
+html.ext-theme body .app:not(.rail) .nav-item.sub::before { content: "[+]"; color: var(--c-blue); }
+html.ext-theme body .sidebar .spacer { position: relative; min-height: 22px; }
+html.ext-theme body .sidebar .spacer::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 6px; height: 10px; background: var(--c-beads); }
+
+/* ---------------------------------------------------------------- titles */
+/* the view's name in wide letters, white above, through dither, to light blue; two lines after */
+html.ext-theme body .vh-text h1 { display: flex; align-items: center; gap: 12px; height: 18px; text-transform: uppercase; }
+html.ext-theme body .vh-text h1 > span {
+  flex: none;
+  font-size: 32px !important;
+  line-height: 32px;
+  transform: scaleY(.5);
+  background:
+    linear-gradient(var(--c-white) 14px, transparent 14px 20px, var(--c-blue) 20px),
+    repeating-conic-gradient(var(--c-blue) 0 25%, var(--c-white) 0 50%) 0 0 / 4px 8px;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html.ext-theme body .vh-text h1::after { content: ""; flex: 1; min-width: 0; height: 8px; border: solid var(--c-cyan); border-width: 3px 0; }
+html.ext-theme body .vh-text p { color: var(--text-3); text-transform: uppercase; margin-top: 4px; }
+html.ext-theme body .np-title,
+html.ext-theme body .np-title * { font-size: 32px !important; line-height: 34px; }
+html.ext-theme body .np-title-row .copy-btn { margin-top: 1px; }
+html.ext-theme body .label-sm,
+html.ext-theme body .st-day,
+html.ext-theme body .nvm-head,
+html.ext-theme body .ep-sec,
+html.ext-theme body h2,
+html.ext-theme body h3 { text-transform: uppercase; }
+html.ext-theme body .label-sm { color: var(--c-blue); }
+/* the name of the archive or the station: a block in reverse */
+html.ext-theme body .rd-name { width: fit-content; max-width: 100%; padding: 1px 8px; background: var(--c-cyan); color: var(--c-deep); text-transform: uppercase; }
+html.ext-theme body .rd-tag { margin-top: 3px; padding-left: 8px; color: var(--c-white); }
+html.ext-theme body .link-btn { color: var(--c-cyan); }
+
+/* ---------------------------------------------------------------- lists */
+html.ext-theme body .radio-list { gap: 8px; padding-right: 6px; }
+html.ext-theme body .rl-item { border: 0; background: none; }
+html.ext-theme body .rl-item:hover { background: none; }
+html.ext-theme body .rl-row:hover,
+html.ext-theme body #radioList .rl-item:hover,
+html.ext-theme body .station:hover { --fb: var(--hover); }
+html.ext-theme body .rl-row:has(.rl-item.active),
+html.ext-theme body #radioList .rl-item.active,
+html.ext-theme body .station.playing { --fc: var(--c-cyan); --fb: var(--c-pick); }
+html.ext-theme body .rl-row { padding-right: 4px; }
+html.ext-theme body .rl-name { text-transform: uppercase; }
+html.ext-theme body #arList .rl-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+html.ext-theme body #arList .rl-item { gap: 8px; padding-right: 0; }
+html.ext-theme body .rl-item.active .rl-name { color: var(--c-white); }
+html.ext-theme body .rl-line { color: var(--text-2); }
+html.ext-theme body .rl-dice { color: var(--c-blue); opacity: 1; }
+/* a logo of letters: a block of its colour in a frame of the same, cut out of it by a mask */
+html.ext-theme body .rl-logo.txt {
+  --m: linear-gradient(#000 0 0);
+  color: var(--c-white);
+  background: hsl(var(--h) 42% 44%);
+  -webkit-mask: var(--m) 50% 50% / calc(100% - 8px) calc(100% - 8px), var(--m) 50% 0 / calc(100% - 12px) 2px, var(--m) 50% 100% / calc(100% - 12px) 2px, var(--m) 0 50% / 2px calc(100% - 12px), var(--m) 100% 50% / 2px calc(100% - 12px), var(--m) 0 0 / 4px 4px, var(--m) 100% 0 / 4px 4px, var(--m) 0 100% / 4px 4px, var(--m) 100% 100% / 4px 4px;
+  mask: var(--m) 50% 50% / calc(100% - 8px) calc(100% - 8px), var(--m) 50% 0 / calc(100% - 12px) 2px, var(--m) 50% 100% / calc(100% - 12px) 2px, var(--m) 0 50% / 2px calc(100% - 12px), var(--m) 100% 50% / 2px calc(100% - 12px), var(--m) 0 0 / 4px 4px, var(--m) 100% 0 / 4px 4px, var(--m) 0 100% / 4px 4px, var(--m) 100% 100% / 4px 4px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* the archive's folders and songs: a box each */
+html.ext-theme body .ar-entries { gap: 4px; padding-right: 6px; }
+html.ext-theme body .ar-row { position: relative; flex: none; grid-template-columns: 32px minmax(0, 1fr) auto auto; border: 2px solid var(--c-dim); padding: 4px 8px; }
+html.ext-theme body .ar-row:hover { border-color: var(--c-blue); background: var(--hover); }
+html.ext-theme body .ar-row > svg { justify-self: center; width: 16px; height: 16px; }
+html.ext-theme body .ar-row.dir { border-color: var(--c-blue); }
+html.ext-theme body .ar-row.dir > svg { width: 14px; height: 14px; color: var(--c-yellow); fill: currentColor; }
+html.ext-theme body .ar-row.dir::before { content: "[  ]"; white-space: pre; position: absolute; left: 8px; top: calc(50% - 9px); color: var(--c-yellow); }
+html.ext-theme body .ar-row.dir .ar-name { text-transform: uppercase; }
+html.ext-theme body .ar-row.kbd-cur { border-color: var(--c-cyan); }
+html.ext-theme body .ar-info,
+html.ext-theme body .r-sub,
+html.ext-theme body .st-sub { color: var(--text-3); }
+html.ext-theme body .ar-score { color: var(--c-yellow) !important; background: none !important; padding: 0; }
+html.ext-theme body .ar-crumb-here,
+html.ext-theme body .ar-crumb { color: var(--c-white); }
+
+/* the playlist */
+html.ext-theme body .row { grid-template-columns: 34px var(--thumb) minmax(0, 1fr) minmax(0, .7fr) 56px 26px; border-bottom: 2px solid var(--c-pick); }
+@container main (max-width: 640px) {
+  html.ext-theme body .row { grid-template-columns: 26px var(--thumb) minmax(0, 1fr) 42px 26px; gap: 8px; }
+}
+html.ext-theme body .row:nth-child(even) { background: transparent; }
+html.ext-theme body .row:hover { background: var(--hover); }
+html.ext-theme body .row.selected { background: var(--c-pick); }
+/* what plays: in reverse, as the C64's cursor */
+html.ext-theme body .row.playing { background: var(--c-cyan); }
+html.ext-theme body .row.playing :is(.r-title, .r-sub, .r-album, .r-dur, .r-num, .r-rm) { color: var(--c-deep); }
+html.ext-theme body .row.playing .eq i { background: var(--c-deep); }
+html.ext-theme body .row.playing .tag { background: var(--c-deep); color: var(--c-cyan); }
+html.ext-theme body .r-thumb { background-color: hsl(var(--h, 220) 42% 44%); color: var(--c-white); }
+html.ext-theme body .r-thumb.mod { background: var(--c-yellow); color: var(--c-deep); }
+html.ext-theme body .r-thumb.chip { background: hsl(var(--h) 42% 44%); color: var(--c-white); }
+html.ext-theme body .r-thumb.mod,
+html.ext-theme body .r-thumb.chip { overflow: hidden; }
+html.ext-theme body .upnext-list li { border-bottom: 2px solid var(--c-pick); }
+html.ext-theme body .st-row.on { background: var(--c-pick); }
+
+/* ---------------------------------------------------------------- buttons */
+html.ext-theme body .btn { --fs: 4px; height: 32px; padding: 0 14px; text-transform: uppercase; }
+html.ext-theme body .btn:hover { --fb: var(--hover); --fc: var(--c-cyan); }
+html.ext-theme body .btn.primary { --fc: var(--c-deep); --fb: var(--c-cyan); outline: 2px solid var(--c-cyan); outline-offset: -1px; color: var(--c-deep); }
+html.ext-theme body .btn.primary:hover { filter: none; --fb: var(--c-white); }
+html.ext-theme body .btn.ghost { --fc: transparent; color: var(--c-cyan); }
+html.ext-theme body .btn.danger { --fc: var(--c-red); }
+html.ext-theme body .icon-btn { color: var(--text-2); }
+html.ext-theme body .icon-btn:hover { background-color: transparent; color: var(--c-white); }
+html.ext-theme body .icon-btn.on { color: var(--c-cyan); }
+html.ext-theme body .mini-btn { background: var(--c-pick); }
+html.ext-theme body .mini-btn.play,
+html.ext-theme body .rl-play.on { background: var(--c-cyan); color: var(--c-deep); }
+html.ext-theme body .rl-play { border: 2px solid var(--c-blue); background: none; }
+html.ext-theme body .segmented { padding: 2px 8px; gap: 2px; }
+html.ext-theme body .segmented button { padding: 3px 8px; }
+html.ext-theme body .segmented button.active { background: var(--c-cyan); color: var(--c-deep); }
+html.ext-theme body .tabs { border-bottom: 2px solid var(--c-blue); gap: 4px; scrollbar-width: none; }
+html.ext-theme body .tabs::-webkit-scrollbar { display: none; }
+html.ext-theme body .tab { padding: 6px 10px; text-transform: uppercase; }
+html.ext-theme body .tab.active { background: var(--c-blue); color: var(--c-deep); }
+html.ext-theme body .tab.active .tab-n { color: inherit; }
+html.ext-theme body .tab.active::after { display: none; }
+html.ext-theme body .rd-channels .chip { border: 2px solid var(--c-blue); }
+html.ext-theme body .rd-channels .chip.active { border-color: var(--c-cyan); }
+html.ext-theme body .fmt-badge,
+html.ext-theme body .pill { background: var(--c-cyan); color: var(--c-deep); padding: 1px 8px; }
+html.ext-theme body .fmt-badge.live { background: var(--c-red); color: var(--c-deep); }
+html.ext-theme body .fmt-badge.module { background: var(--c-yellow); color: var(--c-deep); }
+
+/* ---------------------------------------------------------------- fields */
+html.ext-theme body .select { --fi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' shape-rendering='crispEdges' fill='%236f82e6'%3E%3Cpath d='M0 0h10v2h-2v2h-2v2h-2v-2h-2v-2h-2z'/%3E%3C/svg%3E"); --fb: var(--c-deep); padding: 0 26px 0 10px; }
+html.ext-theme body .select:focus,
+html.ext-theme body .ar-search input[type="search"]:focus { --fc: var(--c-cyan); }
+html.ext-theme body select option { background: var(--c-deep); color: var(--c-white); }
+html.ext-theme body .ar-search input[type="search"] { --fb: var(--c-deep); height: 28px; padding: 0 10px; }
+html.ext-theme body dialog input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.ext-theme body .ss-row input,
+html.ext-theme body textarea,
+html.ext-theme body .set-row input[type="text"],
+html.ext-theme body .set-row input[type="number"],
+html.ext-theme body .set-row input[type="url"] { border: 2px solid var(--c-blue); background: var(--c-deep); color: var(--c-white); }
+html.ext-theme body input { caret-color: var(--c-cyan); }
+html.ext-theme body input[type="checkbox"],
+html.ext-theme body input[type="radio"] { accent-color: var(--c-cyan); }
+html.ext-theme body .set-row { border-bottom: 2px solid var(--c-pick); }
+html.ext-theme body .set-label { color: var(--c-white); }
+html.ext-theme body .set-hint { color: var(--text-3); margin-top: 4px; }
+html.ext-theme body .switch { width: 40px; height: 20px; }
+html.ext-theme body .switch span { background: var(--c-deep); border: 2px solid var(--c-blue); transition: none; }
+html.ext-theme body .switch span::after { top: 2px; left: 2px; width: 12px; height: 12px; background: var(--c-blue); transition: none; }
+html.ext-theme body .switch input:checked + span { background: var(--c-cyan); border-color: var(--c-cyan); }
+html.ext-theme body .switch input:checked + span::after { background: var(--c-deep); transform: translateX(20px); }
+
+/* ---------------------------------------------------------------- the player */
+html.ext-theme body .player { background: var(--c-bar); border-top: 3px solid var(--c-blue); }
+html.ext-theme body .pl-title { text-transform: uppercase; }
+html.ext-theme body .pl-artist { color: var(--c-white); }
+html.ext-theme body .pl-tech { text-transform: uppercase; color: var(--text-3); }
+html.ext-theme body .pl-tech .dot { width: 8px; height: 8px; }
+html.ext-theme body .pl-right .icon-btn { color: var(--text-2); }
+html.ext-theme body .pl-right .icon-btn.on { color: var(--c-cyan); }
+html.ext-theme body .fav-btn svg { fill: currentColor; }
+html.ext-theme body .fav-btn.on, html.ext-theme body .fav-btn.on:hover { color: var(--c-red); filter: none; }
+html.ext-theme body .pl-controls .icon-btn { height: 24px; color: var(--text-2); --fc: var(--c-blue); }
+html.ext-theme body .pl-controls .icon-btn:hover { --fc: var(--c-white); color: var(--c-white); }
+html.ext-theme body .pl-controls .icon-btn.on { --fc: var(--c-cyan); color: var(--c-cyan); }
+html.ext-theme body .pl-controls .icon-btn.mode.on::after { display: none; }
+html.ext-theme body .pl-controls .icon-btn svg { width: 16px; height: 16px; }
+html.ext-theme body .play-btn { --fc: var(--c-white); --fb: var(--c-bar); width: 44px; height: 28px; color: var(--c-white); }
+html.ext-theme body .play-btn svg { width: 16px; height: 16px; }
+html.ext-theme body .play-btn:hover { filter: none; transform: none; --fc: var(--c-cyan); color: var(--c-cyan); }
+html.ext-theme body .time { color: var(--text-2); min-width: 42px; }
+html.ext-theme body :is(.repeat-one, .sleep-left, .sub-count) { font-size: 16px !important; line-height: 16px; height: 16px; }
+
+/* the position and the volume: blocks, then dither */
+html.ext-theme body input[type="range"]::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 0;
+  background:
+    repeating-linear-gradient(90deg, var(--c-white) 0 4px, var(--c-deep) 4px 6px) 0 0 / var(--p) 100% no-repeat,
+    linear-gradient(var(--c-deep) 0 0) 0 0 / var(--p) 100% no-repeat,
+    var(--c-dither);
+}
+html.ext-theme body input[type="range"]::-webkit-slider-thumb { border-radius: 0; width: 4px; height: 16px; margin-top: -2px; background: var(--c-white); transform: none; transition: none; }
+html.ext-theme body input[type="range"]:hover::-webkit-slider-thumb { transform: none; background: var(--c-cyan); }
+html.ext-theme body #seekBar {
+  padding: 0 8px;
+  background:
+    linear-gradient(var(--c-white) 0 0) 0 0 / 2px 100%, linear-gradient(var(--c-white) 0 0) 100% 0 / 2px 100%,
+    linear-gradient(var(--c-white) 0 0) 0 0 / 5px 2px, linear-gradient(var(--c-white) 0 0) 0 100% / 5px 2px,
+    linear-gradient(var(--c-white) 0 0) 100% 0 / 5px 2px, linear-gradient(var(--c-white) 0 0) 100% 100% / 5px 2px;
+  background-repeat: no-repeat;
+}
+html.ext-theme body :is(.mini-progress, .rate-bar) { height: 8px; background: var(--c-dither); }
+
+/* ---------------------------------------------------------------- panels and menus */
+html.ext-theme body .art { background-color: var(--c-deep); color: var(--c-blue); }
+html.ext-theme body .art:not(.has-img) { background-image: none; }
+html.ext-theme body .now-art-col .art { outline: 2px solid var(--c-blue); outline-offset: 2px; }
+html.ext-theme body .scope-panel { border: 2px solid var(--c-blue); background: var(--c-deep); }
+html.ext-theme body .pl-viz { background: var(--c-deep); }
+html.ext-theme body :is(.pv-grid, .sv-scopes, .sv-voice, .pv-side, .pv-statusbar) { border: 2px solid var(--c-dim); }
+html.ext-theme body .ctx-menu button { text-transform: none; }
+html.ext-theme body dialog { padding: 20px; }
+html.ext-theme body dialog::backdrop { background: rgba(14, 16, 64, .75); }
+html.ext-theme body .action-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ext-theme body .toast.ok { --fc: var(--c-green); border: 0; }
+html.ext-theme body .toast.error { --fc: var(--c-red); border: 0; }
+html.ext-theme body .ar-hint { border: 2px solid var(--c-cyan); }
+html.ext-theme body .drop-overlay { background: var(--c-deep); }
+html.ext-theme body .lossless { background: var(--c-green); color: var(--c-deep); }
+html.ext-theme body a { color: var(--c-cyan); }
+html.ext-theme body ::selection { background: var(--c-cyan); color: var(--c-deep); }
+
+/* scroll bars: a cyan block on dither, with arrows */
+html.ext-theme body ::-webkit-scrollbar { width: 12px; height: 12px; }
+html.ext-theme body ::-webkit-scrollbar-track { background: var(--c-dither); }
+html.ext-theme body ::-webkit-scrollbar-thumb,
+html.ext-theme body ::-webkit-scrollbar-thumb:hover { background: var(--c-cyan); border: 0; border-radius: 0; }
+html.ext-theme body ::-webkit-scrollbar-corner { background: var(--c-bg); }
+
+/* ---------------------------------------------------------------- mini player and thin bar */
+html.ext-theme body.has-winbar { --wb-h: 22px; }
+html.ext-theme body.has-winbar .win-bar { background: var(--c-blue); color: var(--c-deep); border-bottom: 0; text-transform: uppercase; }
+html.ext-theme body.has-winbar .win-bar .wb-btn { color: var(--c-deep); }
+html.ext-theme body.has-winbar .win-bar .wb-btn:hover { background: var(--c-deep); color: var(--c-white); }
+html.ext-theme body.has-winbar .win-bar .wb-btn.on { background: var(--c-deep); color: var(--c-cyan); }
+html.ext-theme body.has-winbar .win-bar .wb-sep { background: var(--c-deep); }
+@media (max-height: 240px) {
+  html.ext-theme body .player { background: var(--c-bg); border-top: 0; }
+}
+/* the position in a row of its own over the song: 16 px letters need its height */
+@media (max-width: 760px) and (min-height: 241px) {
+  html.ext-theme body .pl-tech { display: none; }
+}
+@media (max-width: 760px) and (min-width: 561px) and (min-height: 241px) {
+  html.ext-theme body .player { grid-template-rows: 20px minmax(0, 1fr); padding-top: 4px; }
+}
+/* the wide bar: the heart to the volume in one row with the buttons, the position under them */
+@media (min-width: 761px) and (min-height: 241px) {
+  html.ext-theme body .player {
+    grid-template-columns: minmax(150px, 1fr) minmax(280px, min(520px, 44vw)) minmax(max-content, 1fr);
+    grid-template-rows: auto auto;
+    grid-template-areas: "now center right" "now seek right2";
+    align-content: center;
+    gap: 2px 16px;
+  }
+  html.ext-theme body .pl-center { display: contents; }
+  html.ext-theme body .pl-controls { grid-area: center; justify-self: center; }
+  html.ext-theme body .pl-seek { grid-area: seek; }
+  html.ext-theme body .pl-right .icon-btn { height: 28px; }
+}

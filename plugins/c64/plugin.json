@@ -1,0 +1,37 @@
+{
+  "id": "c64",
+  "name": "C64",
+  "type": "theme",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later; Pet Me 64 font: Kreative Software Relay Fonts Free Use License",
+  "main": "theme.css",
+  "summary": {
+    "en": "The player on the blue screen of a Commodore 64, in PETSCII frames and its font.",
+    "cs": "Přehrávač na modré obrazovce Commodoru 64, v rámečcích z PETSCII a s jeho písmem.",
+    "de": "Der Player auf dem blauen Bildschirm eines Commodore 64, in PETSCII-Rahmen und mit seiner Schrift."
+  },
+  "description": {
+    "en": "The whole player as drawn on a Commodore 64: its two blues, frames, brackets and half tones of PETSCII characters, the position and the volume in blocks, what plays in reverse, and the C64's letters in double height (the Pet Me 64 font by Kreative Korporation, with Czech, Polish, Hungarian and Greek letters added).",
+    "cs": "Celý přehrávač jako nakreslený na Commodoru 64: jeho dvě modré, rámečky, závorky a rastry ze znaků PETSCII, pozice a hlasitost v blocích, hrající skladba inverzně a písmena C64 v dvojnásobné výšce (písmo Pet Me 64 od Kreative Korporation, s doplněnými českými, polskými, maďarskými a řeckými písmeny).",
+    "de": "Der ganze Player wie auf einem Commodore 64 gezeichnet: seine zwei Blautöne, Rahmen, Klammern und Raster aus PETSCII-Zeichen, Position und Lautstärke in Blöcken, das laufende Stück invers und die Buchstaben des C64 in doppelter Höhe (die Schrift Pet Me 64 von Kreative Korporation, ergänzt um tschechische, polnische, ungarische und griechische Buchstaben)."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "The archives"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Now playing"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "The visualizer"
+    }
+  ]
+}

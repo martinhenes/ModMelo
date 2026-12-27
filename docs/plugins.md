@@ -293,6 +293,10 @@ Output plugins need a part of the API of their own.
 - `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
   into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
   font exception (TOPAZ-LICENSE.txt).
+- `c64` (C64): a theme of CSS only, the player on a Commodore 64's screen; frames, brackets and
+  half tones are backgrounds of 2 px lines. Fonts, sharp at 16 px and its multiples only: Pet Me 64
+  2Y by Kreative Korporation, unchanged as its licence asks (PETME-LICENSE.txt), and C64 Extra 2Y
+  with the letters it lacks, drawn by `scripts/make-c64-extra-font.py`.
 - `longplay` (YouTube; up to 1.0 Longplay): the game or the demo a song comes from, as a YouTube
   video (API 6). When the search for a longplay finds no video surely of it, or the song says it is
   from a demo, it searches "<name> <computer> demo". When nothing fits at all, it searches
