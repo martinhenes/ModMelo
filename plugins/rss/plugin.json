@@ -21,5 +21,11 @@
     "cs": "Ticker z RSS a Atom kanálů v horní liště přehrávače a nahoře přes vizualizaci v celé obrazovce: novinky, nadcházející živé pořady a archiv pořadů SLAY Radia a scénické novinky, nejnovější vydání a přírůstky, nadcházející akce, fórum a komentáře CSDb – každý se dá zapnout nebo vypnout – a vlastní kanály: zadej adresu kanálu nebo stránky a nabídnou se kanály, které stránka uvádí. Položky z kanálů se střídají, nejnovější první; kliknutím se otevře, a pod myší ticker stojí. Nastavit jde rychlost, kolik položek z každého kanálu, jak staré nejvýš a jak často se kanály načítají znovu.",
     "de": "Eine Laufschrift aus RSS- und Atom-Feeds in der oberen Leiste des Players und oben über einer Vollbild-Visualisierung: die Neuigkeiten, kommenden Live-Shows und das Show-Archiv von SLAY Radio und die Szene-News, neuesten Releases und Neuzugänge, kommenden Events, das Forum und die Kommentare von CSDb – jeder ein- oder ausschaltbar – und eigene Feeds: die Adresse eines Feeds oder einer Seite angeben, und die Feeds der Seite werden angeboten. Die Einträge der Feeds wechseln sich ab, die neuesten zuerst; ein Klick öffnet einen, unter der Maus steht die Laufschrift still. Geschwindigkeit, Einträge je Feed, Höchstalter und wie oft die Feeds neu gelesen werden sind einstellbar."
   },
-  "screenshots": []
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "Headlines of CSDb running in the top bar over the playlist"
+    }
+  ]
 }
