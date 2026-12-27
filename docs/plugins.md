@@ -213,6 +213,16 @@ Output plugins need a part of the API of their own.
 - `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
   into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
   font exception (TOPAZ-LICENSE.txt).
+- `spaceart` (Space Art): a theme of CSS only, a dark starry sky behind the whole player. It is
+  drawn on four fixed layers under everything (`z-index: -1`, so the page's own colour goes on
+  `html` and `body` is transparent): the nebula's colours as soft radial gradients
+  (`body::before`), its clouds as fractal noise (an SVG `feTurbulence`) laid over them with
+  `mix-blend-mode: overlay` and a lane of dust (`.app::before`), the stars as an SVG tile of
+  about 1100 dots in four sizes (round line caps of four paths), twice at two scales so the tile
+  does not show (`.app::after`, denser along the band through a mask), and a few nearer stars
+  that twinkle (`body::after`). The SVGs are base64 data: URLs, as the player turns any `url(`
+  that does not start with `data:` into `none`, also one written inside an SVG. The sidebar, top
+  bar, player bar, cards and menus are dark frosted glass (`backdrop-filter`).
 - `keyboard` (Chip Keyboard): the notes of SID and AY music on piano keyboards (`host.onVoices`,
   API 3), a keyboard per chip, per voice or one for all; each voice lights its key in its colour
   as bright as its level and leaves a trail above the keys at its exact pitch (each frame of

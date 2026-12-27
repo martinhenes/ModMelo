@@ -1,0 +1,32 @@
+{
+  "id": "spaceart",
+  "name": "Space Art",
+  "type": "theme",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "MIT",
+  "main": "theme.css",
+  "summary": {
+    "en": "A dark starry sky behind the player: a nebula from violet to magenta and deep blue, frosted glass.",
+    "cs": "Tmavá hvězdná obloha za přehrávačem: mlhovina od fialové po purpurovou a hlubokou modrou, matné sklo.",
+    "de": "Ein dunkler Sternenhimmel hinter dem Player: ein Nebel von Violett über Magenta bis Tiefblau, Milchglas."
+  },
+  "description": {
+    "en": "A dark starry sky behind the whole player: a nebula from magenta and pink on the lower left through violet to a deep blue on the right, its clouds soft and uneven, and a sky full of stars of every size, the most of them along the nebula's band. All of it is kept dark, so it stays behind the music. The sidebar, the top bar, the player bar, the cards and the menus are dark frosted glass over it, in the nebula's orchid and blue light: the play button a soft lilac sphere, the seek bar and a thin line over the player in the nebula's tones, titles in wide capitals. A few stars twinkle; with reduced motion on, they do not.",
+    "cs": "Tmavá hvězdná obloha za celým přehrávačem: mlhovina od purpurové a růžové vlevo dole přes fialovou po hlubokou modrou vpravo, s měkkými nepravidelnými mraky, a obloha plná hvězd všech velikostí, nejhustěji podél pásu mlhoviny. Celá je ztlumená do tmavých tónů, aby zůstala za hudbou. Boční panel, horní lišta, lišta přehrávače, karty i nabídky jsou tmavé matné sklo nad ní, ve fialovém a modrém světle mlhoviny: tlačítko přehrávání jako jemná šeříková koule, posuvník a tenká čára nad přehrávačem v tónech mlhoviny, nadpisy širokými velkými písmeny. Několik hvězd se třpytí; se zapnutým omezením pohybu ne.",
+    "de": "Ein dunkler Sternenhimmel hinter dem ganzen Player: ein Nebel von Magenta und Rosa unten links über Violett bis zu einem tiefen Blau rechts, mit weichen, unregelmäßigen Wolken, und ein Himmel voller Sterne jeder Größe, die meisten entlang des Nebelbands. Alles bleibt dunkel, damit es hinter der Musik bleibt. Seitenleiste, obere Leiste, Player-Leiste, Karten und Menüs sind dunkles Milchglas darüber, im orchideenfarbenen und blauen Licht des Nebels: die Play-Taste eine sanfte fliederfarbene Kugel, die Suchleiste und eine feine Linie über dem Player in den Tönen des Nebels, Titel in breiten Großbuchstaben. Einige Sterne funkeln; mit reduzierter Bewegung nicht."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "The playlist over a dark nebula full of stars, the song that plays in lilac light"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Now playing over the nebula, the player bar of frosted glass"
+    }
+  ]
+}
