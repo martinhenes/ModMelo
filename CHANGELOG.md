@@ -6,14 +6,23 @@
 
 - **Radio in the statistics.** A new Radio tab in Statistics shows how long and how many times you have listened
   to each radio channel, and when last. A click plays it. Time counts from this version on.
+- **Long titles in full screen are shown whole.** A title too long for the screen gets smaller letters so it fits,
+  or keeps its size and scrolls: choose in the full-screen settings (the gear), under Long title.
+- **Android Auto: your playlists.** The car has a Playlists folder with the current playlist, the saved ones, the
+  offline songs and the online playlists. A song picked there plays and the rest of its list follows.
 
 ### Changed
 
+- **The most used first.** The radios and their channels are listed by the time you have listened to them, the
+  online archives by the songs played from them – in the app and in Android Auto. What you have not used yet
+  keeps its place below. The order never changes while a radio plays.
+- **The list of plugins stays fresh.** It loads again when you open it, so new plugins show without a restart.
 - **Plugin settings on phones take half of the screen**, so a visualization shows every change at once in the
   other half (held sideways: side by side).
 
 ### Fixed
 
+- **Plugins on Windows.** Visualizers, players of new formats and the RSS Ticker did not start in 1.8.2 for Windows.
 - **The little characters in full screen.** The running soldier, the chomper with its ghosts and the lemmings run
   along the bottom edge of the screen over a full-screen visualization, not above it where the player bar was.
 

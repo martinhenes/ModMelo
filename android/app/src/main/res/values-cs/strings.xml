@@ -1,5 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="auto_playlists">Playlisty</string>
     <string name="auto_playlist">Aktuální playlist</string>
     <string name="auto_favorites">Oblíbené</string>
     <string name="auto_radios">Online rádia</string>

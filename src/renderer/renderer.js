@@ -71,6 +71,7 @@ const state = {
     miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
     miniVizOn: true, // the mini player shows that visualization
     vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | none
+    vizTitle: 'fit', // a title too long for it (modern): fit (smaller letters) | scroll (slides to its end and back)
     nowViz: 'scope', // Now Playing's visualization: scope (the small oscilloscope) | spec | anscope (the Visualizer's) | ext:<plugin>
     stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first) | radio (time per channel)
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
@@ -1457,6 +1458,7 @@ function loadOnlineLists(force = false) {
     } finally {
       online.loading = null;
       renderPlaylistPicker();
+      carLibrary.sync();
     }
   })();
   return online.loading;
@@ -1681,7 +1683,7 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizTitle', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'arPerPage', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
@@ -4658,15 +4660,28 @@ async function playPlaylistParam(id, key) {
 // starts right away when this one ends or the listener skips on
 function prefetchLoose() {
   const q = looseQueue;
-  if (!q || q.pre || !isLoose() || !hasSource() || !state.settings.arAutoNext) return;
+  if (!q || q.pre || !isLoose() || !hasSource() || !(state.settings.arAutoNext || q.tracks)) return;
   const e = q.files[q.at + 1];
   if (!e) return;
+  if (q.tracks) {
+    q.pre = { e };
+    if (e.type === 'remote') resolveRemote(e).catch(() => {}); // it says so when it plays
+    return;
+  }
   q.pre = { e, job: archivesView.download(e).catch((err) => ({ ok: false, error: String((err && err.message) || err) })) };
 }
 
 // The next (step 1) or previous (−1) song of the archive list, skipping any that fail
 async function looseAdvance(step) {
   const q = looseQueue;
+  if (q.tracks) {
+    // the songs of a playlist picked in the car (carPlaylists.play)
+    let at = q.at + step;
+    if (state.repeat === 'all') at = (at + q.files.length) % q.files.length;
+    if (!q.files[at]) return false;
+    playLoose(q.files[at], { ...q, at, pre: null });
+    return true;
+  }
   const id = state.currentId;
   for (let at = q.at + step; at >= 0 && at < q.files.length; at += step) {
     const e = q.files[at];
@@ -4987,7 +5002,7 @@ function next(auto = false) {
   if (!auto && stepStation(1)) return;
   // a song played from an archive: the next one of its list, not the playlist (also when
   // the playlist is empty)
-  if (isLoose() && looseQueue && (!auto || state.settings.arAutoNext)) {
+  if (isLoose() && looseQueue && (!auto || state.settings.arAutoNext || looseQueue.tracks)) {
     looseAdvance(1).then((ok) => ok || updatePlayButton());
     return;
   }
@@ -5464,7 +5479,7 @@ const carArchives = {
     let items = [];
     try {
       if (node === 'ar') {
-        const list = (await api.archiveList().catch(() => [])) || [];
+        const list = sortArchives(await api.archiveList().catch(() => []));
         items = list.map((a) => ({ id: `ar/${a.id}/1/`, title: a.name, subtitle: a.tagline || '', browsable: true }));
       } else {
         const f = await this.entries(node);
@@ -5493,6 +5508,59 @@ const carArchives = {
     archivesView.list ||= (await api.archiveList().catch(() => [])) || [];
     const files = f.entries.filter((x) => x.kind === 'file' && x.playable && !x.web);
     archivesView.get(e, true, { files, at: files.indexOf(e), pre: null });
+  }
+};
+
+// Android Auto: the playlists of the picker (saved, offline, online). The car gets their names
+// with carLibrary; the songs of one when its folder "pls/<playlist id>" is opened. A song comes
+// back as "plt:<playlist id>#<index>".
+const carPlaylists = {
+  list() {
+    const byName = (a, b) => a.title.localeCompare(b.title, I18N.lang, { sensitivity: 'base' });
+    const item = (id, title, n) => ({ id: `pls/${id}`, title, ...(n == null ? {} : { n }) });
+    const own = state.playlists.filter((p) => !p.online).map((p) => item(p.id, p.name, p.tracks.length)).sort(byName);
+    if (Object.keys(state.offline.lists).length) own.unshift(item(PL_OFFLINE, T('off.all'), offline.count(PL_OFFLINE).here));
+    const onl = new Map(online.lists.map((o) => [o.id, item(o.id, o.name)]));
+    for (const p of state.playlists.filter((x) => x.online)) onl.set(p.id, item(p.id, p.name, p.tracks.length));
+    return [...own, ...[...onl.values()].sort(byName)];
+  },
+  get(id) {
+    return id === PL_OFFLINE ? offlinePlaylist() : state.playlists.find((p) => p.id === id) || null;
+  },
+  async browse(node) {
+    const id = node.slice(4);
+    if (isOnlineId(id)) {
+      // up to date when the net answers soon, else the copy from the last time
+      const fresh = refreshOnlinePlaylist(id).catch(() => false);
+      await (this.get(id) ? Promise.race([fresh, new Promise((r) => setTimeout(r, 4000))]) : fresh);
+      scheduleSave();
+    }
+    const p = this.get(id);
+    const items = (p ? p.tracks : []).slice(0, CAR_MAX).map((t, i) => ({
+      id: `plt:${id}#${i}`,
+      title: String(t.title || t.fileName || ''),
+      subtitle: String(t.artist || ''),
+      art: artOf(t) || carTiles.forTrack(t)
+    }));
+    api.mediaBrowseResult(node, items);
+  },
+  // The playlist opens in the player and plays from the song, unless the list on the phone has
+  // changes not saved: that one stays, and the picked playlist plays beside it (looseQueue)
+  async play(mediaId) {
+    const at = mediaId.lastIndexOf('#');
+    const id = mediaId.slice(4, at);
+    const i = Number(mediaId.slice(at + 1));
+    const p = this.get(id);
+    const song = p && p.tracks[i];
+    if (!song) return;
+    const key = trackKey(song);
+    if (state.activePlaylist !== id && !playlistDirty()) await loadSavedPlaylist(id);
+    if (state.activePlaylist === id) {
+      const same = state.playlist[i] && trackKey(state.playlist[i]) === key ? state.playlist[i] : state.playlist.find((t) => trackKey(t) === key);
+      if (same) return playTrack(same.id);
+    }
+    const files = trackSnapshot(p.tracks).map((t) => ({ ...t, id: uid() }));
+    playLoose(files[i], { tracks: true, files, at: i, pre: null });
   }
 };
 
@@ -5588,6 +5656,7 @@ const carLibrary = {
     const saved = activeSaved();
     const lib = {
       name: saved ? saved.name : '',
+      playlists: carPlaylists.list(),
       playlist: state.playlist.slice(0, CAR_MAX).map((t) => ({ id: t.id, ...brief(t) })),
       favorites: state.favorites.slice(0, CAR_MAX).map(brief),
       radios: radios.flatMap((r) =>
@@ -5607,6 +5676,7 @@ const carLibrary = {
   async play(mediaId) {
     const id = String(mediaId || '');
     if (id.startsWith('arf:')) return carArchives.play(id);
+    if (id.startsWith('plt:')) return carPlaylists.play(id);
     if (id.startsWith('radio:')) {
       const [rid, ...rest] = id.slice(6).split(':');
       const radio = radioById(rid);
@@ -7014,8 +7084,32 @@ function stationToTrack(s) {
   };
 }
 
+// The most used first, on the screens and in the car: the radios and their channels by the time
+// listened, the archives by the songs played from them; what was never played keeps its place
+// after them. Not while a radio plays: Next goes through the channels in this order, and a list
+// does not move under the finger.
+function sortRadios() {
+  if (playingRadio() && !media.paused) return;
+  const sec = (r, c) => (state.radioStats[rkey(r.id, c.id)] || {}).sec || 0;
+  const all = (r) => r.channels.reduce((n, c) => n + sec(r, c), 0);
+  radios = radios
+    .map((r) => ({ ...r, channels: [...r.channels].sort((a, b) => sec(r, b) - sec(r, a)) }))
+    .sort((a, b) => all(b) - all(a));
+}
+
+function sortArchives(list) {
+  const plays = {};
+  for (const e of Object.values(state.stats)) {
+    if (!e || !e.t) continue;
+    const id = statsView.sourceOf(e.t);
+    plays[id] = (plays[id] || 0) + (e.n || 0);
+  }
+  return [...(list || [])].sort((a, b) => (plays[b.id] || 0) - (plays[a.id] || 0));
+}
+
 async function loadRadios() {
   radios = await api.radioList();
+  sortRadios();
   carLibrary.sync();
   renderRadioView();
   refreshRadios();
@@ -9197,6 +9291,7 @@ const vizHosts = [nowViz, miniViz];
 // and artist large, a thin line of where it is with its time), classic (the player bar as the
 // theme draws it) or none. The gear among a full-screen panel's buttons opens a menu of them,
 // with the plugin's settings when the panel shows a plugin.
+const VI_TITLE_MIN = 14; // px: a title that would need smaller letters than this slides
 const vizInfo = {
   on: false,
   title: '',
@@ -9210,8 +9305,47 @@ const vizInfo = {
 
   paint() {
     const el = $('#vizInfo');
-    setText(el.querySelector('.vi-title'), this.title);
+    const t = el.querySelector('.vi-title');
+    if (!t.firstElementChild || t.textContent !== this.title) {
+      const span = document.createElement('span'); // the text, which can slide
+      span.className = 'marq';
+      span.textContent = this.title;
+      t.replaceChildren(span);
+    }
     setText(el.querySelector('.vi-artist'), this.artist);
+    this.fit();
+    if (!this.ro) {
+      this.ro = new ResizeObserver(() => this.fit()); // the screen turned, the window resized
+      this.ro.observe(t);
+    }
+  },
+
+  // A title longer than its room (settings.vizTitle): smaller letters so all of it fits, or the
+  // full size sliding to its end and back; one that fits keeps the full size
+  fit() {
+    const t = $('#vizInfo .vi-title');
+    const span = t.firstElementChild;
+    if (!this.on || !span) return;
+    t.style.fontSize = '';
+    const room = t.clientWidth;
+    if (!room) return;
+    let over = span.offsetWidth - room;
+    if (over > 0 && state.settings.vizTitle !== 'scroll') {
+      // measured again after each step: small letters are set wider than their size tells
+      let size = parseFloat(getComputedStyle(t).fontSize);
+      for (let i = 0; i < 6 && over > 0 && size > VI_TITLE_MIN; i++) {
+        size = Math.max(VI_TITLE_MIN, Math.floor(((size * (room - 1)) / span.offsetWidth) * 10) / 10);
+        t.style.fontSize = `${size}px`;
+        over = span.offsetWidth - room;
+      }
+    }
+    if (over > 0) {
+      const dist = over + 2;
+      t.style.setProperty('--marq-dist', `-${dist}px`);
+      // about 30 px a second while moving, which takes 64 % of each pass
+      t.style.setProperty('--marq-dur', `${Math.max(5, dist / 30 / 0.64).toFixed(1)}s`);
+    }
+    t.classList.toggle('marquee', over > 0);
   },
 
   time(cur, dur, live) {
@@ -9242,10 +9376,14 @@ const vizFullMenu = {
     const cur = state.settings.vizOverlay || 'modern';
     const item = (v, label) =>
       `<button type="button" role="menuitemradio" aria-checked="${v === cur}" data-ov="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
+    const fit = state.settings.vizTitle === 'scroll' ? 'scroll' : 'fit';
+    const long = (v, label) =>
+      `<button type="button" role="menuitemradio" aria-checked="${v === fit}" data-vt="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
     const id = this.pluginOf(vizFull.el);
     $('#vizFullMenu').innerHTML =
       `<div class="nvm-head">${esc(T('full.look'))}</div>` +
       item('modern', 'full.modern') + item('classic', 'full.classic') + item('none', 'full.none') +
+      (cur === 'modern' ? `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.longTitle'))}</div>${long('scroll', 'full.titleScroll')}${long('fit', 'full.titleFit')}` : '') +
       (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
   },
 
@@ -9270,9 +9408,11 @@ const vizFullMenu = {
     if (r.top > innerHeight / 2) {
       m.style.top = 'auto';
       m.style.bottom = `${innerHeight - r.top + 8}px`;
+      m.style.maxHeight = `${r.top - 16}px`;
     } else {
       m.style.bottom = 'auto';
       m.style.top = `${r.bottom + 8}px`;
+      m.style.maxHeight = `${innerHeight - r.bottom - 16}px`;
     }
   },
 
@@ -9300,6 +9440,15 @@ const vizFullMenu = {
         // where the menu was
         this.close();
         setSetting('vizOverlay', ov.dataset.ov);
+        return;
+      }
+      const vt = e.target.closest('[data-vt]');
+      if (vt) {
+        setSetting('vizTitle', vt.dataset.vt);
+        vizInfo.fit(); // seen at once, the menu stays
+        this.render();
+        const on = m.querySelector(`[data-vt="${vt.dataset.vt}"]`);
+        if (on) on.focus({ preventScroll: true });
         return;
       }
       const ps = e.target.closest('[data-plugset]');
@@ -12878,9 +13027,9 @@ const archivesView = {
 
   async show() {
     if (!this.list) {
-      this.list = (await api.archiveList().catch(() => [])) || [];
+      this.list = sortArchives(await api.archiveList().catch(() => []));
       if (!this.sel && this.list.length) this.select(this.list[0].id);
-    }
+    } else this.list = sortArchives(this.list);
     this.renderList();
     // A list that was hidden (another screen) has lost its scroll: put it back
     if (this.data && this.data.ok) this.restoreScroll();
@@ -14290,6 +14439,7 @@ function showView(view) {
   $('#app').classList.remove('drawer-open');
   if (view === 'archives') archivesView.show();
   if (view === 'radio') {
+    sortRadios();
     renderRadioView();
     refreshRadios();
   }
@@ -15353,8 +15503,11 @@ function bindEvents() {
   if (api.onMediaAction) {
     api.onMediaAction((action, id) => {
       if (action === 'playId') carLibrary.play(id);
-      else if (action === 'browse') carArchives.browse(id);
-      else if (action === 'library') syncMediaSession(); // a car connected: the song, the lists
+      else if (action === 'browse') String(id || '').startsWith('pls/') ? carPlaylists.browse(id) : carArchives.browse(id);
+      else if (action === 'library') {
+        sortRadios();
+        syncMediaSession(); // a car connected: the song, the lists
+      }
       else if (action === 'call') callPause.start();
       else if (action === 'callend') callPause.end();
       else if (action === 'play') togglePlay();

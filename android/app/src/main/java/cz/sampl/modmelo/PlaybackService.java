@@ -43,7 +43,7 @@ import org.json.JSONObject;
  *
  * It is also a MediaBrowserService, so Android Auto and Android Automotive list ModMelo among
  * the car's media apps: the car shows the session's song, cover and buttons, and can browse the
- * current playlist, the Favorites and the online radios (sent by the page with SamplPlugin.library, kept in the
+ * playlists, the Favorites and the online radios (sent by the page with SamplPlugin.library, kept in the
  * app's preferences for when the page is not running). The sound itself is made by the page,
  * so the app has to run on the phone; without it the car is told so.
  */
@@ -64,6 +64,10 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     // ---- browsing (Android Auto / Automotive)
     private static final String ROOT = "root";
     private static final String NODE_PLAYLIST = "playlist";
+    // The current playlist and the saved and online ones; Android Auto shows no more than four
+    // folders at the root. The songs of one, "pls/<playlist>", come from the page as an archive's do
+    private static final String NODE_PLAYLISTS = "playlists";
+    private static final String PREFIX_SAVED = "pls/";
     private static final String NODE_FAVORITES = "favorites";
     private static final String NODE_RADIOS = "radios";
     // The archives are browsed through the page, a folder at a time: "ar" lists them,
@@ -510,6 +514,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             PlaybackService s = current;
             if (s == null) return;
             s.notifyChildrenChanged(ROOT);
+            s.notifyChildrenChanged(NODE_PLAYLISTS);
             s.notifyChildrenChanged(NODE_PLAYLIST);
             s.notifyChildrenChanged(NODE_FAVORITES);
             s.notifyChildrenChanged(NODE_RADIOS);
@@ -539,15 +544,15 @@ public class PlaybackService extends MediaBrowserServiceCompat {
 
     @Override
     public void onLoadChildren(String parentId, Result<List<MediaBrowserCompat.MediaItem>> result) {
-        if (NODE_ARCHIVES.equals(parentId) || parentId.startsWith(NODE_ARCHIVES + "/")) {
+        if (NODE_ARCHIVES.equals(parentId) || parentId.startsWith(NODE_ARCHIVES + "/")
+            || parentId.startsWith(PREFIX_SAVED)) {
             loadFromPage(parentId, result);
             return;
         }
         List<MediaBrowserCompat.MediaItem> items = new ArrayList<>();
         JSONObject lib = library();
         if (ROOT.equals(parentId)) {
-            String name = lib.optString("name", "");
-            items.add(folder(NODE_PLAYLIST, getString(R.string.auto_playlist), name));
+            items.add(folder(NODE_PLAYLISTS, getString(R.string.auto_playlists), ""));
             JSONArray fav = lib.optJSONArray("favorites");
             items.add(folder(NODE_FAVORITES, getString(R.string.auto_favorites),
                 fav != null ? getResources().getQuantityString(R.plurals.auto_songs, fav.length(), fav.length()) : ""));
@@ -559,6 +564,16 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             }
             // the page sends its song and lists again when they changed
             SamplPlugin.emitMedia("library");
+        } else if (NODE_PLAYLISTS.equals(parentId)) {
+            items.add(folder(NODE_PLAYLIST, getString(R.string.auto_playlist), lib.optString("name", "")));
+            JSONArray pls = lib.optJSONArray("playlists");
+            for (int i = 0; pls != null && i < pls.length(); i++) {
+                JSONObject p = pls.optJSONObject(i);
+                if (p == null || p.optString("id", "").isEmpty()) continue;
+                int n = p.optInt("n", -1); // not known for an online one not opened yet
+                items.add(folder(p.optString("id"), p.optString("title", ""),
+                    n >= 0 ? getResources().getQuantityString(R.plurals.auto_songs, n, n) : ""));
+            }
         } else if (NODE_PLAYLIST.equals(parentId) || NODE_FAVORITES.equals(parentId) || NODE_RADIOS.equals(parentId)) {
             boolean favs = NODE_FAVORITES.equals(parentId);
             boolean rads = NODE_RADIOS.equals(parentId);
@@ -583,7 +598,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         result.sendResult(items);
     }
 
-    /** A folder the page has to fetch (an archive's): answered later, by browseResult. */
+    /** A folder the page has to fetch (an archive's, a playlist's): answered later, by browseResult. */
     private void loadFromPage(String parentId, Result<List<MediaBrowserCompat.MediaItem>> result) {
         if (!SamplPlugin.isReady()) {
             result.sendResult(new ArrayList<>());

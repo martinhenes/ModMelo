@@ -689,7 +689,7 @@ body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMi
   flex: none; width: clamp(64px, 8vw, 132px); height: clamp(64px, 8vw, 132px); border-radius: 10px;
   background-size: cover; background-position: center; box-shadow: 0 10px 34px rgba(0, 0, 0, .5);
 }
-.vi-text { min-width: 0; }
+.vi-text { flex: 1; min-width: 0; }
 .vi-title {
   font-size: clamp(26px, 4.4vw, 68px); font-weight: 250; line-height: 1.05; letter-spacing: -.015em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 24px rgba(0, 0, 0, .5);
@@ -2036,8 +2036,8 @@ kbd {
 .pl-text { min-width: 0; }
 .pl-viz { display: none; }
 .pl-title { font-weight: 650; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-title.marquee { text-overflow: clip; }
-.pl-title.marquee > .marq {
+.pl-title.marquee, .vi-title.marquee { text-overflow: clip; }
+.pl-title.marquee > .marq, .vi-title.marquee > .marq {
   display: inline-block;
   animation: plMarquee var(--marq-dur, 10s) linear infinite alternate;
 }
