@@ -13355,6 +13355,15 @@ const archivesView = {
       const year = parseYears(state.settings.arYear);
       // With a year the text may be empty: everything of those years
       if (!q && !year) return;
+      // the suggestions of earlier searches go away: WebKit keeps them open after Enter, and
+      // remember() below changes their list, which opens them again while the field has the
+      // focus. Out of the field and without its list for a moment (the list comes back for the
+      // next search); the results can then be gone through with the keys
+      const qEl = $('#arQuery');
+      qEl.removeAttribute('list');
+      qEl.blur();
+      $('#arYear').blur();
+      setTimeout(() => qEl.setAttribute('list', 'arQueryHist'), 150);
       if (q) this.remember(q);
       const ids = year ? this.yearScope() : this.scope();
       const composer = !!q && !!state.settings.arComposer;
