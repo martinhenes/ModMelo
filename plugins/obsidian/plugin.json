@@ -16,5 +16,22 @@
     "en": "A modern, restrained dark theme inspired by contemporary desktop tools while keeping the technical character of the demoscene: deep graphite surfaces (#0B0D12 and #11141C) separated by subtle 1 px hairline borders, a single sky-cyan accent (#38BDF8) without neon glows, a crisp high-contrast white play button, a clean sky-cyan seek bar inside the player controls, subtle overlay scrollbars, desaturated archive badges, more breathing room, and monospace typography for technical metadata, timestamps and counts.",
     "cs": "Moderní, střídmé tmavé téma inspirované současnými desktopovými nástroji se zachováním technického charakteru demoscény: hluboké grafitové plochy (#0B0D12 a #11141C) oddělené jemnými 1px linkami, jediný akcent v ledově azurové (#38BDF8) bez neonových září, vysoce kontrastní čistě bílé tlačítko přehrávání, čistý azurový seekbar přímo v ovládacích prvcích přehrávače, nenápadné scrollbary zobrazované při najetí myší, tlumené ikony archivů, více vzdušného prostoru a monospace písmo pro technická data, časy i počty.",
     "de": "Ein modernes, zurückhaltendes dunkles Theme inspiriert von zeitgemäßer Desktop-Software mit dem technischen Charakter der Demoszene: tiefe Graphitflächen (#0B0D12 und #11141C), getrennt durch feine 1-px-Linien, ein einziger eiscyanfarbener Akzent (#38BDF8) ohne Neonglanz, ein kontraststarker weißer Play-Button, eine klare eiscyanfarbene Fortschrittsleiste in den Player-Steuerelementen, dezente Overlay-Scrollbars, entsättigte Archiv-Icons, mehr Luft und Monospace-Typografie für technische Daten, Zeiten und Zahlen."
-  }
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "The archives"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "The visualizer"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "The playlist"
+    }
+  ]
 }
