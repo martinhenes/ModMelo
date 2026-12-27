@@ -13603,6 +13603,14 @@ const archivesView = {
 // ---------------------------------------------------------------------------
 // Views, layout & settings
 // ---------------------------------------------------------------------------
+// What the easter eggs' characters stand on (y in the window): the player bar's top line, or the
+// window's bottom edge when the bar is hidden, too high up, or under a full-screen visualization
+function eggGround(height) {
+  const player = $('.player');
+  const pr = !vizFull.el && player && player.offsetParent ? player.getBoundingClientRect() : null;
+  return pr && pr.top > height ? pr.top : innerHeight;
+}
+
 // Easter egg (a click on Fluke73's picture): a lemming floats down under its umbrella onto the
 // player bar and walks to and fro, turning round at the window's edges. After LEM_LIFE ms of
 // walking it stops, counts down 5…1 over its head, says "oh no" and explodes. Sprites:
@@ -13641,11 +13649,7 @@ function spawnLemming(clientX) {
   count.style.left = `${Math.round(2.5 * S)}px`; // the digits sit 2.5 px left of the standing lemming's middle
   lemLayer.appendChild(el);
   // It stands on the player bar (or the window's bottom edge), also after the window is resized
-  const player = $('.player');
-  const ground = () => {
-    const pr = player && player.offsetParent ? player.getBoundingClientRect() : null;
-    return (pr && pr.top > size ? pr.top : innerHeight) - size;
-  };
+  const ground = () => eggGround(size) - size;
   let x = Math.round(clientX - size / 2);
   let y = -size;
   let phase = 'fall';
@@ -13733,31 +13737,30 @@ let pacOn = false;
 
 function runPacman() {
   if (pacOn) return;
-  // standing on the player bar's top line (or the window's bottom edge when it is hidden);
-  // y is the sprites' middle, where the dots are
-  const player = $('.player');
-  const pr = player && player.offsetParent ? player.getBoundingClientRect() : null;
-  const y = Math.round((pr && pr.top > PAC_SIZE ? pr.top : innerHeight) - PAC_SIZE / 2);
   pacOn = true;
   const layer = document.createElement('div');
   layer.className = 'pacman';
+  // standing on the player bar's top line or the window's bottom edge (eggGround), kept there
+  // when the window changes or a visualization goes full screen
+  const lane = document.createElement('div');
+  lane.className = 'pacman-lane';
+  layer.appendChild(lane);
   document.body.appendChild(layer);
   const svg = (cls, w, inner) => {
     const el = document.createElement('div');
     el.className = cls;
     el.innerHTML = `<svg viewBox="0 0 ${w} ${w}" width="${PAC_SIZE}" height="${PAC_SIZE}">${inner}</svg>`;
-    el.style.top = `${y - PAC_SIZE / 2}px`;
-    layer.appendChild(el);
+    lane.appendChild(el);
     return el;
   };
-  // the dots: across the window, every 28 px
+  // the dots: across the window (the whole screen, should it get wider), every 28 px
   const dots = [];
-  for (let x = 14; x < innerWidth; x += 28) {
+  for (let x = 14; x < Math.max(innerWidth, screen.width); x += 28) {
     const d = document.createElement('i');
     d.className = 'pacman-dot';
     d.style.left = `${x - 4}px`;
-    d.style.top = `${y - 4}px`;
-    layer.appendChild(d);
+    d.style.top = `${PAC_SIZE / 2 - 4}px`;
+    lane.appendChild(d);
     dots.push({ x, el: d });
   }
   const chomper = svg('pacman-sprite', 22, '<path fill="#ffd400"/>');
@@ -13779,32 +13782,40 @@ function runPacman() {
   };
   ghosts.forEach((g) => (g.style.visibility = 'hidden'));
   const start = performance.now();
-  const cross = ((innerWidth + 2 * PAC_SIZE) / PAC_SPEED) * 1000; // one way across the window
-  const back = cross + PAC_PAUSE;
-  const tail = ((PAC_LEAD + (PAC_GHOSTS - 1) * PAC_GAP) / PAC_SPEED) * 1000; // until the last ghost is out
+  let last = start;
+  let x = -PAC_SIZE;
+  let backAt = 0; // when it comes back; 0: still on the way out
   const frame = (now) => {
-    const t = now - start;
-    chomp(t);
-    if (t < cross) {
+    const step = ((now - last) / 1000) * PAC_SPEED;
+    last = now;
+    chomp(now - start);
+    lane.style.transform = `translateY(${Math.round(eggGround(PAC_SIZE) - PAC_SIZE)}px)`;
+    if (!backAt) {
       // to the right, eating
-      const x = -PAC_SIZE + (t / 1000) * PAC_SPEED;
+      x += step;
       place(chomper, x);
       for (const d of dots) if (d.el.isConnected && d.x <= x + 8) d.el.remove();
-    } else if (t < back) {
-      chomper.style.visibility = 'hidden';
-    } else if (t < back + cross + tail) {
+      if (x > innerWidth + PAC_SIZE) {
+        backAt = now + PAC_PAUSE;
+        chomper.style.visibility = 'hidden';
+        for (const d of dots) d.el.remove();
+      }
+    } else if (now >= backAt) {
       // back to the left, the ghosts on its heels
-      chomper.style.visibility = '';
-      const x = innerWidth + PAC_SIZE - ((t - back) / 1000) * PAC_SPEED;
+      if (chomper.style.visibility) {
+        chomper.style.visibility = '';
+        x = innerWidth + PAC_SIZE;
+      } else x -= step;
       place(chomper, x, true);
       ghosts.forEach((g, i) => {
         g.style.visibility = '';
         place(g, x + PAC_LEAD + i * PAC_GAP);
       });
-    } else {
-      layer.remove();
-      pacOn = false;
-      return;
+      if (x + PAC_LEAD + (PAC_GHOSTS - 1) * PAC_GAP < -PAC_SIZE) {
+        layer.remove();
+        pacOn = false;
+        return;
+      }
     }
     requestAnimationFrame(frame);
   };
@@ -13883,9 +13894,7 @@ const turrican = {
         f = TUR_RUN[0] + (Math.floor((runT * TUR_FPS) / 1000) % (TUR_RUN[1] - TUR_RUN[0] + 1));
       }
       // standing on the player bar's top line (or the window's bottom edge when it is hidden)
-      const player = $('.player');
-      const pr = player && player.offsetParent ? player.getBoundingClientRect() : null;
-      const ground = pr && pr.top > h ? pr.top : innerHeight;
+      const ground = eggGround(h);
       el.style.backgroundPosition = `${-f * w}px 0`;
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(ground - h - lift)}px)${dir < 0 ? ' scaleX(-1)' : ''}`;
       this.raf = requestAnimationFrame(frame);

@@ -195,7 +195,8 @@ body.mini .ext-ticker:not(.full), body.strip .ext-ticker:not(.full) { display: n
 .lemming-count { position: absolute; left: 0; background: url("img/lemming.png") no-repeat; image-rendering: pixelated; }
 /* Easter egg: the chomper and its ghosts on the player bar's top line (see runPacman) */
 .pacman { position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden; }
-.pacman-sprite { position: absolute; left: 0; width: 44px; height: 44px; }
+.pacman-lane { position: absolute; left: 0; top: 0; width: 100%; height: 44px; }
+.pacman-sprite { position: absolute; left: 0; top: 0; width: 44px; height: 44px; }
 .pacman-sprite svg { display: block; width: 100%; height: 100%; stroke: none; } /* not an icon: no 18px size, no outline */
 .pacman-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #ffe9a8; }
 /* Easter egg: the running soldier on the player bar's top line (see turrican) */

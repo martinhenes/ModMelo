@@ -12,6 +12,11 @@
 - **Plugin settings on phones take half of the screen**, so a visualization shows every change at once in the
   other half (held sideways: side by side).
 
+### Fixed
+
+- **The little characters in full screen.** The running soldier, the chomper with its ghosts and the lemmings run
+  along the bottom edge of the screen over a full-screen visualization, not above it where the player bar was.
+
 ## 1.8.2 – 27 December 2026
 
 ### New
