@@ -264,6 +264,14 @@ body.has-winbar .strip-close { display: none !important; }
    bar, the full window in both), not from the player's row any more */
 body.mini #wbMini, body.strip #wbStrip { display: none; }
 .wb-sep { width: 1px; height: 10px; margin: 0 3px; background: var(--line-2); }
+/* macOS: close, minimise and the full window on the left, in the order of the system's own
+   window buttons (issue #2); the other keys stay on the right. Only the order changes: the
+   markup is the same on every system */
+body.platform-darwin.has-winbar .win-bar { padding-left: 3px; }
+body.platform-darwin .win-bar #wbClose { order: -3; }
+body.platform-darwin .win-bar #wbMin { order: -2; }
+body.platform-darwin .win-bar #wbFull { order: -1; }
+body.platform-darwin .win-bar .wb-title { margin-left: 6px; }
 body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMiniExit { display: none !important; }
 
 .search {
