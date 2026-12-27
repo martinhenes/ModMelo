@@ -243,7 +243,20 @@ html.ext-theme body .topbar { background: linear-gradient(90deg, #2a1730, #3a1d3
   <tr><td><code>vendor</code></td><td>Optional: a library put before <code>main</code> (its ES module <code>export</code> lines are taken out).</td></tr>
   <tr><td><code>formats</code>, <code>formatName</code></td><td>An input plugin: the file extensions it plays (<code>["aon", "aon8"]</code>) and the format's name.</td></tr>
   <tr><td><code>screenshots</code></td><td>For the list: <code>[{ "src": "shots/1.jpg", "full": "shots/full/1.jpg", "alt": "…" }]</code>, about 1280 px wide.</td></tr>
+  <tr><td><code>permissions</code></td><td>API 6: what it may do beyond drawing and listening: <code>track</code> (the song that plays), <code>video</code> (a YouTube video over its view), <code>fetch</code> (texts from the web, fetched by the player), <code>ticker</code> (headlines in the top bar). Without one, the player refuses that function.</td></tr>
+  <tr><td><code>network</code></td><td>API 6: the sites its page may connect to and load pictures from, as host names: <code>["sampl.cz", "i.ytimg.com"]</code>. Without it the page cannot connect anywhere.</td></tr>
 </table>
+<h3 id="safety">What keeps people safe</h3>
+<p>Every plugin on the list is <b>signed</b>: the player imports and updates only a plugin whose entry it can verify with
+the key built into it (ModMelo's own plugins with ModMelo's key, which is never on the server, shared ones with the
+community key and marked <b>shared</b>). What is signed is the plugin's code (its SHA-256) together with its version, type,
+API level and permissions, so neither the code nor what it may do can be changed on the server.</p>
+<p>Each plugin's page has a <b>content security policy</b> of its own: it loads no other scripts and no frames, and connects
+only to the sites of its <code>network</code>. The player shows the permissions on the list and asks before a plugin that has
+any comes in; an update that asks for more is asked again. Plugins imported from your own files are yours: they are marked so,
+and their permissions are asked for too.</p>
+<p class="note">A plugin's page is sandboxed without forms: a <code>&lt;form&gt;</code> is never sent there, so listen to your button and
+the Enter key instead.</p>
 
 <h2 id="visualizer">A visualizer</h2>
 <p>The plugin's code calls <code>ModMelo.register</code> once:</p>
@@ -266,8 +279,16 @@ panel is on the screen, so <code>view</code> must fit any size and start from no
   <tr><td><code>theme</code></td><td>The player's colours: <code>accent</code>, <code>bg</code>, <code>panel</code>, <code>line</code>, <code>text</code>, <code>text2</code>, <code>text3</code>, <code>font</code>…</td></tr>
   <tr><td><code>lang</code>, <code>t({ en, cs })</code></td><td>The player's language, and the text in it from such an object.</td></tr>
   <tr><td><code>onVoices(fn)</code></td><td>The notes of the voices of chip music (SID, AY) and of tracker modules, about 30 times a second (see <a href="https://github.com/martinhenes/ModMelo/blob/main/docs/plugins.md">docs/plugins.md</a>).</td></tr>
-  <tr><td><code>openSettings()</code>, <code>appVersion</code>, <code>id</code>, <code>mode</code></td><td>Its settings window, the player's version, its id, and <code>view</code> or <code>settings</code>.</td></tr>
+  <tr><td><code>openSettings()</code>, <code>appVersion</code>, <code>id</code>, <code>mode</code></td><td>Its settings window, the player's version, its id, and <code>view</code>, <code>settings</code> or <code>background</code>.</td></tr>
+  <tr><td><code>onTrack(fn)</code>, <code>track</code></td><td>API 6, permission <code>track</code>: the song that plays, now and when it changes: <code>{ title, artist, album, kind, format, archive, url, file, folder, sub, subs, duration, playing }</code> (of your own files only the file's and the folder's name), or null.</td></tr>
+  <tr><td><code>video</code></td><td>API 6, permission <code>video</code>: <code>load(id, { start })</code>, <code>play()</code>, <code>pause()</code>, <code>seek(at)</code>, <code>hide()</code>, <code>on(fn)</code>: a YouTube video over the view, muted; the player shows it, as YouTube does not play inside a sandboxed page. Nothing can be drawn over it.</td></tr>
+  <tr><td><code>fetch(url)</code></td><td>API 6, permission <code>fetch</code>: a promise of a text from the web, fetched by the player, so sites without CORS headers can be read too (http(s) only, never addresses of the computer or its network, up to 2 MB).</td></tr>
 </table>
+<h3>In the background</h3>
+<p>A plugin of the type <code>other</code> gives <code>run(host)</code> instead of <code>view</code> (API 6): it runs, hidden, while it is on.
+With the permission <code>ticker</code>, <code>host.ticker.set([{ text, source, url }], { speed })</code> runs headlines in the player's top
+bar and over full-screen visualizations (a click opens the url), <code>host.ticker.clear()</code> takes them away. The RSS Ticker
+plugin (<a href="https://github.com/martinhenes/ModMelo/tree/main/plugins/rss">plugins/rss</a>) is one.</p>
 <h3>The settings window</h3>
 <p><code>settings</code> lists fields; the player draws the form and keeps the values:</p>
 <table>
@@ -313,6 +334,7 @@ to update to.</p>
   <tr><th>api</th><th>ModMelo</th><th>What came with it</th></tr>
   <tr><td>4</td><td>1.7.7</td><td>plugins on Windows; the oldest level a plugin on the list can have</td></tr>
   <tr><td>5</td><td>1.7.8</td><td><code>host.onVoices</code> for tracker modules too</td></tr>
+  <tr><td>6</td><td>1.8.2</td><td><code>permissions</code> and <code>network</code>, <code>host.onTrack</code>, <code>host.video</code>, <code>host.fetch</code>, plugins of the type <code>other</code> in the background with <code>host.ticker</code></td></tr>
 </table>
 <p class="note">Use the lowest level that has what your plugin needs. Import from files works from ModMelo 1.7.9.</p>
 

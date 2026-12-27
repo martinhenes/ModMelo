@@ -53,6 +53,33 @@ admin key). Approved plugins are added to `index.html` as the service serves it:
 `<!--shared:<type>-->`, entries with `"shared": true` (the player shows "Shared · from the community"), files
 under `shared/<submission>/`. A new version of a shared plugin needs the key its sender got with the first one.
 
+## Signed list and permissions (API 6, ModMelo 1.8.2)
+
+Every entry of the plugin list is signed (ECDSA P-256 with SHA-256, the signature as raw r‖s in
+base64): `sig`, and `signer` `modmelo` or `community`. The signed text is `signedText` in
+`scripts/build-plugins.mjs` (`extSignedText` in `src/renderer/extplugins.js`, `signedText` in the
+sampl.cz service `modmelo/plugins/upload/server.js`): `modmelo-plugin/1`, id, version, type, api,
+sha256, permissions, network, layout, formats and `shared`, one per line. So the code (by its
+SHA-256) and what it may do are both signed.
+
+- ModMelo's own plugins are signed by `build-plugins.mjs` with `scripts/plugins.key` (PKCS#8 PEM,
+  gitignored, kept only on the developer's computer: back it up; without it no plugin can be
+  signed, and a new key needs a new player). Shared plugins are signed by the sampl.cz service with
+  the community key (`SIGN_KEY_FILE`, /etc/modmelo-plugins-sign.key on the server) and are always
+  `shared`, which the player shows; an entry can never claim the other key.
+- The player (`EXT_KEYS`) imports and updates only an entry it verifies (`extPlugins.verified`);
+  a record that comes by sync without its code is downloaded again only with a valid signature
+  (`code`), else the user is asked to import it again. Plugins imported from the user's own files
+  are not signed and are marked as their own.
+- `plugin.json` `"permissions"`: `track` (`host.onTrack`), `video` (`host.video`), `fetch`
+  (`host.fetch`), `ticker` (`host.ticker`); `"network"`: host names the plugin's page may connect
+  to and load pictures from. They need api 6. The player refuses a function the plugin did not ask
+  for (`extPlugins.may`), and every plugin page gets a CSP of its own on top of the player's
+  (`srcdoc`): `default-src 'none'`, the runtime by its hash and the code as `blob:`, `connect-src`
+  and `img-src` only its `network` sites (else none). The list and the player show the permissions
+  in words (`ext.perm.*`), the player asks before importing a plugin that has any and again before
+  an update that asks for more (`allowPerms`).
+
 ## How a plugin runs
 
 - It runs in a window of its own (on Android over the player), or a visualizer as a panel of the

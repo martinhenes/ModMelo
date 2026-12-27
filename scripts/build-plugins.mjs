@@ -12,6 +12,14 @@
 // the service behind that page (sampl.cz: modmelo/plugins/upload/) serves this index.html with
 // them added, their cards where each section has <!--shared:<type>--> (keep the card markup of
 // cards() and its cardOf() in step) and their entries in the JSON.
+// Each entry is signed (ECDSA P-256, SHA-256) with the key in scripts/plugins.key, which stays on
+// the developer's computer (never on the server, never in git): the player has its public key
+// (EXT_KEYS in extplugins.js) and imports only a plugin whose entry it can verify, so a changed
+// list or plugin on the server is refused. What is signed: signedText() below, the same in the
+// player (extplugins.js) and in the shared plugins' service (validate.js on sampl.cz), which
+// signs the shared ones with a community key of its own.
+// A plugin's permissions (plugin.json "permissions": track, video, fetch, ticker; "network": the
+// sites its page may connect to) are in the signed entry; the player enforces them.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -33,6 +41,30 @@ const SECTIONS = [
   ['other', 'Other', 'Everything else.']
 ];
 const MIN_API = 4;
+const PERMISSIONS = ['track', 'video', 'fetch', 'ticker'];
+// what a plugin is allowed: in this order, one per line, so the player can check the same text
+export function signedText(p) {
+  return [
+    'modmelo-plugin/1',
+    p.id,
+    p.version,
+    p.type,
+    String(p.api),
+    p.sha256,
+    [...(p.permissions || [])].sort().join(','),
+    [...(p.network || [])].sort().join(','),
+    p.layout || '',
+    (p.formats || []).join(','),
+    p.shared ? 'shared' : ''
+  ].join('\n');
+}
+const keyFile = path.join(root, 'scripts/plugins.key');
+if (!fs.existsSync(keyFile)) {
+  console.error('scripts/plugins.key is missing: the list cannot be signed (the player would refuse every plugin)');
+  process.exit(1);
+}
+const signKey = crypto.createPrivateKey(fs.readFileSync(keyFile));
+const sign = (text) => crypto.sign('sha256', Buffer.from(text), { key: signKey, dsaEncoding: 'ieee-p1363' }).toString('base64');
 const apiSince = Object.fromEntries(
   [...(/const EXT_API_SINCE = \{([^}]*)\}/.exec(fs.readFileSync(path.join(root, 'src/renderer/extplugins.js'), 'utf8')) || [])[1].matchAll(/(\d+):\s*'([\d.]+)'/g)].map((m) => [Number(m[1]), m[2]])
 );
@@ -47,6 +79,9 @@ for (const id of fs.readdirSync(dir).sort()) {
   if (meta.id !== id) throw new Error(`${id}: id in plugin.json differs`);
   if (!(Number(meta.api) >= MIN_API)) throw new Error(`${id}: plugin.json needs "api": ${MIN_API} or more`);
   if (!apiSince[meta.api]) throw new Error(`${id}: api ${meta.api} is not in EXT_API_SINCE (src/renderer/extplugins.js)`);
+  for (const x of meta.permissions || []) if (!PERMISSIONS.includes(x)) throw new Error(`${id}: unknown permission "${x}" (${PERMISSIONS.join(', ')})`);
+  for (const h of meta.network || []) if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) throw new Error(`${id}: "network" takes host names such as sampl.cz, not "${h}"`);
+  if ((meta.permissions || meta.network) && meta.api < 6) throw new Error(`${id}: permissions need "api": 6`);
   fs.mkdirSync(path.join(out, id), { recursive: true });
   let code = '';
   if (meta.vendor) {
@@ -91,8 +126,19 @@ for (const id of fs.readdirSync(dir).sort()) {
   }
   const { vendor, main, screenshots, ...pub } = meta;
   // modmelo: the version of its API, for a player that does not know that API yet (its message)
-  list.push({ ...pub, modmelo: apiSince[meta.api], src: `${id}/plugin.js`, sha256, size: Buffer.byteLength(code), ...(shots.length ? { screenshots: shots } : {}) });
+  const entry = { ...pub, permissions: [...(meta.permissions || [])].sort(), network: [...(meta.network || [])].sort(), modmelo: apiSince[meta.api], src: `${id}/plugin.js`, sha256, size: Buffer.byteLength(code), ...(shots.length ? { screenshots: shots } : {}) };
+  entry.signer = 'modmelo';
+  entry.sig = sign(signedText(entry));
+  list.push(entry);
   console.log(`${id} ${meta.version}  ${sha256}  ${Buffer.byteLength(code)} B`);
+}
+
+// what a plugin may do, in words (the player says the same in its list)
+const PERM_WORDS = { track: 'see the song that plays', video: 'show a YouTube video', fetch: 'read web pages and feeds', ticker: 'run headlines in the top bar' };
+function permsText(p) {
+  const may = (p.permissions || []).map((x) => PERM_WORDS[x]);
+  if ((p.network || []).length) may.push(`connect to ${p.network.join(', ')}`);
+  return may.length ? `May ${may.join(', ')}.` : 'No access to the internet or to the song that plays.';
 }
 
 const cards = (type) => {
@@ -115,7 +161,7 @@ const cards = (type) => {
             .map((s, i) => `<img src="${esc(s.src)}" data-full="${esc(s.full || s.src)}" alt="${esc(s.alt)}" title="${esc(s.alt)}" loading="${i ? 'lazy' : 'eager'}"${i ? '' : ' class="on"'} />`)
             .join('')}${shots.length > 1 ? `<div class="dots">${shots.map((s, i) => `<button type="button" aria-label="${esc(s.alt || `Picture ${i + 1}`)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : ''}</div>`
         : '';
-      return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3>${text}<p class="needs">Needs ModMelo ${esc(p.modmelo)} or newer</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
+      return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3>${text}<p class="needs">Needs ModMelo ${esc(p.modmelo)} or newer</p><p class="perms">${esc(permsText(p))}</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
     })
     .join('\n');
 };
@@ -138,6 +184,7 @@ const html = `<!doctype html>
   .lead { color: var(--muted); margin: 0 0 30px; }
   h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 4px; }
   .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+  .perms { color: var(--muted); font-size: 12.5px; margin: 2px 0 0; }
   .plugin { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
   .plugin h3 { margin: 0 0 4px; font-size: 17px; }
   .plugin h3 span { color: var(--muted); font-size: 12.5px; font-weight: 500; font-family: ui-monospace, Menlo, monospace; }

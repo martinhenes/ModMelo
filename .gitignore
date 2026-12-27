@@ -31,3 +31,5 @@ scripts/mas.env
 # Never commit it; keep a backup: losing it means no more automatic updates.
 scripts/updater.key
 scripts/updater.key.pub
+scripts/plugins.key
+scripts/plugins-community.key

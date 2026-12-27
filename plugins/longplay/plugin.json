@@ -7,6 +7,14 @@
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
   "main": "main.js",
+  "permissions": [
+    "track",
+    "video"
+  ],
+  "network": [
+    "i.ytimg.com",
+    "sampl.cz"
+  ],
   "summary": {
     "en": "The game the music comes from, played on YouTube behind it: a longplay of Turrican 2 for Turrican 2.",
     "cs": "Hra, ze které hudba je, jako video z YouTube: k Turricanu 2 longplay Turricanu 2.",

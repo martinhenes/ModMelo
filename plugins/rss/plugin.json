@@ -7,6 +7,10 @@
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
   "main": "main.js",
+  "permissions": [
+    "fetch",
+    "ticker"
+  ],
   "summary": {
     "en": "Headlines of SLAY Radio, CSDb and feeds of your own running in the top bar and over full-screen visualizations.",
     "cs": "Titulky ze SLAY Radia, CSDb a vlastních kanálů běžící v horní liště i přes vizualizaci v celé obrazovce.",

@@ -61,6 +61,37 @@ const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // that API level yet.
 const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8', 6: '1.8.2' };
 const EXT_API = 6;
+// The keys a plugin's entry on the list is signed with (ECDSA P-256, SHA-256; the public half,
+// raw): ModMelo's own, whose private half stays on the developer's computer
+// (scripts/plugins.key, used by scripts/build-plugins.mjs), and the community key of the shared
+// plugins' service on sampl.cz, for the plugins it lists marked "shared". The player imports and
+// updates only a plugin whose entry it can verify, so a list or a plugin changed on the server is
+// refused. What is signed: extSignedText (the same in build-plugins.mjs and the service).
+const EXT_KEYS = {
+  modmelo: 'BDZKfcpb0UR4oCUmtEyDSQyDHwpoIevGb0s0L3C1U0+ezHOrr5yw506ISsN3hGvzF1He7nq+NcdlPgvEWI3z3KY=',
+  community: 'BANaSS7fRAw1ye4c9sKOoDhoOFVgJwSSWti1KKnnuYx58xWu8dVkmTVDu6mxAzdU+XowG5N8Vs6cunLkq1m2BcM='
+};
+// What a plugin may ask for (plugin.json "permissions"); "network" lists the sites its page may
+// connect to. A plugin gets none of it unless it asked, and its page gets a CSP that lets it
+// connect only to those sites (srcdoc)
+const EXT_PERMISSIONS = ['track', 'video', 'fetch', 'ticker'];
+const extHosts = (v) => (Array.isArray(v) ? v.map((h) => String(h).toLowerCase()).filter((h) => /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) : []).sort();
+const extPerms = (v) => (Array.isArray(v) ? v.map(String).filter((x) => EXT_PERMISSIONS.includes(x)) : []).sort();
+function extSignedText(p) {
+  return [
+    'modmelo-plugin/1',
+    p.id,
+    p.version,
+    p.type,
+    String(p.api),
+    p.sha256,
+    extPerms(p.permissions).join(','),
+    extHosts(p.network).join(','),
+    p.layout || '',
+    (p.formats || []).join(','),
+    p.shared ? 'shared' : ''
+  ].join('\n');
+}
 // The page with YouTube's player that a plugin's video plays in (host.video): YouTube plays an
 // embedded video only in a page with an address of its own, which neither the player's window
 // nor a plugin's sandboxed page has (and the sandbox would go on to any frame inside it). So the
@@ -255,6 +286,10 @@ const extPlugins = {
         layout: ['amiga', 'hifi'].includes(p.layout) ? p.layout : '',
         // shared on sampl.cz by its author (and looked at there), not one of ModMelo's own
         shared: p.shared === true,
+        permissions: extPerms(p.permissions),
+        network: extHosts(p.network),
+        signer: p.signer === 'community' ? 'community' : p.signer === 'modmelo' ? 'modmelo' : '',
+        sig: typeof p.sig === 'string' ? p.sig : '',
         src,
         sha256: p.sha256.toLowerCase()
       });
@@ -345,6 +380,11 @@ const extPlugins = {
     if (p.homepage) meta.push(`<a href="#" data-ext-web="${esc(p.homepage)}">${esc(T('ext.web'))}</a>`);
     const fmts = (rec && rec.formats) || p.formats || [];
     if (p.type === 'input' && fmts.length) meta.push(esc(T('ext.formats', { list: fmts.map((x) => x.toUpperCase()).join(', ') })));
+    // what it may do (an imported one: what it was allowed; else what the list says)
+    if (p.type !== 'theme') {
+      const words = this.permWords(rec || listed || p);
+      meta.push(esc(words.length ? T('ext.permsLine', { list: words.join(', ') }) : T('ext.permsNone')));
+    }
     if (rec && rec.local) meta.push(`<span class="ext-own-tag">${esc(T('ext.ownTag'))}</span>`);
     else if ((listed && listed.shared) || (rec && rec.shared)) meta.push(`<span class="ext-shared-tag">${esc(T('ext.sharedTag'))}</span>`);
     if (!(rec && rec.local) && p.gone) meta.push(esc(T('ext.notListed')));
@@ -452,6 +492,39 @@ const extPlugins = {
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
   },
 
+  // Is the entry signed by the key it should be (a shared one by the community key, the others by
+  // ModMelo's own)? Its fields as the list or the record has them
+  async verified(entry) {
+    try {
+      const want = entry.shared ? 'community' : 'modmelo';
+      if (!entry.sig || entry.signer !== want || !/^[0-9a-f]{64}$/.test(entry.sha256 || '')) return false;
+      this.keys ||= {};
+      this.keys[want] ||= crypto.subtle.importKey('raw', Uint8Array.from(atob(EXT_KEYS[want]), (c) => c.charCodeAt(0)), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+      const sig = Uint8Array.from(atob(entry.sig), (c) => c.charCodeAt(0));
+      return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await this.keys[want], sig, new TextEncoder().encode(extSignedText(entry)));
+    } catch {
+      return false;
+    }
+  },
+
+  // What a plugin may do, in words: a line for each
+  permWords(p) {
+    const out = extPerms(p && p.permissions).map((x) => T(`ext.perm.${x}`));
+    const hosts = extHosts(p && p.network);
+    if (hosts.length) out.push(T('ext.perm.network', { hosts: hosts.join(', ') }));
+    return out;
+  },
+
+  // Asked before a plugin that may do things comes in, or an update that may do more
+  async allowPerms(entry, old) {
+    const had = old ? new Set([...extPerms(old.permissions), ...extHosts(old.network).map((h) => `net:${h}`)]) : null;
+    const want = [...extPerms(entry.permissions), ...extHosts(entry.network).map((h) => `net:${h}`)];
+    if (!want.length) return true;
+    if (had && want.every((x) => had.has(x))) return true;
+    const words = this.permWords(entry).map((w) => `• ${w}`).join('\n');
+    return ask(T(had ? 'ext.askMore' : 'ext.askPerms', { name: entry.name, list: words }));
+  },
+
   async fetchCode(entry) {
     const code = await api.fetchText(entry.src);
     if ((await this.sha256(code)) !== entry.sha256) throw new Error(T('ext.badHash'));
@@ -466,6 +539,11 @@ const extPlugins = {
       toast(why, 'error');
       return;
     }
+    if (!(await this.verified(entry))) {
+      toast(T('ext.badSig'), 'error');
+      return;
+    }
+    if (!(await this.allowPerms(entry, update ? this.rec(id) : null))) return;
     this.busy = id;
     this.render();
     try {
@@ -482,6 +560,11 @@ const extPlugins = {
         formatName: entry.formatName,
         layout: entry.layout,
         shared: entry.shared,
+        api: entry.api,
+        permissions: entry.permissions,
+        network: entry.network,
+        signer: entry.signer,
+        sig: entry.sig,
         // an input plugin is on once imported: its files play at once; a theme too (the one
         // that was on goes off)
         enabled: old ? old.enabled : entry.type === 'input' || entry.type === 'theme',
@@ -569,6 +652,8 @@ const extPlugins = {
     const mainName = meta.main || (meta.type === 'theme' ? 'theme.css' : 'main.js');
     const main = pick(mainName);
     if (!main) return fail('ext.ownMissing', { file: mainName });
+    const own = { id, name: String(meta.name || id), permissions: extPerms(meta.permissions), network: extHosts(meta.network) };
+    if (!(await this.allowPerms(own, this.rec(id)))) return;
     let code = '';
     if (meta.vendor) {
       const lib = pick(meta.vendor);
@@ -610,6 +695,9 @@ const extPlugins = {
       formats: Array.isArray(meta.formats) ? meta.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
       formatName: meta.formatName ? String(meta.formatName) : '',
       layout: ['amiga', 'hifi'].includes(meta.layout) ? meta.layout : '',
+      api,
+      permissions: own.permissions,
+      network: own.network,
       enabled: old ? old.enabled : meta.type === 'input' || meta.type === 'theme',
       settings: old ? old.settings || {} : {}
     });
@@ -639,6 +727,9 @@ const extPlugins = {
     if (have) return have;
     const r = this.rec(id);
     if (!r) throw new Error('not imported');
+    // a record that came by sync is trusted only with its signature (the code is then checked
+    // against its SHA-256): one changed elsewhere cannot bring other code in
+    if (r.local || !(await this.verified({ ...r, id }))) throw new Error(T('ext.reimport'));
     const code = await this.fetchCode(r);
     localStorage.setItem(extCodeKey(id), code);
     return code;
@@ -686,7 +777,7 @@ const extPlugins = {
       const [code, bootJs] = await Promise.all([this.code(id), this.bootText()]);
       if (this.wins[key] !== p) return;
       p.code = code;
-      frame.srcdoc = this.srcdoc('background', bootJs);
+      frame.srcdoc = this.srcdoc('background', bootJs, id);
     } catch (err) {
       console.warn(`plugin ${id}: ${(err && err.message) || err}`);
       this.close(key, true);
@@ -842,7 +933,7 @@ const extPlugins = {
         if (gone) return;
         p.code = code;
         document.body.appendChild(frame);
-        frame.srcdoc = this.srcdoc('input', bootJs);
+        frame.srcdoc = this.srcdoc('input', bootJs, id);
       })
       .catch((err) => fail(String((err && err.message) || err)));
     return worker;
@@ -951,7 +1042,7 @@ const extPlugins = {
       const [code, bootJs] = await Promise.all([this.code(id), this.bootText()]);
       if (this.wins[key] !== p) return; // gone meanwhile
       p.code = code;
-      p.frame.srcdoc = this.srcdoc('view', bootJs);
+      p.frame.srcdoc = this.srcdoc('view', bootJs, id);
     } catch (err) {
       this.unmountPanel(p);
       box.textContent = String((err && err.message) || err);
@@ -1020,9 +1111,12 @@ const extPlugins = {
   // no origin may not load it from the player's address (Chromium's local network rules), and
   // the player's CSP lets this one inline script in by its hash (scripts/ext-boot-hash.mjs)
   async bootText() {
-    this.bootJs ||= fetch('ext-boot.js').then((r) => {
+    this.bootJs ||= fetch('ext-boot.js').then(async (r) => {
       if (!r.ok) throw new Error(`ext-boot.js: HTTP ${r.status}`);
-      return r.text();
+      const text = await r.text();
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+      this.bootHash = btoa(String.fromCharCode(...hash));
+      return text;
     });
     try {
       return await this.bootJs;
@@ -1034,10 +1128,15 @@ const extPlugins = {
 
   // The plugin's page: an iframe of no origin with the runtime; the plugin's code comes by
   // message once the runtime is there
-  srcdoc(mode, bootJs) {
+  srcdoc(mode, bootJs, id = '') {
     const th = this.theme();
+    // the page's own CSP, over the player's: it connects only to the sites the plugin named
+    // ("network"); no frames, no other scripts than the runtime and the plugin's code
+    const r = id ? this.rec(id) : null;
+    const sites = extHosts(r && r.network).map((h) => ` https://${h}`).join('');
+    const csp = `default-src 'none'; script-src 'sha256-${this.bootHash}' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:${sites}; media-src data: blob:; font-src data:; connect-src${sites || " 'none'"}; worker-src blob:`;
     const vars = `:root{--accent:${th.accent};--bg:${th.bg};--panel:${th.panel};--panel-2:${th.panel2};--line:${th.line};--line-2:${th.line2};--text:${th.text};--text-2:${th.text2};--text-3:${th.text3};--danger:${th.danger};--font:${th.font}}`;
-    return `<!DOCTYPE html><html lang="${esc(I18N.lang)}"><head><meta charset="utf-8"><style>${vars}${EXT_CSS}</style></head><body class="${mode}"><div id="mm-root"></div><script>${bootJs}</script></body></html>`;
+    return `<!DOCTYPE html><html lang="${esc(I18N.lang)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${esc(csp)}"><style>${vars}${EXT_CSS}</style></head><body class="${mode}"><div id="mm-root"></div><script>${bootJs}</script></body></html>`;
   },
 
   async open(id, mode, quiet = false) {
@@ -1065,7 +1164,7 @@ const extPlugins = {
       const [code, bootJs] = await Promise.all([this.code(id), this.bootText()]);
       if (this.wins[key] !== p) return false; // closed meanwhile
       p.code = code;
-      p.frame.srcdoc = this.srcdoc(mode, bootJs);
+      p.frame.srcdoc = this.srcdoc(mode, bootJs, id);
     } catch (err) {
       if (!quiet) toast(String((err && err.message) || err), 'error');
       this.close(key);
@@ -1205,13 +1304,15 @@ const extPlugins = {
       p.voicesSent = undefined;
       this.syncVoices();
     }
-    else if (d.type === 'track') {
+    else if (d.type === 'track' && this.may(p.id, 'track')) {
       p.track = !!d.on;
       p.trackSent = undefined;
       if (p.track) this.syncTrack(true);
-    } else if (d.type === 'video' && p.mode === 'view') this.video(p, d);
-    else if (d.type === 'fetch') this.fetchFor(p, d);
-    else if (d.type === 'ticker' && p.mode === 'background') extTicker.set(p.id, d.items, d);
+    } else if (d.type === 'video' && p.mode === 'view' && this.may(p.id, 'video')) this.video(p, d);
+    else if (d.type === 'fetch') {
+      if (this.may(p.id, 'fetch')) this.fetchFor(p, d);
+      else p.frame.contentWindow.postMessage({ mm: 1, type: 'fetched', rid: d.rid, ok: false, error: 'the plugin did not ask for "fetch"' }, '*');
+    } else if (d.type === 'ticker' && p.mode === 'background' && this.may(p.id, 'ticker')) extTicker.set(p.id, d.items, d);
     else if (d.type === 'activity' && p.panel) vizTools.poke(p.el);
     else if (d.type === 'escape' && p.panel && vizFull.el === p.el) vizFull.exit();
     else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
@@ -1353,6 +1454,12 @@ const extPlugins = {
     p.video = null;
   },
 
+  // Did the plugin ask for it (plugin.json "permissions", kept with its record)?
+  may(id, what) {
+    const r = this.rec(id);
+    return !!r && extPerms(r.permissions).includes(what);
+  },
+
   // The sound for a visualizer: a capture worklet on what plays, its port handed to the page
   async tap(p) {
     try {
@@ -1476,7 +1583,7 @@ const extPlugins = {
     this.untap(p);
     try {
       p.code = await this.code(p.id);
-      p.frame.srcdoc = this.srcdoc(p.mode, await this.bootText());
+      p.frame.srcdoc = this.srcdoc(p.mode, await this.bootText(), p.id);
     } catch {
       /* stays as it was */
     }
