@@ -93,6 +93,7 @@ I18N.add('el', {
   'song.original': 'πρωτότυπο: {name}',
   'song.siteName': 'Όνομα',
   'song.siteRemove': 'Αφαίρεση',
+  'song.siteMove': 'Σύρετε για αλλαγή σειράς',
   'song.siteErrName': "Δώσε ένα όνομα στο μέρος",
   'song.siteErrUrl': "Η διεύθυνση πρέπει να ξεκινά με https://",
   'song.siteErrSlot': "Βάλε {q}, {t} ή {a} στη διεύθυνση εκεί που μπαίνει το τραγούδι",

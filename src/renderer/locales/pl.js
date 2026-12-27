@@ -93,6 +93,7 @@ I18N.add('pl', {
   'song.original': 'oryginał: {name}',
   'song.siteName': 'Nazwa',
   'song.siteRemove': 'Usuń',
+  'song.siteMove': 'Przeciągnij, aby zmienić kolejność',
   'song.siteErrName': "Nadaj miejscu nazwę",
   'song.siteErrUrl': "Adres musi zaczynać się od https://",
   'song.siteErrSlot': "Wstaw {q}, {t} lub {a} w adresie tam, gdzie ma być utwór",

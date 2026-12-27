@@ -89,6 +89,7 @@ I18N.add('cs', {
   'song.original': 'originál: {name}',
   'song.siteName': 'Název',
   'song.siteRemove': 'Odebrat',
+  'song.siteMove': 'Tažením změníš pořadí',
   'song.siteErrName': "Pojmenuj místo hledání",
   'song.siteErrUrl': "Adresa musí začínat https://",
   'song.siteErrSlot': "Do adresy dej {q}, {t} nebo {a} tam, kam patří skladba",

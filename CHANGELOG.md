@@ -10,6 +10,7 @@
   or keeps its size and scrolls: choose in the full-screen settings (the gear), under Long title.
 - **Android Auto: your playlists.** The car has a Playlists folder with the current playlist, the saved ones, the
   offline songs and the online playlists. A song picked there plays and the rest of its list follows.
+- **Search places in your order.** Drag a place by its handle in Settings; the song's menu lists them that way.
 
 ### Changed
 
@@ -23,6 +24,7 @@
 ### Fixed
 
 - **Plugins on Windows.** Visualizers, players of new formats and the RSS Ticker did not start in 1.8.2 for Windows.
+- **RSS Ticker stood still on some computers.** The headlines now run with the system's animations turned off too.
 - **The little characters in full screen.** The running soldier, the chomper with its ghosts and the lemmings run
   along the bottom edge of the screen over a full-screen visualization, not above it where the player bar was.
 

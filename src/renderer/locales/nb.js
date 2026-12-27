@@ -93,6 +93,7 @@ I18N.add('nb', {
   'song.original': 'original av {name}',
   'song.siteName': 'Navn',
   'song.siteRemove': 'Fjern',
+  'song.siteMove': 'Dra for å endre rekkefølgen',
   'song.siteErrName': "Gi stedet et navn",
   'song.siteErrUrl': "Adressen må begynne med https://",
   'song.siteErrSlot': "Sett {q}, {t} eller {a} i adressen der sangen skal stå",

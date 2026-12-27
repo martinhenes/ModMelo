@@ -6194,7 +6194,8 @@ function openSearchSettings() {
 }
 
 // Settings → General: the search places (name + URL with {q}, {t} or {a}); empty or broken rows are left
-// out when saved, and Reset brings back YouTube, Google and DuckDuckGo
+// out when saved, and Reset brings back YouTube, Google and DuckDuckGo. The handle in front of a
+// row drags it to another place (or the arrow keys on it); the song menu lists them in that order
 const searchSitesView = {
   init() {
     const box = $('#searchSites');
@@ -6205,6 +6206,7 @@ const searchSitesView = {
       rm.closest('.ss-row').remove();
       this.save();
     });
+    this.bindDrag(box);
     $('#searchSitesAdd').addEventListener('click', () => {
       box.insertAdjacentHTML('beforeend', this.row({ name: '', url: 'https://' }));
       box.lastElementChild.querySelector('input').focus();
@@ -6214,6 +6216,74 @@ const searchSitesView = {
       this.render();
     });
     this.render();
+  },
+
+  // The row follows the pointer and the others make room; it moves in the page only when dropped
+  // (a finger's events stop when its element is taken out of the page)
+  bindDrag(box) {
+    let d = null;
+    const move = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const dy = Math.min(d.max, Math.max(d.min, e.clientY - d.y0 + d.sc.scrollTop - d.top0));
+      d.row.style.transform = `translateY(${dy}px)`;
+      const mid = d.mids[d.from] + dy;
+      d.to = d.mids.filter((m, i) => i !== d.from && (i < d.from ? m < mid : m <= mid)).length;
+      d.rows.forEach((r, i) => {
+        if (i === d.from) return;
+        const by = i > d.from && i <= d.to ? -d.step : i < d.from && i >= d.to ? d.step : 0;
+        r.style.transform = by ? `translateY(${by}px)` : '';
+      });
+    };
+    const end = (e, drop) => {
+      if (!d || (e && e.pointerId !== d.id)) return;
+      const { rows, row, from, to } = d;
+      d = null;
+      box.classList.remove('sorting');
+      row.classList.remove('dragging');
+      for (const r of rows) r.style.transform = '';
+      if (!drop || to === from) return;
+      rows[to][to > from ? 'after' : 'before'](row);
+      this.save();
+    };
+    box.addEventListener('pointerdown', (e) => {
+      const h = e.target.closest('.ss-grip');
+      if (!h || d || e.button !== 0) return;
+      e.preventDefault(); // no text selection
+      if (document.activeElement && box.contains(document.activeElement)) document.activeElement.blur(); // its change is saved
+      const row = h.closest('.ss-row');
+      const rows = [...box.querySelectorAll('.ss-row')];
+      const rects = rows.map((r) => r.getBoundingClientRect());
+      const from = rows.indexOf(row);
+      let sc = box.parentElement;
+      while (sc && sc !== document.documentElement && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      sc ||= document.documentElement;
+      d = {
+        id: e.pointerId, row, rows, from, to: from, y0: e.clientY, sc, top0: sc.scrollTop,
+        mids: rects.map((r) => r.top + r.height / 2),
+        step: rects[from].height + (parseFloat(getComputedStyle(box).rowGap) || 0),
+        min: rects[0].top - rects[from].top,
+        max: rects[rects.length - 1].bottom - rects[from].bottom
+      };
+      h.setPointerCapture(e.pointerId);
+      box.classList.add('sorting');
+      row.classList.add('dragging');
+    });
+    box.addEventListener('pointermove', move);
+    box.addEventListener('pointerup', (e) => end(e, true));
+    box.addEventListener('pointercancel', (e) => end(e, false));
+    box.addEventListener('keydown', (e) => {
+      const h = e.target.closest('.ss-grip');
+      if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      e.stopPropagation(); // not the volume
+      const row = h.closest('.ss-row');
+      const up = e.key === 'ArrowUp';
+      const other = up ? row.previousElementSibling : row.nextElementSibling;
+      if (!other || d) return;
+      other[up ? 'before' : 'after'](row);
+      h.focus();
+      this.save();
+    });
   },
 
   // What is wrong with a row: null when it is fine (or still empty), else the message and the field
@@ -6227,6 +6297,7 @@ const searchSitesView = {
 
   row(s) {
     return `<div class="ss-row">
+      <button type="button" class="ss-grip" title="${esc(T('song.siteMove'))}" aria-label="${esc(T('song.siteMove'))}"><svg><use href="#i-grip"/></svg></button>
       <input class="ss-name" type="text" value="${esc(s.name)}" placeholder="${esc(T('song.siteName'))}" spellcheck="false">
       <input class="ss-url mono" type="url" value="${esc(s.url)}" placeholder="https://…?q={q}" spellcheck="false">
       <button type="button" class="icon-btn danger" data-rm title="${esc(T('song.siteRemove'))}" aria-label="${esc(T('song.siteRemove'))}"><svg><use href="#i-x"/></svg></button>

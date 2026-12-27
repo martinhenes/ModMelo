@@ -137,7 +137,9 @@ symbol .f { fill: currentColor; stroke: none; }
 }
 .no-drag { -webkit-app-region: no-drag; }
 /* Headlines of a plugin (extTicker): between the title and the search, running from right to
-   left; still under the mouse; over a full-screen visualization at the top of the screen */
+   left; still under the mouse; over a full-screen visualization at the top of the screen. It
+   runs with the system's animations off too (Windows: Animation effects): standing still it
+   looked broken, and the user turned the headlines on themself */
 .ext-ticker {
   flex: 1 1 0;
   min-width: 0;
@@ -168,10 +170,6 @@ body.has-ticker .topbar .tb-title { flex: 0 1 auto; max-width: 30%; }
 /* no room in a narrow window, the mini player and the thin bar */
 @media (max-width: 640px) { .ext-ticker:not(.full) { display: none; } }
 body.mini .ext-ticker:not(.full), body.strip .ext-ticker:not(.full) { display: none; }
-@media (prefers-reduced-motion: reduce) {
-  .tk-track { animation: none; }
-  .ext-ticker { overflow-x: auto; scrollbar-width: none; }
-}
 .tb-title {
   font-weight: 650;
   font-size: 13px;
@@ -866,7 +864,16 @@ body.viz-full-on .toasts { z-index: 9030; }
 .set-row.flash { animation: row-flash 1.6s ease-out; border-radius: 8px; }
 @keyframes row-flash { 0%, 30% { background: color-mix(in srgb, var(--accent) 18%, transparent); } 100% { background: transparent; } }
 .search-sites { display: flex; flex-direction: column; gap: 6px; }
-.ss-row { display: grid; grid-template-columns: minmax(90px, 26%) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.ss-row { display: grid; grid-template-columns: auto minmax(90px, 26%) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+/* the handle a row is dragged by to another place (searchSitesView.bindDrag) */
+.ss-grip { display: grid; place-items: center; width: 28px; height: 34px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--text-3); cursor: grab; touch-action: none; }
+.ss-grip svg { width: 16px; height: 16px; pointer-events: none; }
+.ss-grip:hover, .ss-row.dragging .ss-grip { color: var(--text); }
+.search-sites.sorting { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.search-sites.sorting .ss-grip { cursor: grabbing; }
+.search-sites.sorting .ss-row:not(.dragging) { transition: transform .15s; }
+.search-sites.sorting .ss-tip { visibility: hidden; }
+.ss-row.dragging { z-index: 2; border-radius: 8px; background: var(--panel-2); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 .ss-row input {
   min-width: 0;
   padding: 7px 9px;
@@ -900,7 +907,7 @@ body.viz-full-on .toasts { z-index: 9030; }
   visibility: hidden;
 }
 .ss-tip::before { content: ''; position: absolute; top: -5px; left: 16px; border: 5px solid transparent; border-top: 0; border-bottom-color: var(--danger, #e5484d); }
-.ss-row.bad-name .ss-tip { left: 0; }
+.ss-row.bad-name .ss-tip { left: 34px; }
 .ss-row.bad.tip-now .ss-tip, .ss-row.bad:hover .ss-tip, .ss-row.bad:focus-within .ss-tip { opacity: 1; transform: none; visibility: visible; }
 .ss-actions { display: flex; align-items: center; gap: 12px; }
 /* Now Playing: listeners' rating and reviews of an archive song (rateView) */

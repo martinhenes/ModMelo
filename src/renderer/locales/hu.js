@@ -93,6 +93,7 @@ I18N.add('hu', {
   'song.original': 'eredeti: {name}',
   'song.siteName': 'Név',
   'song.siteRemove': 'Eltávolítás',
+  'song.siteMove': 'Húzd a sorrend módosításához',
   'song.siteErrName': "Adj nevet a helynek",
   'song.siteErrUrl': "A címnek https:// kezdetűnek kell lennie",
   'song.siteErrSlot': "Írd a címbe a {q}, {t} vagy {a} jelet oda, ahová a dal kerül",
