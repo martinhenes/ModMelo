@@ -415,17 +415,23 @@
           return;
         }
         // the search words, to change
-        const row = document.createElement('form');
+        // no <form>: a sandboxed page without allow-forms never sends one (no submit event)
+        const row = document.createElement('div');
         row.className = 'lp-q';
         const inp = document.createElement('input');
         inp.value = query(g, S);
         inp.setAttribute('aria-label', T('Search words', 'Hledaná slova'));
         const go = document.createElement('button');
-        go.type = 'submit';
+        go.type = 'button';
         go.textContent = T('Search', 'Hledat');
         row.append(inp, go);
-        row.onsubmit = (e) => {
-          e.preventDefault();
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            go.click();
+          }
+        });
+        go.onclick = () => {
           const v = inp.value.trim();
           const queries = Object.assign({}, S.queries);
           if (v && v !== query(g, Object.assign({}, S, { queries: {} }))) queries[g.game] = v;

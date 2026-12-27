@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-BWP9WBh0he/DgwrkVPDhFPDuaawy7s5EGEzFi1+P0tc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-ip2J+gUYW+ieLiiIIQKEvaVMuAPExNRw9ROSyvDiZKc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
   <title>ModMelo</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -88,6 +88,9 @@
         <svg><use href="#i-home"/></svg>
       </button>
       <div class="tb-title" id="viewTitle"><span data-i18n="nav.now">Now playing</span></div>
+      <!-- Headlines of a plugin (host.ticker, extTicker in extplugins.js); over a full-screen
+           visualization it moves to the top of the screen -->
+      <div class="ext-ticker no-drag hidden" id="extTicker" role="marquee"><div class="tk-track"></div></div>
       <button class="tb-btn no-drag hidden" id="btnVizPanels" title="Choose panels" data-i18n-title="tip.vizPanels">
         <svg><use href="#i-sliders"/></svg>
       </button>

@@ -136,6 +136,42 @@ symbol .f { fill: currentColor; stroke: none; }
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + 6px);
 }
 .no-drag { -webkit-app-region: no-drag; }
+/* Headlines of a plugin (extTicker): between the title and the search, running from right to
+   left; still under the mouse; over a full-screen visualization at the top of the screen */
+.ext-ticker {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+  mask: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+}
+body.has-ticker .topbar .tb-title { flex: 0 1 auto; max-width: 30%; }
+.tk-track { display: inline-flex; height: 100%; align-items: center; white-space: nowrap; animation: tk-run var(--tk-dur, 60s) linear infinite; will-change: transform; }
+.ext-ticker:hover .tk-track { animation-play-state: paused; }
+@keyframes tk-run { from { transform: translateX(0); } to { transform: translateX(calc(-1 * var(--tk-w, 50%))); } }
+.tk-copy { display: inline-flex; align-items: center; }
+.tk-item { display: inline-flex; align-items: baseline; gap: 7px; padding: 0 18px 0 0; font-size: 12px; color: var(--text-2); cursor: default; }
+.tk-item::before { content: "•"; color: var(--text-3); padding-right: 12px; }
+.tk-item[data-url] { cursor: pointer; }
+.tk-item[data-url]:hover .tk-text { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.tk-src { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+.ext-ticker.full {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 9006; height: 30px; border: 0; border-radius: 0;
+  background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.ext-ticker.full .tk-item { font-size: 13px; color: rgba(255, 255, 255, .82); }
+.ext-ticker.full .tk-item[data-url]:hover .tk-text { color: #fff; }
+/* no room in a narrow window, the mini player and the thin bar */
+@media (max-width: 640px) { .ext-ticker:not(.full) { display: none; } }
+body.mini .ext-ticker:not(.full), body.strip .ext-ticker:not(.full) { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tk-track { animation: none; }
+  .ext-ticker { overflow-x: auto; scrollbar-width: none; }
+}
 .tb-title {
   font-weight: 650;
   font-size: 13px;

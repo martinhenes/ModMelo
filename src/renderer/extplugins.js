@@ -50,8 +50,10 @@ const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // ModMelo it works in. 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js); 3: the
 // voices of chip music for visualizers (host.onVoices, syncVoices); 4: plugins on Windows (the
 // runtime was blocked there up to 1.7.6); 5: the voices of tracker modules too (kind 'mod',
-// modVoices in renderer.js); 6: the song that plays (host.onTrack, syncTrack) and a video from
-// YouTube over the plugin's view (host.video, the page of sampl.cz/modmelo/yt). A release that
+// modVoices in renderer.js); 6: the song that plays (host.onTrack, syncTrack), a video from
+// YouTube over the plugin's view (host.video, the page of sampl.cz/modmelo/yt), and plugins of
+// the type "other" running in the background (run(host)) with host.fetch (a text from the web,
+// fetched by the player) and host.ticker (headlines running in the top bar, extTicker). A release that
 // changes something a plugin relies on,
 // a fix included, adds a level here. A plugin of a newer API stays on the list but is not
 // imported (ext.needs). scripts/build-plugins.mjs reads this table: the plugin page shows the
@@ -65,6 +67,92 @@ const EXT_API = 6;
 // player puts this page over the plugin's frame itself and passes the plugin's commands on.
 const EXT_VIDEO_PAGE = 'https://sampl.cz/modmelo/yt/embed.html';
 const EXT_VIDEO_ORIGIN = new URL(EXT_VIDEO_PAGE).origin;
+// An address of this computer or of its network: never fetched for a plugin (host.fetch)
+function extPrivateHost(host) {
+  const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || /\.(localhost|local|internal|lan|home|arpa)$/.test(h) || (!h.includes('.') && !h.includes(':'))) return true;
+  if (/^(127|10|0)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+  if (h.includes(':') && (h === '::1' || h === '::' || /^(fc|fd|fe8|fe9|fea|feb)/.test(h) || /^::ffff:/.test(h))) return true;
+  return false;
+}
+
+// Headlines from a plugin (host.ticker), running in the top bar, and over a full-screen
+// visualization at the top of the screen (vizFull calls place). One plugin's at a time.
+const extTicker = {
+  owner: '',
+  items: [],
+  speed: 60,
+  el: null,
+  bind() {
+    if (this.el) return this.el;
+    this.el = document.getElementById('extTicker');
+    if (!this.el) return null;
+    this.el.addEventListener('click', (e) => {
+      const it = e.target.closest('[data-url]');
+      if (it) extOpenUrl(it.dataset.url);
+    });
+    window.addEventListener('resize', () => this.measure());
+    return this.el;
+  },
+  set(id, items, o = {}) {
+    const clean = (Array.isArray(items) ? items : [])
+      .slice(0, 200)
+      .map((x) => ({
+        text: String((x && x.text) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+        source: String((x && x.source) || '').trim().slice(0, 40),
+        url: x && /^https?:\/\//i.test(String(x.url || '')) ? String(x.url).slice(0, 2000) : ''
+      }))
+      .filter((x) => x.text);
+    if (!clean.length) return this.drop(id);
+    this.owner = id;
+    this.items = clean;
+    this.speed = Math.min(300, Math.max(15, Number(o.speed) || 60));
+    this.render();
+  },
+  drop(id) {
+    if (this.owner !== id) return;
+    this.owner = '';
+    this.items = [];
+    this.render();
+  },
+  render() {
+    const el = this.bind();
+    if (!el) return;
+    el.classList.toggle('hidden', !this.items.length);
+    document.body.classList.toggle('has-ticker', !!this.items.length);
+    const row = this.items
+      .map((x) => `<span class="tk-item"${x.url ? ` data-url="${esc(x.url)}" title="${esc(x.url)}"` : ''}>${x.source ? `<span class="tk-src">${esc(x.source)}</span>` : ''}<span class="tk-text">${esc(x.text)}</span></span>`)
+      .join('');
+    // twice, so the end runs straight into the start
+    el.querySelector('.tk-track').innerHTML = `<span class="tk-copy">${row}</span><span class="tk-copy" aria-hidden="true">${row}</span>`;
+    this.place();
+  },
+  measure() {
+    const el = this.el;
+    if (!el || !this.items.length) return;
+    requestAnimationFrame(() => {
+      const copy = el.querySelector('.tk-copy');
+      const w = copy ? copy.offsetWidth : 0;
+      el.style.setProperty('--tk-w', `${w}px`);
+      el.style.setProperty('--tk-dur', `${Math.max(8, w / this.speed)}s`);
+    });
+  },
+  // in the top bar, or at the top of the screen over a full-screen visualization (moved, so a
+  // theme's glass on the top bar does not hold it inside)
+  place() {
+    const el = this.bind();
+    if (!el) return;
+    const full = typeof vizFull !== 'undefined' && !!vizFull.el;
+    el.classList.toggle('full', full);
+    if (full && el.parentNode !== document.body) document.body.appendChild(el);
+    else if (!full) {
+      const title = document.getElementById('viewTitle');
+      if (title && el.previousElementSibling !== title) title.after(el);
+    }
+    this.measure();
+  }
+};
+
 const extCodeKey = (id) => `modmelo.ext.${id}`;
 const EXT_ICON_GEAR =
   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -345,7 +433,10 @@ const extPlugins = {
     });
     // the visualizers that were on: their windows again
     setTimeout(() => {
-      for (const [id, r] of Object.entries(this.installed())) if (r.enabled && r.type === 'visualizer') this.openView(id, true);
+      for (const [id, r] of Object.entries(this.installed())) {
+        if (r.enabled && r.type === 'visualizer') this.openView(id, true);
+        if (r.enabled && r.type === 'other') this.startBg(id);
+      }
     }, 1500);
   },
 
@@ -566,6 +657,65 @@ const extPlugins = {
     if (r.type === 'visualizer') {
       if (on) this.openView(id);
       else this.close(`view:${id}`, true);
+    }
+    if (r.type === 'other') {
+      if (on) this.startBg(id);
+      else this.close(`bg:${id}`, true);
+    }
+  },
+
+  // ------------------------------------------------------------------ in the background (API 6)
+  // A plugin of the type "other" that is on: its page runs hidden (run(host)) as long as it is
+  // on, from the player's start; what it shows, it shows through the player (host.ticker)
+  async startBg(id) {
+    const key = `bg:${id}`;
+    if (this.wins[key] || !this.rec(id)) return;
+    const frame = document.createElement('iframe');
+    frame.className = 'ext-bg';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-10px;top:-10px;visibility:hidden';
+    const p = { key, id, mode: 'background', bg: true, frame };
+    p.listener = (e) => this.onMessage(p, e);
+    window.addEventListener('message', p.listener);
+    this.wins[key] = p;
+    this.watch();
+    document.body.appendChild(frame);
+    try {
+      const [code, bootJs] = await Promise.all([this.code(id), this.bootText()]);
+      if (this.wins[key] !== p) return;
+      p.code = code;
+      frame.srcdoc = this.srcdoc('background', bootJs);
+    } catch (err) {
+      console.warn(`plugin ${id}: ${(err && err.message) || err}`);
+      this.close(key, true);
+    }
+  },
+
+  // A text from the web for a plugin (host.fetch): fetched by the player, so a site that does not
+  // allow pages of other addresses (CORS) can be read too. Only GET of http(s), never an address
+  // of this computer or its network, at most 2 MB, four at a time (more wait)
+  async fetchFor(p, d) {
+    const reply = (m) => p.frame && p.frame.contentWindow && p.frame.contentWindow.postMessage({ mm: 1, type: 'fetched', rid: d.rid, ...m }, '*');
+    let u;
+    try {
+      u = new URL(String(d.url || ''));
+    } catch {
+      return reply({ ok: false, error: 'bad address' });
+    }
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password || extPrivateHost(u.hostname)) return reply({ ok: false, error: 'address not allowed' });
+    // more wait their turn
+    while ((p.fetching || 0) >= 4) await new Promise((r) => setTimeout(r, 150));
+    if (!p.frame) return;
+    p.fetching = (p.fetching || 0) + 1;
+    try {
+      const text = await Promise.race([api.fetchText(u.href), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 20000))]);
+      reply({ ok: true, text: String(text).slice(0, 2e6) });
+    } catch (err) {
+      reply({ ok: false, error: String((err && err.message) || err).slice(0, 200) });
+    } finally {
+      p.fetching--;
     }
   },
 
@@ -1060,6 +1210,8 @@ const extPlugins = {
       p.trackSent = undefined;
       if (p.track) this.syncTrack(true);
     } else if (d.type === 'video' && p.mode === 'view') this.video(p, d);
+    else if (d.type === 'fetch') this.fetchFor(p, d);
+    else if (d.type === 'ticker' && p.mode === 'background') extTicker.set(p.id, d.items, d);
     else if (d.type === 'activity' && p.panel) vizTools.poke(p.el);
     else if (d.type === 'escape' && p.panel && vizFull.el === p.el) vizFull.exit();
     else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
@@ -1296,6 +1448,7 @@ const extPlugins = {
     if (p.listener) window.removeEventListener('message', p.listener);
     const { [p.key]: _gone, ...rest } = this.wins;
     this.wins = rest;
+    if (p.bg) return extTicker.drop(p.id);
     if (p.panel) return;
     if (p.mode === 'view' && !keepOn && !this.quitting) this.off(p.id);
     if (p.mode === 'view') this.syncPanels();
@@ -1311,6 +1464,7 @@ const extPlugins = {
 
   shut(p) {
     this.videoDrop(p);
+    if (p.bg && p.frame) p.frame.remove();
     if (p.panel && p.frame) p.frame.remove();
     if (p.overlay) p.overlay.remove();
     if (p.w && !p.w.closed) p.w.close();

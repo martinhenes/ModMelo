@@ -92,8 +92,8 @@ ModMelo.register({
 `host`: `id`, `mode` (`view` | `settings`), `lang`, `theme` (the player's colours: accent, bg,
 panel, line, text, …), `appVersion`, `root`, `settings` (a copy), `set(patch)`,
 `onSettings(fn)` (returns a function that stops it), `openSettings()`, `audio`, `t({ en, cs })`,
-`ui.form(root, fields)`, `onVoices(fn)` (API 3, below), `onTrack(fn)`, `track` and `video` (API 6,
-below).
+`ui.form(root, fields)`, `onVoices(fn)` (API 3, below), `onTrack(fn)`, `track`, `video`, `fetch(url)`
+and `ticker` (API 6, below).
 
 ### API levels: the oldest ModMelo a plugin works in
 
@@ -107,7 +107,7 @@ are `EXT_API_SINCE` in `src/renderer/extplugins.js`:
 | 3 | 1.7.6 | `host.onVoices`, the voices of chip music |
 | 4 | 1.7.7 | plugins on Windows (the runtime was blocked there before) |
 | 5 | 1.7.8 | the voices of tracker modules too (`kind: 'mod'`) |
-| 6 | 1.8.2 | the song that plays (`host.onTrack`) and a YouTube video over the view (`host.video`) |
+| 6 | 1.8.2 | the song that plays (`host.onTrack`), a YouTube video over the view (`host.video`), plugins of the type other in the background (`run`, `host.fetch`, `host.ticker`) |
 
 A player imports only plugins of its own level or lower; one of a higher level stays on the
 list with "Needs ModMelo 1.7.7 or newer" (the build adds that version to the list as `modmelo`,
@@ -144,6 +144,31 @@ commands and events on (the CSP's `frame-src` allows sampl.cz). Nothing can be d
 video (YouTube's rules); the view shows again when it is hidden. A search for videos is
 `https://sampl.cz/modmelo/yt/api/search?q=…` (the key stays on the server; each search is kept
 for everyone), as the `longplay` plugin does.
+
+### In the background, a text from the web, a ticker (API 6)
+
+A plugin of the type `other` gives `run(host)` instead of `view`: while it is on (its switch on the
+plugin list, and from the player's start) its page runs hidden (`extPlugins.startBg`, the key
+`bg:<id>`); its settings window is as any other's.
+
+`host.fetch(url)` is a promise of a text from the web that the player fetches for the plugin
+(`extPlugins.fetchFor`), so a site that sends no CORS headers can be read too: only GET of http(s),
+never an address of this computer or its network (`extPrivateHost`: localhost, 127/8, 10/8,
+172.16/12, 192.168/16, 169.254/16, 100.64/10, .local and IPv6 local addresses), at most 2 MB, four
+at a time (more wait). On the web version the player's own fetch goes through the sampl.cz proxy,
+which only knows its list of archives and radios, so other sites fail there.
+
+`host.ticker.set([{ text, source, url }], { speed })` runs headlines in the top bar between the
+title and the search (`extTicker`, `#extTicker` in index.html), from right to left at `speed`
+pixels a second (15–300), still under the mouse; a click on one opens its `url`. Over a
+full-screen visualization the player moves it to the top of the screen (`extTicker.place`, called
+by `vizFull.overlay`), as a theme's glass on the top bar (backdrop-filter) would hold a fixed
+element inside it. It is not shown in a window narrower than 640 px, in the mini player or the
+thin bar; with reduced motion it stands and can be scrolled. `host.ticker.clear()` takes it away,
+and so does the plugin going off. One plugin's ticker at a time (the last one that set it).
+
+A plugin's page is sandboxed without `allow-forms`: a `<form>` there is never sent and gets no
+`submit` event, so a plugin listens to its button and the Enter key instead.
 
 ### The voices of chip music (API 3)
 
@@ -253,6 +278,14 @@ Output plugins need a part of the API of their own.
   next tune of the same game keeps the video; a video that may not be embedded makes way for the
   next one. The settings window lists the videos found (cached on the server, so free), to pick
   one for the game, and the search words, kept per game.
+- `rss` (RSS Ticker): a plugin of the type other (API 6) with a ticker of RSS and Atom feeds:
+  SLAY Radio's news, coming live shows and show archive, and CSDb's scene news, latest releases
+  (feedburner) and additions, upcoming events, forum and comments, each a toggle, and feeds of the
+  user's own. `parse` reads RSS (`item`) and Atom (`entry`), titles as text (entities read twice,
+  as CSDb escapes them twice); an address that is a web page gives the feeds it names
+  (`<link rel="alternate">`, else links that look like feeds), offered to add. Each feed's newest
+  items no older than the set days (items without a date always), then the feeds take turns; read
+  again every 5–60 minutes, a feed that fails keeps its last items.
 - `spaceart` (Space Art): a theme of CSS only, a dark starry sky behind the whole player. It is
   drawn on four fixed layers under everything (`z-index: -1`, so the page's own colour goes on
   `html` and `body` is transparent): the nebula's colours as soft radial gradients

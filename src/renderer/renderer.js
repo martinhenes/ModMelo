@@ -8789,6 +8789,7 @@ const vizFull = {
   // what goes over the full-screen panel (settings.vizOverlay): modern, classic or none
   overlay() {
     const v = this.el ? state.settings.vizOverlay || 'modern' : '';
+    extTicker.place();
     document.body.classList.toggle('viz-full-modern', v === 'modern');
     document.body.classList.toggle('viz-full-classic', v === 'classic');
     vizInfo.on = v === 'modern';

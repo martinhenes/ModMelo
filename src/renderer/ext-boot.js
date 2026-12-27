@@ -6,10 +6,13 @@
   Messages to the player: hello, ready, set { patch }, openSettings, error { message },
     activity (the mouse moved or a finger touched, now and then), escape (the Escape key),
     track { on } (API 6: the song that plays, from now on or no more),
+    fetch { rid, url } (API 6: a text from the web, fetched by the player),
+    ticker { items, speed } (API 6: headlines in the player's top bar; a plugin of the type other),
     video { cmd: load (id, start) | play | pause | seek (at) | loop (on) | hide } (API 6)
   Messages from the player: init { boot, code }, settings { settings }, audio { port },
     cursor { hide } (the pointer over this page, hidden over a full-screen panel),
-    track { track } (API 6), video { ev: ready | state | time | error, state, at, length, code, id }
+    track { track } (API 6), video { ev: ready | state | time | error, state, at, length, code, id },
+    fetched { rid, ok, text, error } (API 6)
 */
 (function () {
   let B = null; // what the player gives: id, mode, lang, theme, settings, sampleRate, strings, app
@@ -19,6 +22,8 @@
   const trackSubs = new Set(); // host.onTrack
   const videoSubs = new Set(); // host.video.on
   let track; // undefined until the player says, then the song or null
+  const fetches = new Map(); // host.fetch: rid → { ok, no }
+  let rid = 0;
   let settings = {};
   let def = null;
   let audio = null;
@@ -123,6 +128,13 @@
       track = d.track || null;
       for (const f of trackSubs) {
         try { f(track); } catch (e) { console.error(e); }
+      }
+    } else if (d.type === 'fetched') {
+      const f = fetches.get(d.rid);
+      if (f) {
+        fetches.delete(d.rid);
+        if (d.ok) f.ok(String(d.text || ''));
+        else f.no(new Error(d.error || 'fetch failed'));
       }
     } else if (d.type === 'video') {
       const ev = Object.assign({}, d);
@@ -299,6 +311,23 @@
       hide() { post('video', { cmd: 'hide' }); },
       on(f) { videoSubs.add(f); return () => videoSubs.delete(f); }
     },
+    // A text from the web, fetched by the player (API 6): also from a site that does not allow
+    // pages of other addresses (CORS). Only http(s) and never an address of this computer or its
+    // network. A promise of the text.
+    fetch(url) {
+      return new Promise((ok, no) => {
+        const id = ++rid;
+        fetches.set(id, { ok, no });
+        post('fetch', { rid: id, url: String(url || '') });
+      });
+    },
+    // Headlines running in the player's top bar, and at the top of a full-screen visualization
+    // (API 6, a plugin of the type "other", from run): set([{ text, source, url }], { speed }),
+    // speed in pixels a second; clear() takes them away. A click on one opens its url.
+    ticker: {
+      set(items, o) { post('ticker', { items: Array.isArray(items) ? items : [], speed: o && o.speed }); },
+      clear() { post('ticker', { items: [] }); }
+    },
     t: txt,
     ui: { form }
   };
@@ -313,6 +342,9 @@
         if (B.mode === 'settings') {
           if (typeof d.settings === 'function') d.settings(host);
           else if (Array.isArray(d.settings)) form(root, d.settings);
+        } else if (B.mode === 'background') {
+          // a plugin of the type "other": runs as long as it is on (API 6)
+          if (typeof d.run === 'function') d.run(host);
         } else if (B.mode === 'input') {
           if (!d.input || typeof d.input.open !== 'function') throw new Error('not an input plugin');
         } else if (typeof d.view === 'function') d.view(host);
