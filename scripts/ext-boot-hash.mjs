@@ -9,7 +9,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 export function fixBootHash(dir) {
-  const boot = fs.readFileSync(path.join(dir, 'ext-boot.js'), 'utf8').replace(/\r\n?/g, '\n');
+  const bootFile = path.join(dir, 'ext-boot.js');
+  const raw = fs.readFileSync(bootFile, 'utf8');
+  const boot = raw.replace(/\r\n?/g, '\n');
+  if (boot !== raw) fs.writeFileSync(bootFile, boot); // the same file on every system
   if (boot.includes('</script')) throw new Error('ext-boot.js must not contain </script');
   const hash = `'sha256-${crypto.createHash('sha256').update(boot, 'utf8').digest('base64')}'`;
   const file = path.join(dir, 'index.html');

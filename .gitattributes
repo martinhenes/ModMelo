@@ -1,0 +1,6 @@
+# Text files with LF on every system: a Windows build must carry the same bytes (the hash of
+# ext-boot.js in the CSP, see scripts/ext-boot-hash.mjs)
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf

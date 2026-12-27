@@ -3,8 +3,8 @@
 /*
   External plugins (Plugins → External plugins).
 
-  The list comes from a page on sampl.cz (EXT_INDEX; MODMELO_PLUGINS_URL in localStorage
-  points elsewhere, for tests). The page is meant for people too: the plugins are listed on it
+  The list comes from a page on sampl.cz (EXT_INDEX; MODMELO_PLUGINS_URL in sessionStorage
+  points elsewhere, for tests, until the player quits). The page is meant for people too: the plugins are listed on it
   by section, and the same list is in it as JSON for the player:
 
     <script type="application/json" id="modmelo-plugins">
@@ -233,7 +233,7 @@ const extPlugins = {
 
   // ------------------------------------------------------------------ the list
   indexUrl() {
-    return localStorage.getItem('MODMELO_PLUGINS_URL') || EXT_INDEX;
+    return sessionStorage.getItem('MODMELO_PLUGINS_URL') || EXT_INDEX;
   },
 
   installed() {
@@ -305,6 +305,7 @@ const extPlugins = {
     try {
       const url = this.indexUrl();
       this.list = this.parseIndex(await api.fetchText(url), url);
+      this.listAt = Date.now();
     } catch (err) {
       this.error = String((err && err.message) || err);
     } finally {
@@ -411,6 +412,8 @@ const extPlugins = {
   },
 
   bind() {
+    // up to 1.8.2 a test's address stayed here for good, and the player kept reading that list
+    localStorage.removeItem('MODMELO_PLUGINS_URL');
     $('#extRefresh').addEventListener('click', () => this.loadIndex());
     $('#extOwn').addEventListener('click', () => $('#extOwnFile').click());
     $('#extOwnFile').addEventListener('change', (e) => {
@@ -480,9 +483,10 @@ const extPlugins = {
     }, 1500);
   },
 
-  // The Plugins page's tab was opened
+  // The Plugins page's tab was opened: the list again when it is not fresh (the player may run
+  // for days, and plugins come and get updates meanwhile)
   shown() {
-    if (!this.list && !this.loading) this.loadIndex();
+    if ((!this.list || Date.now() - (this.listAt || 0) > 5 * 60 * 1000) && !this.loading) this.loadIndex();
     else this.render();
   },
 
@@ -1113,7 +1117,9 @@ const extPlugins = {
   async bootText() {
     this.bootJs ||= fetch('ext-boot.js').then(async (r) => {
       if (!r.ok) throw new Error(`ext-boot.js: HTTP ${r.status}`);
-      const text = await r.text();
+      // with LF: the HTML parser turns CR LF of a Windows build into it, and the hash in the page's
+      // own CSP (srcdoc) must be of the text it sees (in 1.8.2 no plugin with code ran on Windows)
+      const text = (await r.text()).replace(/\r\n?/g, '\n');
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
       this.bootHash = btoa(String.fromCharCode(...hash));
       return text;
