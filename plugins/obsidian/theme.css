@@ -718,6 +718,7 @@ html.ext-theme body .fmt-badge {
   border-radius: 5px;
   border: 1px solid var(--ob-border-soft);
   background: var(--ob-surface-2);
+  color: var(--ob-text);
 }
 
 /* ---------------------------------------------------------------- buttons, inputs, tabs */

@@ -2,7 +2,7 @@
   "id": "obsidian",
   "name": "Midnight Obsidian",
   "type": "theme",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 4,
   "author": "ModMelo",
   "license": "MIT",
@@ -22,6 +22,11 @@
       "src": "shots/1.jpg",
       "full": "shots/full/1.jpg",
       "alt": "The archives"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Now playing"
     },
     {
       "src": "shots/2.jpg",
