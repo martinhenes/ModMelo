@@ -27,6 +27,7 @@ const state = {
   history: [],
   shuffleDone: new Set(), // shuffle: the songs of the playlist played in this round (each once)
   stats: {}, // play counts: trackKey -> { n, first, last, t: the track (snapshot, for playing it) }
+  radioStats: {}, // listening to radios: channel key (radioStatKey) -> { n: listens, sec, first, last, st: name, logo, track }
   playLog: [], // every counted play (the play history, up to PLAY_LOG_MAX): [time (ms), trackKey], oldest first
   playlists: [], // saved playlists: { id, name, tracks }
   favorites: [], // track snapshots marked with the heart; shown as the Favorites playlist
@@ -71,7 +72,7 @@ const state = {
     miniVizOn: true, // the mini player shows that visualization
     vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | none
     nowViz: 'scope', // Now Playing's visualization: scope (the small oscilloscope) | spec | anscope (the Visualizer's) | ext:<plugin>
-    stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first)
+    stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first) | radio (time per channel)
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
     ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
@@ -1016,6 +1017,7 @@ function stateSnapshot() {
     shuffle: state.shuffle,
     shuffleDone: [...state.shuffleDone],
     stats: state.stats,
+    radioStats: state.radioStats,
     playLog: state.playLog,
     repeat: state.repeat,
     volume: state.volume,
@@ -1065,6 +1067,7 @@ async function loadState() {
   state.shuffle = !!s.shuffle;
   state.shuffleDone = new Set(Array.isArray(s.shuffleDone) ? s.shuffleDone : []);
   if (s.stats && typeof s.stats === 'object') state.stats = s.stats;
+  if (s.radioStats && typeof s.radioStats === 'object') state.radioStats = s.radioStats;
   if (Array.isArray(s.playLog)) state.playLog = prunePlayLog(s.playLog.filter((x) => Array.isArray(x) && x[0] > 0));
   state.repeat = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
   state.volume = typeof s.volume === 'number' ? s.volume : 0.8;
@@ -4479,6 +4482,73 @@ function countPlay() {
   if (state.view === 'stats') statsView.render();
 }
 
+// Radio listening (Statistics → Radio): the listens and the time per channel. Only time that
+// sounded counts: it follows the play position, held to the clock, as a live position may jump
+// (the first one of an Ogg stream, a reconnect). A listen counts after 30 seconds, as a song
+// does; the same channel again within 10 minutes (a pause, a call, a lost network, another
+// quality) goes on with the same listen.
+const RADIO_SAME_LISTEN_MS = 600000;
+const RADIO_SAVE_MS = 60000;
+const radioListen = { key: null, sec: 0, counted: false, heard: 0, at: 0, pos: 0, src: null, savedAt: 0, dirty: false };
+
+// The live stream that plays, as the statistics keep it: { key, st } or null
+function radioStatOf() {
+  const pr = playingRadio();
+  if (pr) {
+    const radio = radioById(pr.radioId);
+    const ch = channelOf(radio, pr.channelId);
+    const st = radio && ch ? stationFor(radio, ch, '') : null;
+    const t = currentTrack();
+    const name = st ? st.name : currentStation ? currentStation.name : (t && t.title) || pr.radioId;
+    const logo = st ? st.favicon : currentStation ? currentStation.favicon : t && t.favicon;
+    return { key: rkey(pr.radioId, ch ? ch.id : pr.channelId), st: { radioId: pr.radioId, channelId: ch ? ch.id : pr.channelId, name, logo: logo || '' } };
+  }
+  const t = currentTrack();
+  if (!t || !liveStreamPlays()) return null; // an internet stream of the user's own, from the playlist
+  const { id, error, ...track } = t;
+  return { key: `url:${trackKey(t)}`, st: { name: t.title || t.src, logo: t.favicon || '', track } };
+}
+
+function countRadio() {
+  const L = radioListen;
+  if (media.paused) return;
+  const now = Date.now();
+  const pos = media.currentTime || 0;
+  const source = currentStation || currentTrack();
+  const wall = (now - L.at) / 1000;
+  const step = source === L.src ? Math.min(pos - L.pos, wall + 1) : 0;
+  L.at = now;
+  L.pos = pos;
+  L.src = source;
+  if (!(step > 0)) return;
+  const r = radioStatOf();
+  if (!r) return;
+  if (r.key !== L.key || now - L.heard > RADIO_SAME_LISTEN_MS) Object.assign(L, { key: r.key, sec: 0, counted: false });
+  L.heard = now;
+  L.sec += step;
+  if (!L.counted && L.sec < PLAY_COUNT_S) return;
+  const e = state.radioStats[r.key] || (state.radioStats[r.key] = { n: 0, sec: 0, first: now });
+  const first = !L.counted;
+  if (first) {
+    L.counted = true;
+    e.n++;
+  }
+  e.sec += first ? L.sec : step;
+  e.last = now;
+  e.st = r.st;
+  L.dirty = true;
+  if (first || now - L.savedAt >= RADIO_SAVE_MS) saveRadioListen();
+}
+
+// Saved once a minute and when the playing stops, not at every step
+function saveRadioListen() {
+  if (!radioListen.dirty) return;
+  radioListen.dirty = false;
+  radioListen.savedAt = Date.now();
+  scheduleSave();
+  if (state.view === 'stats' && state.settings.stTab === 'radio') statsView.render();
+}
+
 // A song played without adding it to the playlist (an archive file, left click)
 function playLoose(track, queue = null) {
   looseTrack = track;
@@ -4617,6 +4687,7 @@ async function playStation(station) {
   playCount = null;
   state.currentId = null;
   renderPlaylist();
+  if (state.view === 'stats') statsView.render();
   renderRadioView();
   updateNowPlaying();
   instView.trackChanged();
@@ -6289,6 +6360,7 @@ function updateTime() {
   keepVolume();
   prefetchLoose();
   countPlay();
+  countRadio();
   setText($('#timeCur'), fmtTime(cur));
   setText($('#timeDur'), live ? (hasSrc ? T('time.live') : '0:00') : fmtTime(dur));
   const bar = $('#seekBar');
@@ -12323,6 +12395,7 @@ function fmtBytes(n) {
 // Statistics: the songs played most (state.stats, counted by countPlay), filtered by source
 // (an archive, local files, streams) and type. A click plays the song without adding it
 // to the playlist; a song from an archive is downloaded again when it is not cached.
+// The Radio tab lists the radio channels by the time listened (state.radioStats, countRadio).
 // ---------------------------------------------------------------------------
 const STAT_TYPES = { module: 'st.tModule', chip: 'st.tChip', local: 'st.tAudio', stream: 'st.tStream' };
 const STAT_TOP = 200;
@@ -12380,8 +12453,8 @@ const statsView = {
     const named = sources.map((src) => [src, this.sourceName(src)]).sort((a, b) => (a[0][0] === '@') - (b[0][0] === '@') || a[1].localeCompare(b[1]));
     $('#stSource').innerHTML = opt('', T('st.allSources'), !this.source) + named.map(([v, l]) => opt(v, l, v === this.source)).join('');
     $('#stType').innerHTML = opt('', T('st.allTypes'), !this.type) + types.map((k) => opt(k, T(STAT_TYPES[k]), k === this.type)).join('');
-    $('#stClear').disabled = !all.length;
-    const tab = state.settings.stTab === 'history' ? 'history' : 'top';
+    $('#stClear').disabled = !all.length && !Object.keys(state.radioStats).length;
+    const tab = ['history', 'radio'].includes(state.settings.stTab) ? state.settings.stTab : 'top';
     document.querySelectorAll('#stTabs [data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
       b.setAttribute('aria-selected', String(b.dataset.tab === tab));
@@ -12389,8 +12462,14 @@ const statsView = {
     const clearHist = $('#stClearHistory');
     clearHist.classList.toggle('hidden', tab !== 'history');
     clearHist.disabled = !state.playLog.length;
+    // the filters and the graph are about songs
+    for (const id of ['#stSource', '#stType', '#stChartToggle']) $(id).classList.toggle('hidden', tab === 'radio');
 
     this.renderChart();
+    if (tab === 'radio') {
+      this.renderRadios();
+      return;
+    }
     if (tab === 'history') {
       this.renderHistory();
       return;
@@ -12475,6 +12554,67 @@ const statsView = {
     empty.classList.toggle('hidden', plays.length > 0);
   },
 
+  // "45 min", "12 h 5 min", in the user's language
+  listenTime(sec) {
+    const unit = (n, u) => new Intl.NumberFormat(I18N.lang, { style: 'unit', unit: u, unitDisplay: 'short' }).format(n);
+    const min = Math.max(1, Math.round(sec / 60));
+    const h = Math.floor(min / 60);
+    return [h ? unit(h, 'hour') : '', min % 60 || !h ? unit(min % 60, 'minute') : ''].filter(Boolean).join(' ');
+  },
+
+  // Radio: the channels by the time listened, with the number of listens
+  renderRadios() {
+    const list = Object.entries(state.radioStats)
+      .filter(([, e]) => e && e.st && e.n > 0)
+      .map(([key, e]) => ({ key, ...e }))
+      .sort((a, b) => b.sec - a.sec || (b.last || 0) - (a.last || 0));
+    const sum = (k) => list.reduce((n, e) => n + (e[k] || 0), 0);
+    $('#stSummary').textContent = list.length ? `${this.listenTime(sum('sec'))} · ${T('st.listens', { n: sum('n') })}` : T('nav.radio');
+    const cur = hasSource() ? radioStatOf() : null;
+    const day = new Intl.DateTimeFormat(I18N.lang, { day: 'numeric', month: 'short', year: 'numeric' });
+    const time = new Intl.DateTimeFormat(I18N.lang, { hour: '2-digit', minute: '2-digit' });
+    const today = new Date().toDateString();
+    $('#stList').innerHTML = list
+      .map((e, i) => {
+        const radio = radioById(e.st.radioId);
+        const name = e.st.name || '?';
+        const logo = (radio && radio.logo) || e.st.logo;
+        const pic = logo
+          ? `<span class="rl-logo" style="background-image:url('${esc(logo)}')"></span>`
+          : `<span class="rl-logo txt" style="--h:${hashHue(e.st.radioId || name)}">${esc(initials(radio ? radio.short : name))}</span>`;
+        const last = new Date(e.last).toDateString() === today ? time.format(e.last) : day.format(e.last);
+        return `<li class="st-row st-radio${cur && cur.key === e.key ? ' on' : ''}" data-radio-key="${esc(e.key)}" title="${esc(`${T('radio.listen')}: ${name}`)}">
+          <span class="st-rank mono">${i + 1}</span>
+          ${pic}
+          <span class="st-text"><span class="st-title">${esc(name)}</span>
+            <span class="st-sub">${esc(T('st.listens', { n: e.n }))}</span></span>
+          <span class="st-count"><span class="st-n mono">${esc(this.listenTime(e.sec))}</span><span class="st-last">${esc(last)}</span></span>
+        </li>`;
+      })
+      .join('');
+    $('#stHistoryNote').classList.add('hidden');
+    const empty = $('#stEmpty');
+    empty.textContent = T('st.radioEmpty');
+    empty.classList.toggle('hidden', list.length > 0);
+  },
+
+  playRadio(key) {
+    const e = state.radioStats[key];
+    if (!e || !e.st) return;
+    if (e.st.track) {
+      playLoose({ ...e.st.track, id: uid() });
+      return;
+    }
+    const radio = radioById(e.st.radioId);
+    const ch = radio && radio.channels.find((c) => c.id === e.st.channelId);
+    const stream = ch ? lastStream(radio, ch) : '';
+    const st = ch ? stationFor(radio, ch, stream) : null;
+    if (!st) return;
+    state.settings.radio = { id: radio.id, ch: ch.id, stream };
+    scheduleSave();
+    playStation(st);
+  },
+
   async clearHistory() {
     if (!state.playLog.length || !(await ask(T('st.confirmClearHistory')))) return;
     state.playLog = [];
@@ -12513,7 +12653,7 @@ const statsView = {
   renderChart() {
     const box = $('#stChart');
     // shown or hidden with the button in the header
-    const shown = state.settings.stChart !== false;
+    const shown = state.settings.stChart !== false && state.settings.stTab !== 'radio';
     const toggle = $('#stChartToggle');
     toggle.classList.toggle('on', shown);
     toggle.setAttribute('aria-pressed', String(shown));
@@ -12611,8 +12751,11 @@ const statsView = {
   },
 
   async clear() {
-    if (!Object.keys(state.stats).length || !(await ask(T('st.confirmClear')))) return;
+    if (!Object.keys(state.stats).length && !Object.keys(state.radioStats).length) return;
+    if (!(await ask(T('st.confirmClear')))) return;
     state.stats = {};
+    state.radioStats = {};
+    Object.assign(radioListen, { key: null, dirty: false });
     state.playLog = [];
     scheduleSave();
     this.render();
@@ -12630,6 +12773,8 @@ const statsView = {
     $('#stList').addEventListener('click', (ev) => {
       const row = ev.target.closest('[data-key]');
       if (row) this.play(row.dataset.key);
+      const radio = ev.target.closest('[data-radio-key]');
+      if (radio) this.playRadio(radio.dataset.radioKey);
     });
     $('#stClear').addEventListener('click', () => this.clear());
     $('#stTabs').addEventListener('click', (ev) => {
@@ -14672,6 +14817,7 @@ function bindEvents() {
   };
   on('play', onPlayState);
   on('pause', onPlayState);
+  on('pause', saveRadioListen);
   on('pause', () => (callPause.pauseAt = Date.now()));
   on('playing', () => {
     setLoading(false);

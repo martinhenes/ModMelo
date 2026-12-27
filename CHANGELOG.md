@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Radio in the statistics.** A new Radio tab in Statistics shows how long and how many times you have listened
+  to each radio channel, and when last. A click plays it. Time counts from this version on.
+
 ## 1.8.2 – 27 December 2026
 
 ### New
