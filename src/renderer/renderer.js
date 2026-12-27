@@ -9150,10 +9150,19 @@ const vizFullMenu = {
     this.btn = btn;
     this.open = true;
     this.render();
+    $('#vizFullMenu').classList.remove('hidden');
+    this.place();
+    btn.setAttribute('aria-expanded', 'true');
+    if (vizFull.el) vizFull.el.classList.add('menu-open');
+    const on = $('#vizFullMenu [aria-checked="true"]');
+    if (on) on.focus({ preventScroll: true });
+  },
+
+  // next to its gear, never over it: above it at the bottom of the screen, below it at the top
+  place() {
+    if (!this.open || !this.btn) return;
     const m = $('#vizFullMenu');
-    m.classList.remove('hidden');
-    // next to its gear: above it at the bottom of the screen, below it at the top
-    const r = btn.getBoundingClientRect();
+    const r = this.btn.getBoundingClientRect();
     m.style.right = `${Math.max(8, innerWidth - r.right)}px`;
     if (r.top > innerHeight / 2) {
       m.style.top = 'auto';
@@ -9162,10 +9171,6 @@ const vizFullMenu = {
       m.style.bottom = 'auto';
       m.style.top = `${r.bottom + 8}px`;
     }
-    btn.setAttribute('aria-expanded', 'true');
-    if (vizFull.el) vizFull.el.classList.add('menu-open');
-    const on = m.querySelector('[aria-checked="true"]');
-    if (on) on.focus({ preventScroll: true });
   },
 
   close() {
@@ -9188,8 +9193,10 @@ const vizFullMenu = {
     m.addEventListener('click', (e) => {
       const ov = e.target.closest('[data-ov]');
       if (ov) {
+        // closed at once: classic moves the panel's buttons up (above the player bar), under
+        // where the menu was
+        this.close();
         setSetting('vizOverlay', ov.dataset.ov);
-        this.render();
         return;
       }
       const ps = e.target.closest('[data-plugset]');
@@ -9211,6 +9218,7 @@ const vizFullMenu = {
       const path = e.composedPath();
       if (!path.includes(m) && !path.some((n) => n.classList && n.classList.contains('viz-set-btn'))) this.close();
     });
+    window.addEventListener('resize', () => this.place());
   }
 };
 
