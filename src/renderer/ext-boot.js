@@ -5,6 +5,7 @@
   ModMelo object (register, host) and runs the plugin's code as a script of its own.
   Messages to the player: hello, ready, set { patch }, openSettings, error { message },
     activity (the mouse moved or a finger touched, now and then), escape (the Escape key),
+    swipe { dx } (a quick sideways swipe of a finger: the player changes the song in full screen),
     track { on } (API 6: the song that plays, from now on or no more),
     fetch { rid, url } (API 6: a text from the web, fetched by the player),
     ticker { items, speed } (API 6: headlines in the player's top bar; a plugin of the type other),
@@ -163,6 +164,16 @@
   };
   window.addEventListener('pointermove', activity, true);
   window.addEventListener('pointerdown', activity, true);
+  // a quick sideways swipe of a finger, for the player (the next or the last song in full screen)
+  let touch = null;
+  window.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; }, true);
+  window.addEventListener('pointerup', (e) => {
+    if (!touch || e.pointerType !== 'touch') return;
+    const dx = e.clientX - touch.x, dy = e.clientY - touch.y, dt = e.timeStamp - touch.t;
+    touch = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 700) post('swipe', { dx });
+  }, true);
+  window.addEventListener('pointercancel', () => { touch = null; }, true);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('escape'); }, true);
 
   const txt = (v) => (v && typeof v === 'object' ? (B && v[B.lang] != null ? v[B.lang] : v.en != null ? v.en : Object.values(v)[0]) : v == null ? '' : String(v));
@@ -515,6 +526,8 @@
   // The plugin's code: a script of this page (blob:), run once the player sent it
   function init(boot, code) {
     B = boot;
+    // a view: a sideways swipe is the player's (above), not the page's to pan
+    if (B.mode === 'view') document.documentElement.style.touchAction = 'pan-y';
     settings = Object.assign({}, B.settings);
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
     const s = document.createElement('script');

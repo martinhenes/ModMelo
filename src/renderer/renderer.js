@@ -8731,8 +8731,34 @@ const vizFull = {
     b.querySelector('use').setAttribute('href', on ? '#i-fullscreen-exit' : '#i-fullscreen');
   },
 
+  // A quick swipe across a full-screen visualization with a finger: to the left the next song (or
+  // radio channel), to the right the one before. Over a plugin its page tells (ext-boot.js: swipe)
+  swipe(dir) {
+    if (!this.el) return;
+    if (dir < 0) next(false);
+    else prev();
+    vizTools.poke(this.el);
+  },
+
+  bindSwipe(el) {
+    if (el.swipeBound) return;
+    el.swipeBound = true;
+    let start = null;
+    el.addEventListener('pointerdown', (e) => {
+      start = e.pointerType === 'touch' && this.el === el ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (!start || e.pointerType !== 'touch') return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y, dt = e.timeStamp - start.t;
+      start = null;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 700 && !e.target.closest('button, .viz-tools, .now-viz-menu')) this.swipe(dx);
+    });
+    el.addEventListener('pointercancel', () => (start = null));
+  },
+
   async enter(el) {
     if (this.el) await this.exit();
+    this.bindSwipe(el);
     this.el = el;
     this.settled = false;
     el.classList.add('viz-full');
@@ -8789,6 +8815,7 @@ const vizFull = {
   // what goes over the full-screen panel (settings.vizOverlay): modern, classic or none
   overlay() {
     const v = this.el ? state.settings.vizOverlay || 'modern' : '';
+    document.body.classList.toggle('viz-full-on', !!this.el);
     extTicker.place();
     document.body.classList.toggle('viz-full-modern', v === 'modern');
     document.body.classList.toggle('viz-full-classic', v === 'classic');

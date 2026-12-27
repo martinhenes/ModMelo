@@ -1314,6 +1314,7 @@ const extPlugins = {
       else p.frame.contentWindow.postMessage({ mm: 1, type: 'fetched', rid: d.rid, ok: false, error: 'the plugin did not ask for "fetch"' }, '*');
     } else if (d.type === 'ticker' && p.mode === 'background' && this.may(p.id, 'ticker')) extTicker.set(p.id, d.items, d);
     else if (d.type === 'activity' && p.panel) vizTools.poke(p.el);
+    else if (d.type === 'swipe' && p.panel && vizFull.el === p.el && Number.isFinite(d.dx)) vizFull.swipe(d.dx);
     else if (d.type === 'escape' && p.panel && vizFull.el === p.el) vizFull.exit();
     else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
   },
