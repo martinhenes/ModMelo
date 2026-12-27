@@ -4,15 +4,21 @@
   (sandbox="allow-scripts"). It says hello to the player, gets { boot, code } back, offers the
   ModMelo object (register, host) and runs the plugin's code as a script of its own.
   Messages to the player: hello, ready, set { patch }, openSettings, error { message },
-    activity (the mouse moved or a finger touched, now and then), escape (the Escape key)
+    activity (the mouse moved or a finger touched, now and then), escape (the Escape key),
+    track { on } (API 6: the song that plays, from now on or no more),
+    video { cmd: load (id, start) | play | pause | seek (at) | loop (on) | hide } (API 6)
   Messages from the player: init { boot, code }, settings { settings }, audio { port },
-    cursor { hide } (the pointer over this page, hidden over a full-screen panel)
+    cursor { hide } (the pointer over this page, hidden over a full-screen panel),
+    track { track } (API 6), video { ev: ready | state | time | error, state, at, length, code, id }
 */
 (function () {
   let B = null; // what the player gives: id, mode, lang, theme, settings, sampleRate, strings, app
   const post = (type, data) => parent.postMessage(Object.assign({ mm: 1, type }, data || {}), '*');
   const subs = new Set();
   const voiceSubs = new Set(); // host.onVoices
+  const trackSubs = new Set(); // host.onTrack
+  const videoSubs = new Set(); // host.video.on
+  let track; // undefined until the player says, then the song or null
   let settings = {};
   let def = null;
   let audio = null;
@@ -112,6 +118,18 @@
     } else if (d.type === 'voices') {
       for (const f of voiceSubs) {
         try { f(d.frame || null); } catch (e) { console.error(e); }
+      }
+    } else if (d.type === 'track') {
+      track = d.track || null;
+      for (const f of trackSubs) {
+        try { f(track); } catch (e) { console.error(e); }
+      }
+    } else if (d.type === 'video') {
+      const ev = Object.assign({}, d);
+      delete ev.mm;
+      delete ev.type;
+      for (const f of videoSubs) {
+        try { f(ev); } catch (e) { console.error(e); }
       }
     } else if (d.type === 'worker' && d.msg) {
       engine.onmessage(d.msg);
@@ -253,12 +271,40 @@
         if (voiceSubs.delete(f) && !voiceSubs.size) post('voices', { on: false });
       };
     },
+    // The song that plays, now and whenever it changes or starts or stops playing: f(track),
+    // track null when nothing plays (API 6). { title, artist, album, info, kind, format, archive,
+    // url (an archive's or a stream's address), file, folder (a file's own name and its
+    // folder's), station, duration, sub, subs (the subsong, from 0, and how many), playing }.
+    // Returns a function that stops it.
+    onTrack(f) {
+      trackSubs.add(f);
+      if (trackSubs.size === 1) post('track', { on: true });
+      else if (track !== undefined) {
+        try { f(track); } catch (e) { console.error(e); }
+      }
+      return () => {
+        if (trackSubs.delete(f) && !trackSubs.size) post('track', { on: false });
+      };
+    },
+    get track() { return track === undefined ? null : track; },
+    // A YouTube video over this view, muted (API 6): load(id, { start }) shows it, hide() takes it
+    // away; on(f) gets its events: { ev: 'ready' | 'state' | 'time' | 'error', state, at, length,
+    // code, id }. Nothing can be drawn over it (YouTube's rules): the view shows when it is hidden.
+    video: {
+      load(id, o) { post('video', { cmd: 'load', id: String(id || ''), start: (o && o.start) || 0 }); },
+      play() { post('video', { cmd: 'play' }); },
+      pause() { post('video', { cmd: 'pause' }); },
+      seek(at) { post('video', { cmd: 'seek', at }); },
+      loop(on) { post('video', { cmd: 'loop', on: on !== false }); },
+      hide() { post('video', { cmd: 'hide' }); },
+      on(f) { videoSubs.add(f); return () => videoSubs.delete(f); }
+    },
     t: txt,
     ui: { form }
   };
 
   window.ModMelo = {
-    apiVersion: 5,
+    apiVersion: 6,
     register(d) {
       if (def || !d) return;
       def = d;

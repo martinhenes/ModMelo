@@ -50,13 +50,21 @@ const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // ModMelo it works in. 1: the first plugins; 2: themes with "layout": "hifi" (hifi.js); 3: the
 // voices of chip music for visualizers (host.onVoices, syncVoices); 4: plugins on Windows (the
 // runtime was blocked there up to 1.7.6); 5: the voices of tracker modules too (kind 'mod',
-// modVoices in renderer.js). A release that changes something a plugin relies on,
+// modVoices in renderer.js); 6: the song that plays (host.onTrack, syncTrack) and a video from
+// YouTube over the plugin's view (host.video, the page of sampl.cz/modmelo/yt). A release that
+// changes something a plugin relies on,
 // a fix included, adds a level here. A plugin of a newer API stays on the list but is not
 // imported (ext.needs). scripts/build-plugins.mjs reads this table: the plugin page shows the
 // version, and the list gives it with each plugin ("modmelo"), for a player that does not know
 // that API level yet.
-const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8' };
-const EXT_API = 5;
+const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8', 6: '1.8.2' };
+const EXT_API = 6;
+// The page with YouTube's player that a plugin's video plays in (host.video): YouTube plays an
+// embedded video only in a page with an address of its own, which neither the player's window
+// nor a plugin's sandboxed page has (and the sandbox would go on to any frame inside it). So the
+// player puts this page over the plugin's frame itself and passes the plugin's commands on.
+const EXT_VIDEO_PAGE = 'https://sampl.cz/modmelo/yt/embed.html';
+const EXT_VIDEO_ORIGIN = new URL(EXT_VIDEO_PAGE).origin;
 const extCodeKey = (id) => `modmelo.ext.${id}`;
 const EXT_ICON_GEAR =
   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -1025,6 +1033,7 @@ const extPlugins = {
   },
 
   onMessage(p, e) {
+    if (p.video && p.video.el.contentWindow && e.source === p.video.el.contentWindow) return this.videoEvent(p, e);
     if (!p.frame || e.source !== p.frame.contentWindow) return;
     const d = e.data;
     if (!d || d.mm !== 1) return;
@@ -1046,9 +1055,150 @@ const extPlugins = {
       p.voicesSent = undefined;
       this.syncVoices();
     }
+    else if (d.type === 'track') {
+      p.track = !!d.on;
+      p.trackSent = undefined;
+      if (p.track) this.syncTrack(true);
+    } else if (d.type === 'video' && p.mode === 'view') this.video(p, d);
     else if (d.type === 'activity' && p.panel) vizTools.poke(p.el);
     else if (d.type === 'escape' && p.panel && vizFull.el === p.el) vizFull.exit();
     else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
+  },
+
+  // ------------------------------------------------------------------ the song (API 6)
+  // What plays, for a plugin that asked (host.onTrack): the title, artist and album as the
+  // player shows them, and where the song comes from: an archive's address, or of a file of its
+  // own only its name and its folder's (never the path on the disk)
+  trackInfo() {
+    const t = typeof currentTrack === 'function' ? currentTrack() : null;
+    const station = typeof currentStation !== 'undefined' ? currentStation : null;
+    if (!t && !station) return null;
+    const info = typeof nowInfo === 'function' ? nowInfo() : { title: t ? t.title : '' };
+    const o = t ? (t.type === 'remote' ? t : t.remote || t.origin || null) : null;
+    const web = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
+    const parts = t && !o && typeof t.path === 'string' ? t.path.split(/[\\/]/).filter(Boolean) : [];
+    const dec = (x) => (typeof safeDecode === 'function' ? safeDecode(x) : x);
+    const playing = typeof media !== 'undefined' && !media.paused && !media.ended;
+    return {
+      title: String(info.title || ''),
+      artist: t ? String(t.artist || '') : '',
+      album: String(info.album || ''),
+      info: t ? String(t.info || '').slice(0, 500) : '',
+      kind: t ? String(t.type || '') : 'stream',
+      format: t && typeof codecName === 'function' ? codecName(t) : '',
+      archive: o ? String(o.archiveId || '') : '',
+      url: o ? web(o.url) : t && t.type === 'stream' ? web(t.src) : station ? web(station.url) : '',
+      file: o ? String(o.fileName || t.fileName || '') : parts.length ? dec(parts[parts.length - 1]) : String((t && t.fileName) || ''),
+      folder: parts.length > 1 ? dec(parts[parts.length - 2]) : '',
+      station: station ? String(station.name || '') : String(info.station || ''),
+      duration: typeof media !== 'undefined' && isFinite(media.duration) ? media.duration : 0,
+      // the subsong of chip music (0 = the first) and how many there are
+      sub: typeof chip !== 'undefined' && media === chip && chip.loaded && chip.meta ? chip.meta.sub || 0 : 0,
+      subs: typeof chip !== 'undefined' && media === chip && chip.loaded && chip.meta ? chip.meta.subs || 1 : 1,
+      playing
+    };
+  },
+
+  // To the pages that asked, when it changes (a moment later, so a few changes go as one)
+  syncTrack(now = false) {
+    clearTimeout(this.trackTimer);
+    const go = () => {
+      const track = this.trackInfo();
+      const key = JSON.stringify(track);
+      for (const p of Object.values(this.wins)) {
+        if (!p.track || !p.frame || !p.frame.contentWindow || p.trackSent === key) continue;
+        p.trackSent = key;
+        p.frame.contentWindow.postMessage({ mm: 1, type: 'track', track }, '*');
+      }
+    };
+    if (now) go();
+    else this.trackTimer = setTimeout(go, 150);
+  },
+
+  // ------------------------------------------------------------------ a video (API 6)
+  // The plugin says which YouTube video (an id), the player shows it over the plugin's frame,
+  // always muted (the music is the player's) and never in the way of a click
+  video(p, d) {
+    const cmd = String(d.cmd || '');
+    if (cmd === 'hide') {
+      if (p.video) {
+        p.video.el.style.visibility = 'hidden';
+        this.videoSend(p, { cmd: 'pause' });
+      }
+      return;
+    }
+    if (!p.video) {
+      if (cmd !== 'load') return;
+      this.videoMake(p);
+    }
+    if (cmd === 'load') {
+      if (!/^[\w-]{11}$/.test(String(d.id || ''))) return;
+      p.video.el.style.visibility = '';
+      this.videoSend(p, { cmd: 'load', id: String(d.id), start: Math.max(0, Number(d.start) || 0), mute: true });
+    } else if (cmd === 'play' || cmd === 'pause') this.videoSend(p, { cmd });
+    else if (cmd === 'seek') this.videoSend(p, { cmd, at: Math.max(0, Number(d.at) || 0) });
+    else if (cmd === 'loop') this.videoSend(p, { cmd, on: d.on !== false });
+  },
+
+  videoMake(p) {
+    const doc = p.frame.ownerDocument;
+    const win = doc.defaultView;
+    const el = doc.createElement('iframe');
+    el.className = 'ext-video';
+    el.src = EXT_VIDEO_PAGE;
+    el.allow = 'autoplay; encrypted-media';
+    el.referrerPolicy = 'strict-origin-when-cross-origin';
+    el.tabIndex = -1;
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:absolute;border:0;margin:0;padding:0;pointer-events:none;background:#000';
+    const box = p.frame.parentNode;
+    if (win.getComputedStyle(box).position === 'static') box.style.position = 'relative';
+    box.insertBefore(el, p.frame.nextSibling);
+    const place = () => {
+      const f = p.frame;
+      Object.assign(el.style, { left: `${f.offsetLeft}px`, top: `${f.offsetTop}px`, width: `${f.offsetWidth}px`, height: `${f.offsetHeight}px` });
+      el.style.borderRadius = win.getComputedStyle(f).borderRadius;
+    };
+    place();
+    const ro = new win.ResizeObserver(place);
+    ro.observe(p.frame);
+    ro.observe(box);
+    p.video = { el, ro, ready: false, queue: [] };
+  },
+
+  // Commands wait until the page has YouTube's player; of several loads only the last counts
+  videoSend(p, m) {
+    const v = p.video;
+    if (!v) return;
+    if (!v.ready) {
+      if (m.cmd === 'load') v.queue = [];
+      v.queue.push(m);
+      return;
+    }
+    v.el.contentWindow.postMessage({ mm: 'yt', ...m }, EXT_VIDEO_ORIGIN);
+  },
+
+  // What the page says (ready, state, time, error) goes on to the plugin
+  videoEvent(p, e) {
+    const d = e.data;
+    if (e.origin !== EXT_VIDEO_ORIGIN || !d || d.mm !== 'yt' || typeof d.ev !== 'string') return;
+    const v = p.video;
+    if (d.ev === 'ready' && !v.ready) {
+      v.ready = true;
+      for (const m of v.queue.splice(0)) this.videoSend(p, m);
+    }
+    if (!p.frame || !p.frame.contentWindow) return;
+    const ev = { ev: d.ev };
+    for (const k of ['state', 'id']) if (typeof d[k] === 'string') ev[k] = d[k].slice(0, 40);
+    for (const k of ['at', 'length', 'code']) if (Number.isFinite(d[k])) ev[k] = d[k];
+    p.frame.contentWindow.postMessage({ mm: 1, type: 'video', ...ev }, '*');
+  },
+
+  videoDrop(p) {
+    if (!p.video) return;
+    p.video.ro.disconnect();
+    p.video.el.remove();
+    p.video = null;
   },
 
   // The sound for a visualizer: a capture worklet on what plays, its port handed to the page
@@ -1138,6 +1288,7 @@ const extPlugins = {
   closed(p, keepOn = false) {
     if (this.wins[p.key] !== p) return;
     this.untap(p);
+    this.videoDrop(p);
     if (p.voices) {
       p.voices = false;
       setTimeout(() => this.syncVoices());
@@ -1159,6 +1310,7 @@ const extPlugins = {
   },
 
   shut(p) {
+    this.videoDrop(p);
     if (p.panel && p.frame) p.frame.remove();
     if (p.overlay) p.overlay.remove();
     if (p.w && !p.w.closed) p.w.close();

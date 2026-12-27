@@ -92,7 +92,8 @@ ModMelo.register({
 `host`: `id`, `mode` (`view` | `settings`), `lang`, `theme` (the player's colours: accent, bg,
 panel, line, text, …), `appVersion`, `root`, `settings` (a copy), `set(patch)`,
 `onSettings(fn)` (returns a function that stops it), `openSettings()`, `audio`, `t({ en, cs })`,
-`ui.form(root, fields)`, `onVoices(fn)` (API 3, below).
+`ui.form(root, fields)`, `onVoices(fn)` (API 3, below), `onTrack(fn)`, `track` and `video` (API 6,
+below).
 
 ### API levels: the oldest ModMelo a plugin works in
 
@@ -106,6 +107,7 @@ are `EXT_API_SINCE` in `src/renderer/extplugins.js`:
 | 3 | 1.7.6 | `host.onVoices`, the voices of chip music |
 | 4 | 1.7.7 | plugins on Windows (the runtime was blocked there before) |
 | 5 | 1.7.8 | the voices of tracker modules too (`kind: 'mod'`) |
+| 6 | 1.8.2 | the song that plays (`host.onTrack`) and a YouTube video over the view (`host.video`) |
 
 A player imports only plugins of its own level or lower; one of a higher level stays on the
 list with "Needs ModMelo 1.7.7 or newer" (the build adds that version to the list as `modmelo`,
@@ -116,6 +118,32 @@ api that is not in the table.
 When a release changes something a plugin relies on (a new host function, a fix a plugin
 needs), add a level to `EXT_API_SINCE`, raise `EXT_API` and `apiVersion` in `ext-boot.js`, and
 give the plugins that need it the new level.
+
+### The song that plays, and a video (API 6)
+
+`host.onTrack(fn)` calls `fn(track)` at once and whenever the song changes or starts or stops
+playing (`track` is `null` when nothing plays); it returns a function that stops it, and
+`host.track` is the last one. A track is `{ title, artist, album, info, kind, format, archive,
+url, file, folder, station, duration, sub, subs, playing }`: the title, artist and album as the player shows
+them, `kind` the player's type (`module`, `chip`, `local`, `stream`…), `archive` and `url` the
+archive and address a song from an archive comes from (a stream's address), and of a file of the
+user's own only its name (`file`) and its folder's name (`folder`), never the path on the disk;
+`sub` is the subsong of chip music that plays (from 0), `subs` how many it has.
+The settings window gets it too (`extPlugins.trackInfo`, sent by `syncTrack` to the pages that
+asked).
+
+`host.video` puts a YouTube video over the view: `load(id, { start })`, `play()`, `pause()`,
+`seek(at)`, `loop(on)` (on by default), `hide()`, and `on(fn)` for its events `{ ev: 'ready' |
+'state' | 'time' | 'error', state, at, length, code, id }` (`time` each second while it plays;
+`error` 101 or 150: the video may not be played in other pages). The player does it, not the
+plugin's page: YouTube plays an embedded video only in a page with an address of its own, and
+the sandbox of the plugin's page would go on to any frame in it. So the player puts the page
+`sampl.cz/modmelo/yt/embed.html` (the sampl.cz repository, `modmelo/yt/`) over the plugin's
+frame, the same size, muted, never in the way of the mouse (`extPlugins.video`), and passes the
+commands and events on (the CSP's `frame-src` allows sampl.cz). Nothing can be drawn over the
+video (YouTube's rules); the view shows again when it is hidden. A search for videos is
+`https://sampl.cz/modmelo/yt/api/search?q=…` (the key stays on the server; each search is kept
+for everyone), as the `longplay` plugin does.
 
 ### The voices of chip music (API 3)
 
@@ -213,6 +241,18 @@ Output plugins need a part of the API of their own.
 - `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
   into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
   font exception (TOPAZ-LICENSE.txt).
+- `longplay` (Longplay): the game a song comes from, as a YouTube video (API 6). It guesses the
+  game from the track: the album, then the archive's file name (the format's prefix of Amiga
+  files such as `mdat.` and the extension cut off, and the name of the tune after it: " - ",
+  brackets, "level", "title", "remix"…; ZX-Art and The Mod Archive name files "author - title",
+  so there the part after the dash), the title, a local folder's name; and the computer from
+  where it comes from (HVSC: C64, `.cpc`: Amstrad CPC, AY formats: ZX Spectrum, ASMA: Atari,
+  NSF: NES, Amiga formats and Aminet: Amiga). It searches "<game> <computer> longplay" (the
+  words to set) and ranks the videos: the game's words in the title (roman numerals too),
+  "longplay" or "playthrough", 20 minutes and more; remixes, soundtracks and reviews down. The
+  next tune of the same game keeps the video; a video that may not be embedded makes way for the
+  next one. The settings window lists the videos found (cached on the server, so free), to pick
+  one for the game, and the search words, kept per game.
 - `spaceart` (Space Art): a theme of CSS only, a dark starry sky behind the whole player. It is
   drawn on four fixed layers under everything (`z-index: -1`, so the page's own colour goes on
   `html` and `body` is transparent): the nebula's colours as soft radial gradients

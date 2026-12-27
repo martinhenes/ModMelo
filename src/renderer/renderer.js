@@ -5574,6 +5574,7 @@ function updatePlayButton() {
   $('#iconPause').classList.toggle('hidden', !playing);
   document.body.classList.toggle('paused', !playing);
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  extPlugins.syncTrack();
   if (!playing) updater.whenIdle();
 }
 
@@ -5656,6 +5657,7 @@ function updateNowPlaying() {
   $('#nowTitle').textContent = info.title;
   $('#nowArtist').textContent = [info.artist, info.album].filter(Boolean).join(' · ');
   vizInfo.song(info.title, info.artist || info.album || '');
+  extPlugins.syncTrack();
   $('#nowTech').innerHTML = info.tech ? `<span class="dot"></span>${esc(info.tech)}` : '';
   const rinf = playingRadioInfo();
   if (rinf && rinf.ok && rinf.now && isFluke73(rinf.now.artist, rinf.now.title)) setCover(FLUKE73_ART);
@@ -6545,6 +6547,7 @@ function updateSubsongControls() {
   $('#btnSubPrev').classList.toggle('hidden', !show);
   $('#btnSubNext').classList.toggle('hidden', !show);
   $('#subCount').textContent = show ? `${cm.sub + 1}/${cm.subs}` : '';
+  extPlugins.syncTrack();
   if (show) {
     const label = T('sub.label', { n: cm.sub + 1, total: cm.subs });
     $('#btnSubPrev').title = `${T('tip.prevSub')} · ${label}`;
