@@ -1,0 +1,52 @@
+{
+  "id": "bounce",
+  "name": "Bounce",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "summary": {
+    "en": "White balls of many sizes jumping to the music on a white floor, lit as in a photo studio.",
+    "cs": "Bílé kuličky různých velikostí skáčou do rytmu hudby po bílé podlaze, nasvícené jako ve fotostudiu.",
+    "de": "Weiße Kugeln in vielen Größen springen im Takt der Musik über einen weißen Boden, ausgeleuchtet wie in einem Fotostudio."
+  },
+  "description": {
+    "en": "Up to forty balls of many sizes on a floor of their own colour that goes on into the background, rendered as in a 3D studio: a soft key light and the light all around, soft shadows, the shade where a ball meets the floor or another one, the floor's light on their undersides, gloss with reflections and a lens's depth of field. Each ball listens to a band of the sound – the big ones to the bass, the small ones to the highs – and jumps when a note starts there; it lands, is squashed, and bounces. Twelve variants, from a white studio and porcelain to a row like a spectrum, a view from above, macro, pearls, giants, a late afternoon and graphite; the balls, the jumps, the camera, the light, the surface and the lens all to set.",
+    "cs": "Až čtyřicet kuliček různých velikostí na podlaze stejné barvy, která plynule přechází do pozadí, spočítaných jako ve 3D studiu: měkké hlavní světlo a světlo okolí, měkké stíny, zastínění tam, kde se kulička dotýká podlahy nebo jiné kuličky, světlo odražené od podlahy na jejich spodcích, lesk s odrazy a hloubka ostrosti objektivu. Každá kulička poslouchá jedno pásmo zvuku – velké basy, malé výšky – a vyskočí, když v něm začne tón; dopadne, splácne se a odskočí. Dvanáct variant, od bílého studia a porcelánu po řadu jako spektrum, pohled shora, makro, perly, obry, pozdní odpoledne a grafit; nastavitelné kuličky, skoky, kamera, světlo, povrch i objektiv.",
+    "de": "Bis zu vierzig Kugeln in vielen Größen auf einem Boden in ihrer eigenen Farbe, der nahtlos in den Hintergrund übergeht, gerechnet wie in einem 3D-Studio: ein weiches Hauptlicht und das Licht ringsum, weiche Schatten, die Abschattung, wo eine Kugel den Boden oder eine andere berührt, das Licht des Bodens auf ihren Unterseiten, Glanz mit Spiegelungen und die Schärfentiefe eines Objektivs. Jede Kugel hört auf ein Band des Klangs – die großen auf den Bass, die kleinen auf die Höhen – und springt, wenn dort ein Ton beginnt; sie landet, wird gestaucht und springt zurück. Zwölf Varianten, vom weißen Studio und Porzellan bis zu einer Reihe wie ein Spektrum, der Sicht von oben, Makro, Perlen, Riesen, einem späten Nachmittag und Graphit; Kugeln, Sprünge, Kamera, Licht, Oberfläche und Objektiv einstellbar."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "White studio"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "A row like a spectrum"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "Porcelain"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Late afternoon"
+    },
+    {
+      "src": "shots/5.jpg",
+      "full": "shots/full/5.jpg",
+      "alt": "Graphite"
+    },
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}

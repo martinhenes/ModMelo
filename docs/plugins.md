@@ -267,3 +267,23 @@ Output plugins need a part of the API of their own.
   fragment shader; up to six ribbons. The ribbon is as long as the screen's diagonal when turned
   or zoomed out, so its ends never show. Thirteen variants with names (chosen by hand from 36 in a
   demo page; their keys stay p1…p13), as Wave Terrain: a named variant is all its own values.
+- `bounce` (Bounce): white balls jumping to the music on a floor of the same colour, traced in
+  WebGL 2 in one full-screen pass, exactly (ray against ellipsoid and plane, no marching). Up to
+  40 balls go in as uniforms: centre and radius, and the scale of the ellipsoid when squashed or
+  stretched (the same volume). Light: a key light with soft shadows (Inigo Quilez's sphere soft
+  shadow, its width set by "soft shadows"), the sky's light hidden by the nearby balls (his
+  analytic sphere occlusion, which also gives the contact shade on the floor), the lit floor's
+  light on the balls' undersides (darker near the floor, where the floor is in their shadow), a
+  GGX highlight and one reflection ray (the balls, the floor with its shadows, or the studio: a
+  little darker than the floor, with the light as a softbox), softened by the roughness. The far
+  floor in full light is also the background and the fog's colour, so the floor goes on into it;
+  the exposure follows the floor's light, so white stays white whatever the light. "Smooth
+  edges" traces four rays a pixel only where they see different things (the edges of the balls).
+  Tone mapping (ACES) and gamma in the scene pass, with the circle of confusion in alpha; the
+  picture pass blurs from the mipmaps by it (the coarse level's blur counts too, so a blurred
+  ball in front reaches over a sharp one behind), with vignette and grain. The motion is done in
+  the plugin: twelve log bands from 40 Hz to 12 kHz, a note starting where a band is clearly over
+  its recent level and rising; the biggest balls listen to the lowest bands. A ball on the floor
+  (or just over it) jumps, stretched as it leaves, lands squashed (a damped spring), bounces by
+  "bouncing", and is kept apart from the others as seen from above (pushed by their weights), so
+  they never meet in the air. Twelve variants with names, as Wave Terrain.
