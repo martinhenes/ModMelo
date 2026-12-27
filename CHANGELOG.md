@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.8.1 – 27 December 2026
+
+### New
+
+- **Choose what the visualization shows, on Now playing and in the mini player.** Their visualization has
+  buttons at its top right, which show while the mouse moves over it: the previous one, a menu of them all and
+  the next one. Now playing shows the small oscilloscope as before, the Visualizer's spectrum or oscilloscope
+  (in their type and colours), or any visualizer plugin you imported, running right in the panel; the mini
+  player the spectrum, the oscilloscope or a plugin.
+- **Full screen.** The Visualizer's panels and Now playing's visualization have a full-screen button next to the
+  one for a separate window. In full screen a gear chooses what goes over the visualization – Modern (the
+  cover, the song's title and artist, and a thin line of where it is with its time), Classic (the player bar,
+  as the theme draws it) or nothing – and opens a plugin's settings. Escape goes back. The panels' buttons go
+  away after a second without the mouse.
+- **Three new visualizer plugins** on the plugin list: CRT Close-up (the music on the phosphors of a CRT seen
+  from very near, with the blur of a lens), Space Warp (a flight through space with a circular oscilloscope in
+  the middle) and Silk Waves (ribbons, rings and threads of glowing lines, in thirteen variants).
+
+### Fixed
+
+- **Windows that went behind the player.** Every window of the player – a plugin's settings and its view, the
+  Spectrum and the Oscilloscope in a window of their own, the engine's – now stays over the player's window,
+  also when you click the player (macOS and Windows).
+- **macOS: the window buttons of the mini player and the thin bar** are on the left, in the order of the
+  system's own – close, minimize, back to the full window – as on every other Mac window (GitHub issue #2).
+- **Archives: the suggestions of earlier searches stayed open after a search** and took an extra click to go
+  away. They go away with the search now.
+
 ## 1.8.0 – 25 December 2026
 
 ### New
