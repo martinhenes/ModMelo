@@ -7,6 +7,11 @@
 - **Radio in the statistics.** A new Radio tab in Statistics shows how long and how many times you have listened
   to each radio channel, and when last. A click plays it. Time counts from this version on.
 
+### Changed
+
+- **Plugin settings on phones take half of the screen**, so a visualization shows every change at once in the
+  other half (held sideways: side by side).
+
 ## 1.8.2 – 27 December 2026
 
 ### New

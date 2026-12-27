@@ -2998,6 +2998,17 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .ext-overlay .ttl { flex: 1; min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ext-overlay .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ext-overlay .frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; }
+/* A plugin's settings: the lower half of the screen (held sideways the right half); a full-screen
+   visualization moves into the other half */
+.ext-overlay.half { top: 50%; padding-top: 0; border-top: 1px solid var(--line-2); border-radius: 14px 14px 0 0; overflow: hidden; box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); }
+body:has(> .ext-overlay.half) .viz-full, body:has(> .ext-overlay.half) > .ext-overlay:not(.half) { bottom: 50%; }
+.an-panel.viz-peek, .now-viz.viz-peek { position: fixed; inset: 0 0 50%; z-index: 899; margin: 0; padding: var(--safe-area-inset-top, env(safe-area-inset-top)) 0 0; border: 0; border-radius: 0; background: #000; aspect-ratio: auto; width: auto; height: auto; max-width: none; max-height: none; }
+.viz-peek .panel-h, .viz-peek .viz-tools { display: none; }
+@media (orientation: landscape) {
+  .ext-overlay.half { top: 0; left: 50%; padding-top: var(--safe-area-inset-top, env(safe-area-inset-top)); padding-left: 0; border-top: 0; border-left: 1px solid var(--line-2); border-radius: 0; }
+  body:has(> .ext-overlay.half) .viz-full, body:has(> .ext-overlay.half) > .ext-overlay:not(.half) { bottom: 0; right: 50%; }
+  .an-panel.viz-peek, .now-viz.viz-peek { inset: 0 50% 0 0; }
+}
 
 /* ---------------------------------------------------------------- Amiga mode (amiga.js) */
 /* The Workbench screen over the whole window; the usual layout waits under it */

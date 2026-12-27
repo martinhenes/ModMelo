@@ -1265,14 +1265,21 @@ const extPlugins = {
     }
   },
 
-  // Android: over the player, with a bar of its own (title, gear, close)
+  // Android: over the player, with a bar of its own (title, gear, close). Settings take half of
+  // the screen (styles.css: .half), so what they change is seen at once in the other half
   openOverlay(key, id, mode) {
     const el = document.createElement('div');
-    el.className = 'ext-overlay';
+    el.className = mode === 'settings' ? 'ext-overlay half' : 'ext-overlay';
     const title = this.title(id, mode).replace(/ · ModMelo$/, '');
     el.innerHTML = `<header><span class="ttl">${esc(title)}</span>${mode === 'view' ? `<button type="button" class="icon-btn gear" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>` : ''}<button type="button" class="icon-btn x" aria-label="${esc(T('tip.close'))}"><svg viewBox="0 0 24 24">${EXT_ICON_X}</svg></button></header>${this.frameHtml()}`;
     document.body.appendChild(el);
     const p = { key, id, mode, w: null, overlay: el, frame: el.querySelector('.frame') };
+    // the plugin's panel on the page (not in full screen): into the free half meanwhile
+    if (mode === 'settings') {
+      const boxes = Object.values(this.wins).filter((o) => o.panel && o.id === id && o.el).map((o) => o.el.closest('.an-panel, .now-viz'));
+      p.peek = boxes.find((b) => b && b.getClientRects().length) || null;
+      if (p.peek && !document.querySelector('.viz-full')) p.peek.classList.add('viz-peek');
+    }
     const g = el.querySelector('.gear');
     if (g) g.addEventListener('click', () => this.openSettings(id));
     el.querySelector('.x').addEventListener('click', () => this.close(key));
@@ -1575,6 +1582,7 @@ const extPlugins = {
     if (p.bg && p.frame) p.frame.remove();
     if (p.panel && p.frame) p.frame.remove();
     if (p.overlay) p.overlay.remove();
+    if (p.peek) p.peek.classList.remove('viz-peek');
     if (p.w && !p.w.closed) p.w.close();
     if (p.w && api.closeView) api.closeView(p.title);
   },
