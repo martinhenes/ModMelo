@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.9.0 – 28 December 2026
+
+### New
+
+- **Demo mode in full screen.** The visualization changes by itself every 5 to 120 seconds: through its own
+  variants, or through random visualizers with random variants. Choose in the full-screen menu.
+- **Headlines as a demo scroller.** The RSS Ticker 1.1 runs over a full-screen visualization as in the demos of
+  the Amiga and the C64: pixel fonts, size, gradients (also your own), sine waves and bouncing letters.
+- **Double click for full screen.** A double click on any visualization opens it in full screen, another one
+  closes it.
+- **Full screen for windows of their own.** A visualization in its own window has the full-screen button too, and
+  opens on the monitor it is on. The full-screen menu moves it to another monitor.
+- **Show or hide the RSS channel** from the full-screen menu.
+
+### Changed
+
+- **Repeat one without a gap.** Short modules and chiptunes loop seamlessly: a module goes on from its own loop
+  point with every note sounding on, a song without a set length (SID, NSF) no longer fades out. MP3s repeat
+  without a gap too; other audio files still have one of a few milliseconds.
+- **One look of every visualization.** Its buttons are always top right, its name and variant top left, and both go
+  away after a second.
+- **Android: full screen without the system bars.** The clock and the buttons are hidden; a swipe down leaves the
+  full screen.
+- **Long title in full screen** moved to Settings, Look.
+
+### Fixed
+
+- **Windows of their own open where they were**, also on a second screen of another scale (a TV beside a Retina
+  display), at the size they had.
+- **A click outside the plugin settings closes them** in full screen; so does Escape.
+- **Now playing keeps its layout** after a visualization returns from full screen.
+- **The buttons in full screen hide after a second** also when it was opened with a finger.
+
 ## 1.8.3 – 27 December 2026
 
 ### New
