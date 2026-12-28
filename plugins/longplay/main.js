@@ -52,6 +52,13 @@
       .trim();
   }
 
+  // A web address or an archive's own name, which some put in the album of their files
+  // ("https://www.AmigaRemix.com/"): says where the song is from, not what game
+  const PLACE = /^(?:https?\b|www\.)|^[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|info|eu|de|cz|uk|se|no|fi|pl|nl|fr|it|io|me|tv)\/?$|^(?:the )?(?:amiga ?remix(?:es)?|remix[. ]?kwed(?:[. ]org)?|c64 ?remix(?:es)?|remix ?64|mod ?land|(?:the )?mod ?archive|mod\.archive|aminet|zx-?art|hvsc|scene\.org)$/i;
+  const isPlace = (x) => PLACE.test(String(x || '').trim());
+  // remixes: their title names the original, the file the artist first
+  const REMIXES = /amiga ?remix|kwed|remix ?64/i;
+
   // the computer the music was made for, from where it comes from and its format
   function computer(t) {
     const where = `${t.archive} ${t.url} ${t.file} ${t.folder} ${t.format}`.toLowerCase();
@@ -79,7 +86,7 @@
   function describe(t) {
     const info = String(t.info || '').split(/\s·\s/).map((x) => x.replace(/^original(?:\s+by)?:?\s*/i, '').trim()).filter((x) => x && !NOISE.test(x));
     const title = String(t.title || '').replace(EXT, '').replace(PREFIX, '');
-    const words = [title, t.artist, ...info].join(' ').replace(/https?:\S+/g, ' ').replace(/[^\p{L}\p{N}']+/gu, ' ').trim().toLowerCase().split(' ');
+    const words = [title, t.artist, ...info].join(' ').replace(/\b(?:https?:|www\.)\S+/gi, ' ').replace(/[^\p{L}\p{N}']+/gu, ' ').trim().toLowerCase().split(' ');
     return [...new Set(words)].filter((w) => w && !/^(?:unknown|artist|untitled)$/.test(w)).slice(0, 9).join(' ');
   }
 
@@ -87,18 +94,22 @@
   function guess(t) {
     if (!t || t.kind === 'stream') return null;
     const names = [];
-    if (t.album && !/unknown|^various|^chiptune$/i.test(t.album)) names.push(t.album);
+    if (t.album && !isPlace(t.album) && !/unknown|^various|^chiptune$/i.test(t.album)) names.push(t.album);
     // ZX-Art and The Mod Archive name a file "author - title" (Modland "game - tune"): the title
     if (/^(?:zxart|modarchive)$/.test(t.archive)) {
       const after = (x) => String(x).replace(/_/g, ' ').replace(/^.*?\s-\s/, '');
       if (t.title) names.push(after(t.title));
       if (t.file) names.push(after(t.file));
+    } else if (REMIXES.test(`${t.archive || ''} ${t.album || ''}`)) {
+      // ("Outrun SplashWave 2025 Genos 2": the year of the remix and what follows is not the original's)
+      if (t.title) names.push(String(t.title).replace(/(\S{3,})\s+(?:19[89]|20[0-3])\d\b.*$/, '$1'));
+      if (t.file) names.push(t.file);
     } else {
       if (t.file) names.push(t.file);
       if (t.title) names.push(t.title);
     }
     // a local folder named after the game ("Turrican II OST")
-    if (t.folder && !/^(music|downloads?|desktop|mods?|modules?|sid|sids|songs?|chiptunes?|hvsc|c64music|musicians|games)$/i.test(t.folder)) names.push(t.folder);
+    if (t.folder && !isPlace(t.folder) && !/^(music|downloads?|desktop|mods?|modules?|sid|sids|songs?|chiptunes?|hvsc|c64music|musicians|games)$/i.test(t.folder)) names.push(t.folder);
     for (const n of names) {
       const g = clean(n);
       if (g.length >= 3 && /\p{L}/u.test(g)) return { game: g.toLowerCase(), computer: computer(t), demo: isDemo(t), about: describe(t) };
@@ -275,6 +286,11 @@
       let songs = Object.assign({}, S.songs);
       let games = Object.assign({}, S.games);
       let pos = Object.assign({}, S.pos);
+      // kept by 1.1.0 under an archive's address instead of a game: not the videos of those songs
+      for (const k of Object.keys(games).filter(isPlace)) {
+        for (const x of Object.keys(songs)) if (songs[x].v === games[k].v) delete songs[x];
+        delete games[k];
+      }
 
       function keep(now) {
         if (song && cur) {
