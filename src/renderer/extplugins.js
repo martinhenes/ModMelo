@@ -1436,6 +1436,8 @@ const extPlugins = {
     else if (d.type === 'press' && p.el) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
     // a double click into a visualization: as its button of the full screen
     else if (d.type === 'full' && p.mode === 'view' && p.el && p.el.querySelector('.viz-full-btn')) vizFullOf(p.el).toggle(p.el);
+    // a shortcut pressed after a click into the page: as one pressed in the player
+    else if (d.type === 'key' && p.mode === 'view') playerKey(d);
     else if (d.type === 'escape' && p.mode === 'settings') this.close(p.key);
     else if (d.type === 'swipe' && p.panel && vizFull.el === p.el && (d.down || Number.isFinite(d.dx))) vizFull.swipe(d.dx, !!d.down);
     else if (d.type === 'escape' && p.el && vizFullOf(p.el).el === p.el) vizFullOf(p.el).exit();

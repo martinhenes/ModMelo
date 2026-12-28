@@ -224,6 +224,12 @@ A double click into a visualizer's page is the button of the full screen: the ru
 (`ext-boot.js`) takes the event before the plugin and the player shows or ends its own full screen.
 A plugin gets no `dblclick` in its view (but on a button, a field or a link of its own).
 
+### Keys
+
+After a click into a visualizer's page the keys go to that page. The runtime passes the player's
+shortcuts on (space, the arrows, `1`–`8`, `,` `.` and `M` `S` `R` `L`), so play and pause work as
+before. A key typed into a field of the plugin, or one it took with `preventDefault()`, stays there.
+
 A plugin's page is sandboxed without `allow-forms`: a `<form>` there is never sent and gets no
 `submit` event, so a plugin listens to its button and the Enter key instead.
 
@@ -468,3 +474,10 @@ Output plugins need a part of the API of their own.
 - `orbiteq` (Orbit EQ): rings and bars as real geometry; the scene is drawn upside down into a
   smaller picture first, which the floor shows blurred. The music runs along each LED strip from
   its middle to both ends. Six variants, as Wave Terrain.
+- `smokedancer` (Smoke Dancer): grains flying after unseen dancers in curl noise, after the idea of
+  The Spirit by Edan Kwan (MIT; no code of it is used). The grains (32 000 to a million, 262 000 by
+  default) live in a float texture (place, life left) that a shader moves each frame; one lattice of
+  noise gives the whole curl. A second shader works out each grain's colour once, with the shadow
+  map of a light that goes round with the camera, and a grain is one triangle drawn out along its
+  flight. A dancer sits on a spring: a hit in its bands gives it a new place to be. Six variants, as
+  Wave Terrain; two of them add up light instead of casting shadows.

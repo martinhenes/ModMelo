@@ -1,0 +1,19 @@
+{
+  "id": "beatdrive",
+  "name": "Beat Drive",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "vendor": "../viz-kit/kit.js",
+  "summary": {
+    "en": "A drive in a retro sports car, in time with the music: a pair of lamps goes by on each beat.",
+    "cs": "Jízda retro sporťákem v tempu hudby: s každým úderem mine auto dvojici lamp."
+  },
+  "description": {
+    "en": "A drive in a sports car of the eighties. The plugin finds the tempo of the song from its sound and the road keeps to it: on each beat a pair of lamps goes by, a loud song goes faster, a pause brakes the car. The houses and the city on the horizon show the spectrum, the car overtakes the others and leans in the curves. Six variants from a sunset coast to a 16-bit arcade; the place, curves, hills, traffic, camera and colours to set.",
+    "cs": "Jízda sporťákem z osmdesátých let. Plugin pozná tempo skladby z jejího zvuku a silnice ho drží: s každým úderem mine auto dvojici lamp, hlasitá skladba jede rychleji a při pauze auto zabrzdí. Domy a město na obzoru ukazují spektrum, auto předjíždí ostatní a naklání se v zatáčkách. Šest variant od pobřeží při západu slunce po 16bitovou arkádu; nastavit lze krajinu, zatáčky, kopce, provoz, kameru i barvy."
+  }
+}

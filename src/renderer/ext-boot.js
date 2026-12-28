@@ -6,6 +6,7 @@
   Messages to the player: hello, ready, set { patch }, openSettings, error { message },
     activity (the mouse moved or a finger touched, now and then), press (a click or a touch), full (a double click: the full screen, or back from it),
     escape (the Escape key),
+    key { key, ctrl, meta, shift } (a shortcut of the player, which does not see the keys pressed in this page),
     swipe { dx } or { down } (a quick swipe of a finger, sideways: the player changes the song in full
     screen, down: it leaves the full screen),
     track { on } (API 6: the song that plays, from now on or no more),
@@ -202,6 +203,17 @@
   }, { capture: true, passive: true });
   window.addEventListener('touchcancel', () => { touch = null; }, true);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('escape'); }, true);
+  // After a click into a visualization the keys come here: the player's shortcuts (play / pause,
+  // the volume…) go on to it, but not what is typed into a field or a key the plugin took itself
+  window.addEventListener('keydown', (e) => {
+    if (!B || B.mode !== 'view' || e.defaultPrevented || e.altKey) return;
+    if (!/^( |Arrow(Left|Right|Up|Down)|[1-8,.msrl])$/i.test(e.key)) return;
+    if ((e.ctrlKey || e.metaKey) && !/^Arrow(Left|Right)$/.test(e.key)) return;
+    const t = e.target;
+    if (t.isContentEditable || (t.closest && t.closest('textarea, select, input:not([type=checkbox]):not([type=button])'))) return;
+    e.preventDefault();
+    post('key', { key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey });
+  });
 
   const txt = (v) => (v && typeof v === 'object' ? (B && v[B.lang] != null ? v[B.lang] : v.en != null ? v.en : Object.values(v)[0]) : v == null ? '' : String(v));
 
