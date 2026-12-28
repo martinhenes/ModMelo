@@ -1,0 +1,27 @@
+{
+  "id": "smokedancer",
+  "name": "Smoke Dancer",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "vendor": "../viz-kit/kit.js",
+  "summary": {
+    "en": "A spirit of smoke from hundreds of thousands of grains that dances to the music.",
+    "cs": "Duch z kouře ze statisíců zrnek, který tančí podle hudby."
+  },
+  "description": {
+    "en": "Hundreds of thousands of grains fly after a dancer one does not see, whirl and throw shadows on each other like real smoke. The music leads it: a beat makes it leap elsewhere and blows the smoke off, loudness whirls it, high notes lift it. With three dancers the basses, the middle and the highs each lead one. Six variants from white smoke to fire and ink; the number of grains, whirls, life, size, colours and camera to set. Inspired by The Spirit by Edan Kwan.",
+    "cs": "Statisíce zrnek letí za neviditelným tanečníkem, víří a vrhají na sebe stíny jako skutečný kouř. Vede je hudba: úder ho pošle jinam a kouř z něj sfoukne, hlasitost ho rozvíří, vysoké tóny ho zvednou. Se třemi tanečníky vedou jednoho basy, druhého středy a třetího výšky. Šest variant od bílého kouře po oheň a inkoust; nastavit lze počet zrnek, víření, trvání, velikost, barvy i kameru. Inspirováno experimentem The Spirit od Edana Kwana."
+  },
+  "screenshots": [
+    {"src": "shots/1.jpg", "full": "shots/full/1.jpg", "alt": "White smoke"},
+    {"src": "shots/2.jpg", "full": "shots/full/2.jpg", "alt": "Fire spirit"},
+    {"src": "shots/3.jpg", "full": "shots/full/3.jpg", "alt": "Aurora"},
+    {"src": "shots/4.jpg", "full": "shots/full/4.jpg", "alt": "Three dancers"},
+    {"src": "shots/5.jpg", "full": "shots/full/5.jpg", "alt": "Ink on paper"},
+    {"src": "shots/settings.jpg", "full": "shots/full/settings.jpg", "alt": "The settings window"}
+  ]
+}
