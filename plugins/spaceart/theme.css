@@ -269,6 +269,8 @@ html.ext-theme body .ext-card {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
+/* the rows of the settings have a glass of their own, so what is in them keeps off its edges */
+html.ext-theme body .set-row { padding-left: 16px; padding-right: 16px; }
 html.ext-theme body .search { background: rgba(255, 255, 255, .05); border-color: var(--line-2); }
 html.ext-theme body .ctx-menu,
 html.ext-theme body .engine-pop,

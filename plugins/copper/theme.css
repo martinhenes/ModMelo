@@ -197,6 +197,8 @@ html.ext-theme body .ext-card {
   background: linear-gradient(180deg, rgba(13, 16, 34, .92), rgba(8, 10, 23, .92));
   border-color: var(--line-2);
 }
+/* the rows of the settings have a ground of their own, so what is in them keeps off its edges */
+html.ext-theme body .set-row { padding-left: 16px; padding-right: 16px; }
 html.ext-theme body .ctx-menu,
 html.ext-theme body .engine-pop,
 html.ext-theme body dialog,
