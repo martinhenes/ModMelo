@@ -1,0 +1,51 @@
+{
+  "id": "ferro",
+  "name": "Ferro Sphere",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "vendor": "../viz-kit/kit.js",
+  "summary": {
+    "en": "A ball of liquid metal whose spikes shoot out with the music, in rings of glittering dust.",
+    "cs": "Koule z tekutého kovu, jejíž ostny vyrážejí s hudbou, v prstencích třpytivého prachu."
+  },
+  "description": {
+    "en": "A ball of iridescent liquid metal covered with hundreds of spikes, each pulled out by its own part of the spectrum; a beat runs over the ball as a wave. Rays leave it with the sound, and rings of dust and threads of light swing round it. Six variants; spikes, rings, rays, nebula, colours and camera to set.",
+    "cs": "Koule z duhového tekutého kovu se stovkami ostnů, z nichž každý vytahuje jeho část spektra; úder přeběhne po kouli jako vlna. Se zvukem z ní vyletují paprsky a kolem se vlní prstence prachu a světelná vlákna. Šest variant; nastavit lze ostny, prstence, paprsky, mlhovinu, barvy i kameru."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "Iridescent chrome"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Mercury"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "Plasma"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Liquid gold"
+    },
+    {
+      "src": "shots/5.jpg",
+      "full": "shots/full/5.jpg",
+      "alt": "Crimson"
+    },
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}

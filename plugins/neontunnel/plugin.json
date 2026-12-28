@@ -1,0 +1,51 @@
+{
+  "id": "neontunnel",
+  "name": "Neon Tunnel",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "vendor": "../viz-kit/kit.js",
+  "summary": {
+    "en": "A flight through a corridor of metal bulkheads edged with neon, with lasers and the sound wave in a circle.",
+    "cs": "Průlet chodbou z kovových přepážek lemovaných neony, s lasery a zvukovou vlnou v kruhu."
+  },
+  "description": {
+    "en": "A flight through a corridor of dark metal bulkheads edged with neon. Each bulkhead, laser and window listens to its own part of the spectrum, the sound wave bursts in a circle, a beat pushes the flight forward and runs down the tunnel as light. Six variants; the number of sides, speed, lasers, wave, crystals and colours to set.",
+    "cs": "Průlet chodbou z tmavých kovových přepážek lemovaných neony. Každá přepážka, laser i okno poslouchá svou část spektra, zvuková vlna tryská v kruhu a úder popožene let a proběhne tunelem jako světlo. Šest variant; nastavit lze počet stran, rychlost, lasery, vlnu, krystaly i barvy."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "Cyber octagon"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Violet hexagon"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "Ice warp"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Sunset square"
+    },
+    {
+      "src": "shots/5.jpg",
+      "full": "shots/full/5.jpg",
+      "alt": "Matrix green"
+    },
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}

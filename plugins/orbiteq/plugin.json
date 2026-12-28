@@ -1,0 +1,51 @@
+{
+  "id": "orbiteq",
+  "name": "Orbit EQ",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "vendor": "../viz-kit/kit.js",
+  "summary": {
+    "en": "A ring of glowing equalizer bars among graphite rings with LED strips, mirrored in a dark glossy floor.",
+    "cs": "Kruh svítících sloupců ekvalizéru mezi grafitovými prstenci s LED pásky, zrcadlený v tmavé lesklé podlaze."
+  },
+  "description": {
+    "en": "The spectrum as metal bars lit from inside, standing in a circle among graphite rings with LED strips, over a dark glossy floor that mirrors it all. The music runs along the strips, the rings rise and turn with the beat. Six variants; bars, rings, lights, reflection, colours and camera to set.",
+    "cs": "Spektrum jako kovové sloupce prosvětlené zevnitř, které stojí v kruhu mezi grafitovými prstenci s LED pásky nad tmavou lesklou podlahou, v níž se vše zrcadlí. Hudba běží po páscích, prstence se s údery zvedají a otáčejí. Šest variant; nastavit lze sloupce, prstence, světla, odraz, barvy i kameru."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "Obsidian cyan & amber"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Silver studio"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "Emerald & gold"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Synthwave"
+    },
+    {
+      "src": "shots/5.jpg",
+      "full": "shots/full/5.jpg",
+      "alt": "High orbit ice"
+    },
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}

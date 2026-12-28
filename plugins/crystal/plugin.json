@@ -1,0 +1,51 @@
+{
+  "id": "crystal",
+  "name": "Crystal Ridge",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 4,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "vendor": "../viz-kit/kit.js",
+  "summary": {
+    "en": "Clear crystals that grow and light up from inside with the music, on a ground of broken glass.",
+    "cs": "Čiré krystaly, které s hudbou rostou a rozsvěcují se zevnitř, na zemi z rozbitého skla."
+  },
+  "description": {
+    "en": "Clear crystals that bend the light behind them and split it into colours, on a ground of broken glass. Each listens to its own part of the spectrum: it grows and lights up from inside with it, and beats throw up sparks. Six variants; crystals, ground, sparks, mist, colours and camera to set.",
+    "cs": "Čiré krystaly, které lámou světlo za sebou a rozkládají ho do barev, na zemi z rozbitého skla. Každý poslouchá svou část spektra: s ní roste a rozsvěcuje se zevnitř, a údery vyhazují jiskry. Šest variant; nastavit lze krystaly, povrch, jiskry, mlhu, barvy i kameru."
+  },
+  "screenshots": [
+    {
+      "src": "shots/1.jpg",
+      "full": "shots/full/1.jpg",
+      "alt": "Clear quartz"
+    },
+    {
+      "src": "shots/2.jpg",
+      "full": "shots/full/2.jpg",
+      "alt": "Aurora"
+    },
+    {
+      "src": "shots/3.jpg",
+      "full": "shots/full/3.jpg",
+      "alt": "Amethyst"
+    },
+    {
+      "src": "shots/4.jpg",
+      "full": "shots/full/4.jpg",
+      "alt": "Glacier"
+    },
+    {
+      "src": "shots/5.jpg",
+      "full": "shots/full/5.jpg",
+      "alt": "Rose quartz"
+    },
+    {
+      "src": "shots/settings.jpg",
+      "full": "shots/full/settings.jpg",
+      "alt": "The settings window"
+    }
+  ]
+}
