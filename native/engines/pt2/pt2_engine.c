@@ -37,6 +37,7 @@ static int32_t tickLen = 0, tickPos = 0; // frames of the current tick, already 
 static uint64_t tickFrac = 0;
 static double playedFrames = 0;
 static bool ended = false;
+static bool looping = false; // pt2_loop: play on over the end (repeat one)
 static int amigaModel = MODEL_A1200;
 static int stereoSep = 20;
 static int ledMode = 0; // 0 = the song switches it (E0x), 1 = always off, 2 = always on
@@ -90,8 +91,13 @@ static bool nextTick(void)
 		return false;
 	if (!replayerTick())
 	{
-		ended = true;
-		return false;
+		if (!looping)
+		{
+			ended = true;
+			return false;
+		}
+		// the next row has played before: the song goes round, all voices as they are
+		memset(editor.rowVisitTable, 0, 128 * MOD_ROWS);
 	}
 	uint32_t n = audio.samplesPerTickInt;
 	tickFrac += audio.samplesPerTickFrac;
@@ -181,6 +187,7 @@ KEEP int pt2_speed(void) { return song ? song->speed : 6; }
 KEEP int pt2_bpm(void) { return song ? song->currBPM : 125; }
 KEEP float pt2_vu(int ch) { return ch >= 0 && ch < PAULA_VOICES ? vu[ch] : 0.0f; }
 KEEP int pt2_ended(void) { return ended; }
+KEEP void pt2_loop(int on) { looping = on != 0; }
 
 KEEP void pt2_mute(int ch, int on)
 {

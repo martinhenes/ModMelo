@@ -66,6 +66,9 @@ static void apply_mutes(void) {
   }
 }
 
+/* Option 90: play on over the end, from the loop frame of the file (repeat one) */
+static int looping = 0;
+
 /* (Re)create the player from the stored file; StSound keeps pointers into the block, so pass a copy. */
 static int load(void) {
   if (mus) ymMusicDestroy(mus);
@@ -80,7 +83,7 @@ static int load(void) {
     mus = NULL;
     return -1;
   }
-  ymMusicSetLoopMode(mus, YMFALSE);
+  ymMusicSetLoopMode(mus, looping ? YMTRUE : YMFALSE);
   ymMusicSetLowpassFiler(mus, opt_lowpass != 0 ? YMTRUE : YMFALSE);
   ymMusicPlay(mus);
   ended = 0;
@@ -220,6 +223,11 @@ extern "C" void eng_close(void) {
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  if (key == 90) {
+    looping = value != 0;
+    if (mus) ymMusicSetLoopMode(mus, looping ? YMTRUE : YMFALSE);
+    return 2;
+  }
   if (key != 1 || opt_lowpass == value) return 0;
   opt_lowpass = value;
   if (mus) ymMusicSetLowpassFiler(mus, opt_lowpass != 0 ? YMTRUE : YMFALSE);

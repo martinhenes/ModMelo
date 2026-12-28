@@ -292,6 +292,7 @@ ModMelo.register({
         duration: 123.4,               // seconds; 0 = unknown (the player's limit, faded)
         info: { title, artist, album, format, channels },
         start(sub) {},                 // from the beginning of that subsong
+                                       // (called again in the middle of the sound when one song repeats)
         render(left, right, frames) {  // Float32Arrays; returns the frames made, 0 at the end
           return frames;
         },

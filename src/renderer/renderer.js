@@ -181,6 +181,7 @@ class TrackerEngine extends EventTarget {
       this.node.port.onmessage = (e) => this.onMessage(e.data);
       this.post('stereo', { val: state.settings.modStereo });
       this.post('posRate', { val: trackerPosRate() });
+      this.post('loop', { on: !!this.loop });
       this.applyVolume();
     })();
     return this._init;
@@ -192,6 +193,13 @@ class TrackerEngine extends EventTarget {
 
   emit(type) {
     this.dispatchEvent(new Event(type));
+  }
+
+  // Repeat one: the engine goes on over the song's end by itself, without a gap (syncLoop)
+  setLoop(on) {
+    if (on === this.loop) return;
+    this.loop = on;
+    this.post('loop', { on });
   }
 
   // Options of one engine (MOD_ENGINES); applied at once when that engine is playing
@@ -237,6 +245,8 @@ class TrackerEngine extends EventTarget {
       this.emit('durationchange');
     } else if (d.cmd === 'pattern') {
       this.gotPattern(d.idx, d.rows);
+    } else if (d.cmd === 'loop') {
+      if (!this._load) this.emit('looped');
     } else if (d.cmd === 'end') {
       this.paused = true;
       this.ended = true;
@@ -481,6 +491,7 @@ class ChipEngine extends EventTarget {
     this.worker.onerror = (e) => this.fail(e.message || 'Player error');
     // a new worker: the snapshots again, if they are wanted
     if (this.regsUsers && this.regsUsers.size) this.worker.postMessage({ cmd: 'regs', on: true });
+    if (this.loop) this.worker.postMessage({ cmd: 'loop', on: true });
   }
 
   // A file that never finished loading may have the engine stuck (it runs synchronously in
@@ -524,6 +535,14 @@ class ChipEngine extends EventTarget {
     }
   }
 
+  // Repeat one: the song goes on over its end without a gap (syncLoop)
+  setLoop(on) {
+    if (on === !!this.loop) return;
+    this.loop = on;
+    if (this.worker) this.worker.postMessage({ cmd: 'loop', on });
+    if (!on && this.node) this.node.port.postMessage({ cmd: 'once' }); // the end may be queued already
+  }
+
   sidMuted(sid, voice) {
     return !!(this.sidMutes && this.sidMutes.has(sid * 4 + voice));
   }
@@ -537,10 +556,11 @@ class ChipEngine extends EventTarget {
     else sidView.kick();
   }
 
-  // The song time heard now: the last position from the worklet plus the time since
+  // The song time heard now: the last position from the worklet plus the time since. With repeat
+  // one it runs on over the repeats, as the times of the register snapshots do
   heardTime() {
-    if (this.paused || !this._tAt) return this._t;
-    return this._t + Math.min(0.3, (performance.now() - this._tAt) / 1000);
+    if (this.paused || !this._tAt) return this._heard ?? this._t;
+    return (this._heard ?? this._t) + Math.min(0.3, (performance.now() - this._tAt) / 1000);
   }
 
   // Engine options ([[key, value]…], see SID_ENGINES); applied to the song that plays
@@ -582,6 +602,7 @@ class ChipEngine extends EventTarget {
       this.loaded = true;
       this.ended = false;
       if (!d.keep) {
+        this._heard = 0;
         this._t = 0; // keep: the same subsong set up again (engine options)
         sidView.clear();
         ayView.clear();
@@ -604,6 +625,7 @@ class ChipEngine extends EventTarget {
   onWorklet(d) {
     if (d.cmd === 'pos') {
       this._t = d.t;
+      this._heard = d.heard;
       this._tAt = performance.now();
       this.underruns = d.under; // dropouts of the PCM queue (diagnostics)
       const now = performance.now();
@@ -611,6 +633,10 @@ class ChipEngine extends EventTarget {
         this._lastTimeEvt = now;
         this.emit('timeupdate');
       }
+    } else if (d.cmd === 'loop') {
+      this._t = 0;
+      this.emit('timeupdate');
+      this.emit('looped');
     } else if (d.cmd === 'ended') {
       if (this.paused) return;
       // Continue with the next subsong before moving on in the playlist
@@ -676,6 +702,7 @@ class ChipEngine extends EventTarget {
 
   set currentTime(t) {
     this._t = t;
+    this._heard = t;
     if (this.worker) this.worker.postMessage({ cmd: 'seek', t });
   }
 
@@ -708,6 +735,23 @@ class ChipEngine extends EventTarget {
 
 const chip = new ChipEngine();
 
+// Repeat one: whatever plays goes on over the end of the song by itself, without the gap that
+// ending and starting it again would make. Not for a live stream, nor when the sleep timer
+// waits for the end of the song. Called when any of it changes and before a song loads.
+function loopWanted() {
+  return state.repeat === 'one' && !!state.currentId && !currentStation && !sleepTimer.songEnd;
+}
+
+function syncLoop() {
+  const on = loopWanted();
+  tracker.setLoop(on);
+  chip.setLoop(on);
+  cue.loop = on;
+  const t = currentTrack();
+  // (an MP3 ends once and goes on in the decoder, see pcmDecoded)
+  audio.loop = on && !!t && !isStreamSource() && !pcmDecoded(t);
+}
+
 // One track of a CUE/TOC sheet: a section [start, end) of a longer file
 // (e.g. a whole CD image). Exposes time relative to the track start.
 class CueEngine extends EventTarget {
@@ -738,7 +782,10 @@ class CueEngine extends EventTarget {
   }
 
   checkEnd() {
-    if (this.end && !this.ended && this.el.currentTime >= this.end - 0.02) this.finish();
+    if (this.end && !this.ended && this.el.currentTime >= this.end - 0.02) {
+      if (this.loop) this.el.currentTime = this.start; // repeat one, without stopping
+      else this.finish();
+    }
   }
 
   finish() {
@@ -2376,6 +2423,7 @@ function playMp3Mse(el, res, token, ctrl) {
 
 // Make `next` the active engine and silence the others
 function switchEngine(next) {
+  syncLoop();
   for (const eng of [tracker, chip, cue]) if (eng !== next) eng.stop();
   if (next !== streamAudio) streamTap.stop();
   for (const el of new Set([audio, streamAudio])) {
@@ -2430,6 +2478,7 @@ async function loadSource(src, isStream, { cors = true, direct = false } = {}) {
   liveOffset = null;
   const el = isStream ? streamAudio : audio;
   if (media !== el) switchEngine(el);
+  else syncLoop();
   setLoading(true);
   const host = isStream && typeof src === 'string' ? hostOf(src) : '';
   const goDirect = isStream && (direct || (host && directHosts.has(host)));
@@ -4264,8 +4313,12 @@ async function loadCue(track) {
 // WebKit (macOS / Linux desktop) plays an <audio> element through Web Audio
 // (createMediaElementSource, as it has no captureStream), and MP3 stutters that way.
 // There MP3 is decoded in the chip worker (minimp3) and played from seconds of queued PCM.
-const PCM_DECODED = NO_CAPTURE ? new Set(['mp3']) : new Set();
-const pcmDecoded = (t) => t.type === 'local' && t.cueStart == null && PCM_DECODED.has(t.format || fileNameOf(t).split('.').pop().toLowerCase());
+const PCM_DECODED = new Set(['mp3']);
+// Elsewhere only for repeat one: an <audio> element is silent for a few milliseconds each time
+// it goes back to the start, the decoder goes on right after the last sample.
+const undecodable = new Set(); // ids of the MP3s it could not open: the element plays them
+const pcmDecoded = (t) => t.type === 'local' && t.cueStart == null && (NO_CAPTURE || (loopWanted() && !undecodable.has(t.id))) &&
+  PCM_DECODED.has(t.format || fileNameOf(t).split('.').pop().toLowerCase());
 
 async function loadChip(track, sub, engine = track.engine) {
   const token = ++loadToken;
@@ -4295,6 +4348,10 @@ async function loadChip(track, sub, engine = track.engine) {
     return true;
   } catch (err) {
     if (token !== loadToken) return false;
+    if (engine === 'decoders' && !NO_CAPTURE && !undecodable.has(track.id)) {
+      undecodable.add(track.id);
+      return loadSource(mediaUrl(track), false);
+    }
     setLoading(false);
     handlePlaybackError(err && err.message);
     return false;
@@ -4999,6 +5056,12 @@ function shuffleAhead() {
 function next(auto = false) {
   if (auto && sleepTimer.atSongEnd()) return; // the sleep timer's "end of this song"
   if (auto && state.repeat === 'one' && state.currentId) {
+    // (the end is heard here only when the song could not go on over it, see syncLoop)
+    const t = currentTrack();
+    if (t && media === audio && pcmDecoded(t)) {
+      loadChip(t, undefined, 'decoders'); // from now on without a gap
+      return;
+    }
     media.currentTime = 0;
     media.play();
     return;
@@ -5247,6 +5310,7 @@ function toggleShuffle() {
 
 function cycleRepeat() {
   state.repeat = state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off';
+  syncLoop();
   updateModeButtons();
   renderUpNext();
   scheduleSave();
@@ -5996,6 +6060,7 @@ const sleepTimer = {
     this.timer = null;
     this.end = typeof v === 'number' && v > 0 ? Date.now() + v * 60000 : 0;
     this.songEnd = v === 'song';
+    syncLoop();
     if (this.end) this.timer = setInterval(() => this.tick(), 1000);
     if (this.on()) toast(this.songEnd ? T('sleep.setSong') : T('sleep.set', { n: v }));
     this.render();
@@ -12833,11 +12898,11 @@ const liveSrc = {
     );
   },
 
-  // Audio files and streams; on the desktop MP3 plays as decoded PCM through the chip engine
+  // Audio files and streams; an MP3 can play as decoded PCM through the chip engine (pcmDecoded)
   isOn() {
     if (media === chip) {
       const t = currentTrack();
-      return !!(chip.loaded && t && pcmDecoded(t));
+      return !!(chip.loaded && t && t.type === 'local' && chip.engineName === 'decoders');
     }
     return (isAudioEl(media) || media === cue) && hasSource();
   },
@@ -15645,6 +15710,7 @@ function bindEvents() {
   on('waiting', () => setLoading(true));
   on('canplay', () => setLoading(false));
   on('ended', onEnded);
+  on('looped', syncMediaSession); // the position of the notification and the car
   on('position', () => {
     patternView.onPosition();
     modVoices.onPosition();

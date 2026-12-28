@@ -23,6 +23,8 @@ static int16_t *tickBuf = NULL;
 static int tickLen = 0, tickPos = 0;
 static double playedSec = 0;   /* song time at the end of what was handed out */
 static int ended = 0;
+static int looping = 0;    /* trk_set(90): play on over the end (repeat one) */
+static int loopsHeard = 0; /* loops played on over since the start or a seek */
 static int curOrder = 0, curPattern = 0, curRow = 0, curSpeed = 6, curBpm = 125, curVoices = 0;
 static float vu[TRK_MAX_CH];
 static int muted[TRK_MAX_CH];
@@ -65,6 +67,7 @@ static int startPlayer(void)
 	for (int c = 0; c < TRK_MAX_CH && c < mi.mod->chn; c++) xmp_channel_mute(ctx, c, muted[c]);
 	tickLen = tickPos = 0;
 	ended = 0;
+	loopsHeard = 0;
 	playedSec = 0; /* a new module or a seek starts from 0 (trk_seek then sets its time) */
 	curOrder = curPattern = curRow = 0;
 	memset(vu, 0, sizeof vu);
@@ -78,7 +81,11 @@ static int nextTick(int mix)
 	if (ended) return 0;
 	if (xmp_play_frame(ctx) != 0) { ended = 1; return 0; }
 	xmp_get_frame_info(ctx, &fi);
-	if (fi.loop_count > 0) { ended = 1; return 0; }
+	if (fi.loop_count > loopsHeard)
+	{
+		if (!looping) { ended = 1; return 0; }
+		loopsHeard = fi.loop_count;
+	}
 	tickLen = fi.buffer_size / 4;
 	tickPos = 0;
 	tickBuf = (int16_t *)fi.buffer;
@@ -255,6 +262,7 @@ KEEP const char *trk_info(void)
 /* Parameters: see the enum above. Mode applies on the next start (the app reloads) */
 KEEP void trk_set(int param, int value)
 {
+	if (param == 90) { looping = value != 0; return; }
 	if (param < 0 || param >= 8) return;
 	if (param == P_STEREO) value = value < 0 ? 0 : value > 100 ? 100 : value;
 	opt[param] = value;

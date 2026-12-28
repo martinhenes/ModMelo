@@ -1,9 +1,13 @@
 /*
   Plays interleaved stereo float chunks produced by chip.worker.js.
   The worker and this processor talk over a MessageChannel ("feed" port):
-    worker -> worklet: chunk {gen, data}, flush {gen, base}, eos {gen}
+    worker -> worklet: chunk {gen, data}, flush {gen, base}, eos {gen},
+                       loop {gen}: the chunks from here on are the song from its start again
+                       (repeat one: no gap between the passes)
     worklet -> worker: need {gen, frames}
-  The main thread (node.port) sends play / pause and receives pos / ended.
+  The main thread (node.port) sends play / pause / once (no more repeating: the song ends
+  where a pass queued already would begin) and receives pos / loop / ended.
+  pos carries t, the time in the song, and heard: the same without going back at a repeat.
   pos carries `under`: the times the queue ran dry while playing (the worker was late,
   heard as a dropout), counted since the worklet started.
 */
@@ -11,6 +15,7 @@
 // Chip engines keep it short (mute and option changes are heard after the queue);
 // decoded audio files (MP3) get more, the main thread sends { cmd: 'buffer', seconds }.
 const DEFAULT_SECONDS = 1.0;
+const LOOP = 'loop'; // in the queue: the song starts again here
 
 class PcmProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -21,6 +26,7 @@ class PcmProcessor extends AudioWorkletProcessor {
     this.gen = 0;
     this.base = 0;        // seconds at the start of this generation
     this.played = 0;      // frames played in this generation
+    this.start = 0;       // seconds heard before this pass of the song
     this.playing = false;
     this.eos = false;
     this.requested = false;
@@ -44,6 +50,13 @@ class PcmProcessor extends AudioWorkletProcessor {
       this.playing = true;
     } else if (d.cmd === 'pause') {
       this.playing = false;
+    } else if (d.cmd === 'once') {
+      const at = this.queue.indexOf(LOOP);
+      if (at >= 0) {
+        this.queue.length = at;
+        this.queued = this.queue.reduce((sum, c) => sum + c.length / 2, 0) - this.offset;
+        this.eos = true; // what still comes from the worker is not wanted
+      }
     } else if (d.cmd === 'buffer') {
       this.target = Math.round((d.seconds || DEFAULT_SECONDS) * sampleRate);
     }
@@ -57,6 +70,7 @@ class PcmProcessor extends AudioWorkletProcessor {
       this.gen = d.gen;
       this.base = d.base || 0;
       this.played = 0;
+      this.start = 0;
       this.eos = false;
       this.requested = false;
       this.endedSent = false;
@@ -65,6 +79,10 @@ class PcmProcessor extends AudioWorkletProcessor {
       this.request();
     } else if (d.gen !== this.gen) {
       // stale data from before a seek / subsong change
+    } else if (this.eos) {
+      // the song has ended (see once)
+    } else if (d.cmd === 'loop') {
+      this.queue.push(LOOP);
     } else if (d.cmd === 'chunk') {
       this.queue.push(d.data);
       this.queued += d.data.length / 2;
@@ -91,6 +109,14 @@ class PcmProcessor extends AudioWorkletProcessor {
       let i = 0;
       while (i < n && this.queue.length) {
         const chunk = this.queue[0];
+        if (chunk === LOOP) {
+          this.queue.shift();
+          this.start += this.base + this.played / sampleRate;
+          this.base = 0;
+          this.played = 0;
+          this.port.postMessage({ cmd: 'loop', gen: this.gen });
+          continue;
+        }
         const frames = chunk.length / 2;
         const take = Math.min(n - i, frames - this.offset);
         for (let k = 0; k < take; k++) {
@@ -117,7 +143,8 @@ class PcmProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ cmd: 'ended', gen: this.gen });
       }
       if (++this.tick % 8 === 0) {
-        this.port.postMessage({ cmd: 'pos', gen: this.gen, t: this.base + this.played / sampleRate, under: this.under });
+        const t = this.base + this.played / sampleRate;
+        this.port.postMessage({ cmd: 'pos', gen: this.gen, t, heard: this.start + t, under: this.under });
       }
     }
     return true;

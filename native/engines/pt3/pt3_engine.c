@@ -52,6 +52,8 @@ static void apply_pans(void) {
     for (int i = 0; i < 3; i++) ayumi_set_pan(&ay[c], i, layouts[opt_layout][i], 1);
 }
 
+static int looping = 0;
+
 static int setup(void) {
   memset(PlParams, 0, sizeof PlParams);
   memset(PlConsts, 0, sizeof PlConsts);
@@ -135,7 +137,10 @@ int eng_render(float *out, int frames) {
   int i = 0;
   for (; i < frames; i++) {
     if (tick_left <= 0) {
-      if (total_ticks && ticks >= total_ticks) { ended = 1; break; }
+      if (total_ticks && ticks >= total_ticks) {
+        if (!looping) { ended = 1; break; }
+        ticks = 0;   /* the player goes on from the module's loop position by itself */
+      }
       tick_all();
       tick_left += step;
     }
@@ -202,6 +207,7 @@ const char *eng_error(void) { return err; }
 EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
   int v = (int)value;
   switch (key) {
+    case 90: looping = v != 0; return 2;   /* play on over the end (repeat one) */
     case 1: if (v == opt_ym || v < 0 || v > 1) return 0; opt_ym = v; return song ? 1 : 0;
     case 2: if (v == opt_layout || v < 0 || v > 3) return 0; opt_layout = v; if (song) apply_pans(); return 0;
     case 3: if (v == opt_clock || v < 0 || v > 2) return 0; opt_clock = v; return song ? 1 : 0;

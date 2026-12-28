@@ -8,6 +8,7 @@
     feed {port}                                   connect to the worklet
     load {engine, buf, ext, sampleRate, sub, limit, fade, opts}
     start {sub}        seek {t}        limit {limit, fade}        stop
+    loop {on}          repeat one: the song goes on over its end without a gap (see goRound)
     regs {on}          SID / AY view: snapshots of the chip registers (every 10 ms of song time)
     mute {sid, voice, on}   voice of a chip on/off: SID voice (3 = samples), AY channel A-C
                             (3 = the beeper of an .ay file)
@@ -30,6 +31,11 @@ let known = false;
 let cfg = { limit: 180, fade: 4 };
 let current = { sub: 0, subs: 1, duration: 0, info: {} };
 let outPtr = 0;
+let loop = false;        // repeat one
+let goesOn = false;      // the engine plays on over the song's end by itself
+let past = 0;            // frames of the passes before this one (repeat one)
+let made = 0;            // frames since the engine started: with none it cannot start again
+let quiet = 0;           // frames of silence at the end of what was rendered
 let regsOn = false;      // the SID or AY view wants register snapshots
 let regsPtr = 0;
 
@@ -68,6 +74,37 @@ function setOptions(list) {
   return restart;
 }
 
+// Repeat one. An engine that can go on over the end of a song by itself does (OPT_LOOP): from
+// the song's own loop point, with every voice sounding on. So does a song without a length
+// (SID, NSF…): it never ends, and is not faded out then. Any other starts again, right after
+// its last sample. True: there is more to render.
+const OPT_LOOP = 90;
+const SILENT = 0.002;   // peak to peak: some chips rest at a level that is not 0
+const QUIET_END = 3;    // seconds of silence in a song that went on over its end: it had stopped
+function setLoop() {
+  goesOn = !!m && !!m._eng_set_option && m._eng_set_option(OPT_LOOP, loop ? 1 : 0) === 2;
+}
+
+function goRound(stopped) {
+  if (!loop || !made) return false;
+  const restart = stopped || (known && !goesOn) || quiet >= Math.min(2 * rate, frames);
+  if (restart && m._eng_start(current.sub) !== 0) return false;
+  if (restart) made = quiet = 0;
+  if (frames) feed.postMessage({ cmd: 'loop', gen });
+  past += frames;
+  frames = 0;
+  return true;
+}
+
+function listen(data) {
+  let lo = data[0], hi = data[0], lo2 = data[1], hi2 = data[1];
+  for (let i = 2; i < data.length; i += 2) {
+    if (data[i] < lo) lo = data[i]; else if (data[i] > hi) hi = data[i];
+    if (data[i + 1] < lo2) lo2 = data[i + 1]; else if (data[i + 1] > hi2) hi2 = data[i + 1];
+  }
+  quiet = hi - lo < SILENT && hi2 - lo2 < SILENT ? quiet + data.length / 2 : 0;
+}
+
 function applyLimit() {
   const d = m ? m._eng_duration() : 0;
   known = d > 0;
@@ -79,6 +116,9 @@ function applyLimit() {
 
 function flush(base) {
   gen++;
+  past = 0;
+  quiet = 0;
+  made = base > 0 ? 1 : 0;
   if (feed) feed.postMessage({ cmd: 'flush', gen, base });
 }
 
@@ -105,12 +145,17 @@ function render(want) {
     const n = Math.min(BLOCK, left, limitFrames - frames);
     const got = n > 0 ? (regsOn && (m._eng_sid_regs || m._eng_ay_regs) ? renderWithRegs(n) : m._eng_render(outPtr, n)) : 0;
     if (got <= 0) {
+      if (goRound(n > 0)) continue;
       ended = true;
       feed.postMessage({ cmd: 'eos', gen });
       break;
     }
     const data = m.HEAPF32.slice(outPtr >> 2, (outPtr >> 2) + got * 2);
-    if (fadeFrames) {
+    if (loop) {
+      listen(data);
+      if (past && quiet >= QUIET_END * rate && goRound(true)) continue;
+    }
+    if (fadeFrames && !loop) {
       const fadeStart = limitFrames - fadeFrames;
       for (let i = 0; i < got; i++) {
         const f = frames + i;
@@ -130,13 +175,14 @@ function render(want) {
       }
     }
     frames += got;
+    made += got;
     left -= got;
     feed.postMessage({ cmd: 'chunk', gen, data }, [data.buffer]);
   }
 }
 
 // Renders n frames in 10 ms steps and posts the chip registers after each one, with the song
-// time they belong to (the UI shows the snapshot of the time it hears).
+// time they belong to (the UI shows the snapshot of the time it hears; over repeats it goes on).
 // SID: 32 bytes per chip; AY: 20 bytes per chip (native/common/ay_regs.h)
 function renderWithRegs(n) {
   if (!regsPtr) regsPtr = m._malloc(128);
@@ -153,7 +199,7 @@ function renderWithRegs(n) {
     const c = sid ? m._eng_sid_regs(regsPtr) : m._eng_ay_regs(regsPtr);
     if (c !== chips && snaps.length) break; // the number of chips changed: send what there is
     chips = c;
-    snaps.push((frames + got) / rate, m.HEAPU8.slice(regsPtr, regsPtr + chips * size));
+    snaps.push((past + frames + got) / rate, m.HEAPU8.slice(regsPtr, regsPtr + chips * size));
   }
   if (snaps.length && chips) {
     const times = new Float64Array(snaps.length / 2);
@@ -196,6 +242,7 @@ async function load(d) {
       m._free(dp);
     }
   }
+  setLoop();
   width = 1; // unless the options say otherwise
   setOptions(d.opts);
   const bytes = new Uint8Array(d.buf);
@@ -241,6 +288,10 @@ self.onmessage = async (e) => {
         }
         break;
       }
+      case 'loop':
+        loop = !!d.on;
+        setLoop();
+        break;
       case 'regs':
         regsOn = !!d.on;
         break;

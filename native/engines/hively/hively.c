@@ -23,6 +23,9 @@ static int is_ahx = 0;
 /* Options: 1 stereo separation step 0..4 (0 = centre/mono .. 4 = hard left/right, the
    replayer's "defstereo") */
 static int opt_stereo = 0;
+/* 90: play on over the end, from the song's own restart position (repeat one) */
+#define OPT_LOOP 90
+static int looping = 0;
 
 static struct hvl_tune *load_copy(void) {
   /* hvl_reset parses a buffer; it frees it when freeit is TRUE, so hand it a copy */
@@ -77,7 +80,10 @@ int eng_render(float *out, int frames) {
   int done = 0;
   while (done < frames) {
     if (frame_pos >= frame_len) {
-      if (tune->ht_SongEndReached && duration > 0) { ended = 1; break; }
+      if (tune->ht_SongEndReached && duration > 0) {
+        if (!looping) { ended = 1; break; }
+        tune->ht_SongEndReached = 0;
+      }
       hvl_DecodeFrame(tune, (int8 *)frame, (int8 *)(frame + 1), 4);
       frame_len = frame_samples;
       frame_pos = 0;
@@ -143,6 +149,7 @@ void eng_close(void) {
 
 EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
   int v = (int)value;
+  if (key == OPT_LOOP) { looping = v != 0; return 2; }
   if (key != 1 || v == opt_stereo || v < 0 || v > 4) return 0;
   opt_stereo = v;
   return tune ? 1 : 0;

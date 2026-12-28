@@ -19,6 +19,7 @@ static int rate = 48000, mixRate = 48000, up = 1; /* mixRate * up = rate (MikMod
 static double playedSec = 0;
 static double durationSec = 0;
 static int ended = 0;
+static int looping = 0; /* trk_set(90): play on over the end (repeat one) */
 static float vu[TRK_MAX_CH];
 static int muted[TRK_MAX_CH];
 static int opt[8] = { 100, 1, 1, 0, 0, 0 };
@@ -93,6 +94,14 @@ static int loadModule(void)
 	return 0;
 }
 
+/* The length and a seek are measured with the song played once; only then may it go round */
+static void applyLoop(void)
+{
+	if (!mod) return;
+	mod->wrap = looping ? 1 : 0;
+	mod->loop = looping ? 1 : 0;
+}
+
 /* Back to the first row, as if the module was just loaded */
 static void restart(void)
 {
@@ -133,6 +142,7 @@ KEEP int trk_open(const uint8_t *data, int size, int sampleRate)
 	if (loadModule() != 0) return -2;
 	durationSec = dryRun(60.0 * 60.0);
 	restart();
+	applyLoop();
 	return 0;
 }
 
@@ -206,6 +216,7 @@ KEEP void trk_seek(double seconds)
 	if (!mod) return;
 	restart();
 	playedSec = dryRun(seconds);
+	applyLoop();
 	stopVoices(); /* no burst of the notes started in the skipped part */
 	ended = !Player_Active();
 }
@@ -316,6 +327,7 @@ KEEP const char *trk_info(void)
    (interpolation, HQ mixer, surround, low-pass) on the next trk_open (the app reloads) */
 KEEP void trk_set(int param, int value)
 {
+	if (param == 90) { looping = value != 0; applyLoop(); return; }
 	if (param < 0 || param >= 8) return;
 	if (param == P_STEREO) value = value < 0 ? 0 : value > 100 ? 100 : value;
 	opt[param] = value;

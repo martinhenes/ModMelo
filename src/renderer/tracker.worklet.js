@@ -8,8 +8,8 @@
 
   Messages in:  load {buf, engine, ext}, play, pause, stop, seek {t}, orderRow {o, r},
                 pattern {idx}, stereo {val}, opts {engine, opts}, mute {ch, on}, posRate {val},
-                chVol {ch, val}, chPan {ch, val}, tempo {val}, pitch {val} (the mixer; meta says which work)
-  Messages out: meta, pos, pattern, end, err
+                loop {on} (repeat one: over the end without a gap), chVol {ch, val}, chPan {ch, val}, tempo {val}, pitch {val} (the mixer; meta says which work)
+  Messages out: meta, pos, pattern, loop, end, err
 */
 import libopenmptPromise from './vendor/libopenmpt.worklet.js';
 import createPt2 from './engines/pt2.js';
@@ -122,8 +122,7 @@ class OpenMptEngine {
     if (!this.mod) return;
     this.left = lib._malloc(4 * BLOCK);
     this.right = lib._malloc(4 * BLOCK);
-    // Play once: repeating is handled by the app's playlist
-    lib._openmpt_module_set_repeat_count(this.mod, 0);
+    this.loop(false);
     lib._openmpt_module_set_render_param(this.mod, RENDER_STEREOSEPARATION, stereo);
     this.setOpts(opts);
     this.channels = lib._openmpt_module_get_num_channels(this.mod);
@@ -189,6 +188,16 @@ class OpenMptEngine {
       canPan: !!this.setPan,
       canTempo: !!(this.setTempo && this.setPitch)
     };
+  }
+
+  // Repeat one: on from the song's restart position, all voices sounding on. Else the song
+  // plays once (the app's playlist goes on)
+  loop(on) {
+    lib._openmpt_module_set_repeat_count(this.mod, on ? -1 : 0);
+  }
+
+  timeOf(order, row) {
+    return lib._openmpt_module_get_time_at_position(this.mod, order, row);
   }
 
   // Up to n frames into l / r; returns the frames written (0 = end of song)
@@ -363,6 +372,10 @@ class Pt2Engine {
     return got;
   }
 
+  loop(on) {
+    this.pt._pt2_loop(on ? 1 : 0);
+  }
+
   time() {
     return this.pt._pt2_position();
   }
@@ -497,6 +510,10 @@ class TrkEngine {
     return got;
   }
 
+  loop(on) {
+    this.m._trk_set(90, on ? 1 : 0);
+  }
+
   time() {
     return this.m._trk_position();
   }
@@ -572,6 +589,10 @@ class TrackerProcessor extends AudioWorkletProcessor {
     this.rowKey = -1;
     this.rowT = 0;
     this.lastT = 0;
+    this.loop = false; // repeat one
+    this.back = 0;     // seconds taken off the engine's time, which runs on over the repeats
+    this.length = 0;
+    this.rowTimes = new Map(); // row played -> its time in the song (where a repeat lands)
     this.port.onmessage = (e) => {
       const msg = e.data;
       const go = msg.cmd === 'load' ? engineReady(msg.engine) : ready;
@@ -595,6 +616,7 @@ class TrackerProcessor extends AudioWorkletProcessor {
         break;
       case 'seek':
         if (this.eng) this.eng.seek(msg.t);
+        this.back = 0;
         this.markRow(true);
         this.postPos();
         break;
@@ -602,6 +624,10 @@ class TrackerProcessor extends AudioWorkletProcessor {
         if (this.eng) this.eng.orderRow(msg.o, msg.r);
         this.markRow(true);
         this.postPos();
+        break;
+      case 'loop':
+        this.loop = !!msg.on;
+        if (this.eng) this.eng.loop(this.loop);
         break;
       case 'pattern':
         if (this.eng) this.port.postMessage({ cmd: 'pattern', idx: msg.idx, rows: this.eng.patternRows(msg.idx) });
@@ -670,7 +696,12 @@ class TrackerProcessor extends AudioWorkletProcessor {
       return;
     }
     this.eng = eng;
-    this.port.postMessage({ cmd: 'meta', meta: eng.meta() });
+    eng.loop(this.loop);
+    const meta = eng.meta();
+    this.length = meta.duration || 0;
+    this.back = 0;
+    this.rowTimes.clear();
+    this.port.postMessage({ cmd: 'meta', meta });
     this.markRow(true);
     this.postPos();
   }
@@ -679,9 +710,20 @@ class TrackerProcessor extends AudioWorkletProcessor {
   // somewhere between the previous block's end and this one's (±1.3 ms at 48 kHz).
   markRow(jump = false) {
     if (!this.eng) return;
-    const t = this.eng.time();
+    let t = this.eng.time() - this.back;
     const p = this.eng.pos();
     const key = p.order * 4096 + p.row;
+    // The song went round: a row that has played (or was skipped by a seek), at its end
+    if (this.loop && !jump && key !== this.rowKey && this.length > 0 && t >= this.length - 0.05) {
+      const at = (this.eng.timeOf ? this.eng.timeOf(p.order, p.row) : this.rowTimes.get(key)) || 0;
+      if (at < t - 0.5) { // (else the last row of the song, a little late)
+        this.back += t - at;
+        t = at;
+        jump = true;
+        this.port.postMessage({ cmd: 'loop' });
+      }
+    }
+    if (key !== this.rowKey && !this.rowTimes.has(key)) this.rowTimes.set(key, t);
     if (jump) {
       this.rowT = t;
     } else if (key !== this.rowKey) {
@@ -698,7 +740,7 @@ class TrackerProcessor extends AudioWorkletProcessor {
     eng.vu(vu);
     this.port.postMessage({
       cmd: 'pos',
-      t: eng.time(),
+      t: eng.time() - this.back,
       ...eng.pos(),
       rowT: this.rowT,
       // AudioContext time at which the song reaches `t` (end of the block just rendered)
@@ -710,7 +752,16 @@ class TrackerProcessor extends AudioWorkletProcessor {
   process(_inputs, outputs) {
     if (!this.eng || this.paused) return true;
     const [l, r] = outputs[0];
-    const n = this.eng.read(l, r, l.length);
+    let n = this.eng.read(l, r, l.length);
+    if (n < l.length && this.loop && this.lastT > 0) {
+      // Repeat one, and the song stopped for good (a command of its own, an engine that cannot
+      // go round): from the start, in the same block
+      this.eng.seek(0);
+      this.back = 0;
+      n += this.eng.read(l.subarray(n), r.subarray(n), l.length - n);
+      this.markRow(true);
+      if (n) this.port.postMessage({ cmd: 'loop' });
+    }
     if (n === 0) {
       this.paused = true;
       this.postPos();

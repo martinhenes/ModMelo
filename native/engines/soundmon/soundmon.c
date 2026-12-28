@@ -93,6 +93,7 @@ static int tick_left;
 static long long played;           /* frames handed out since the start */
 static double duration;
 static int ended;
+static int looping;   /* trk_set(90): play on over the end */
 static float vu[4];
 static int muted[4];
 /* trk_set: 0 stereo separation 0..100 %, 1 Amiga low-pass filter ("LED") 0/1 */
@@ -701,7 +702,12 @@ static int advance(float *outL, float *outR, int frames) {
   while (done < frames && !ended) {
     if (tick_left == 0) {
       play_tick();
-      if (end_reached) { ended = 1; break; }
+      if (end_reached) {
+        if (!looping) { ended = 1; break; }
+        end_reached = 0;   /* repeat one: the step plays again, the voices go on */
+        memset(visited, 0, step_num);
+        mark_visited(bp_step);
+      }
       update_vu();
       tick_acc += tick_samples;
       tick_left = (int)tick_acc;
@@ -831,7 +837,8 @@ KEEP const char *trk_info(void) {
 }
 
 KEEP void trk_set(int param, int value) {
-  if (param == 0) opt_sep = value < 0 ? 0 : value > 100 ? 100 : value;
+  if (param == 90) looping = value != 0;
+  else if (param == 0) opt_sep = value < 0 ? 0 : value > 100 ? 100 : value;
   else if (param == 1 && (value != 0) != opt_filter) { opt_filter = value != 0; memset(led_z, 0, sizeof led_z); }
 }
 

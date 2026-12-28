@@ -449,6 +449,9 @@
     let cur = { sub: 0, subs: 1, duration: 0, info: {} };
     let busy = false; // an asynchronous seek is under way: no sound meanwhile
     let loadGen = 0;
+    let loop = false; // repeat one: the song goes on over its end without a gap
+    let made = 0;     // frames since the song started: with none it cannot start again
+    let quiet = 0;    // frames of silence at the end of what was rendered
     const toPlayer = (msg) => post('worker', { msg });
 
     function applyLimit() {
@@ -459,7 +462,22 @@
       fadeFrames = known ? 0 : Math.round(Math.min(cfg.fade, len / 4) * rate);
       cur.duration = len;
     }
+    // As chip.worker.js: a song without a length plays on, any other starts again right after
+    // its last sample (a plugin with neither start nor a seek of its own cannot: the app does it)
+    function goRound(stopped) {
+      if (!loop || !made) return false;
+      if (stopped || known || quiet >= Math.min(2 * rate, frames)) {
+        if (!pl.start) return false;
+        pl.start(cur.sub);
+        made = quiet = 0;
+      }
+      if (frames) feed.postMessage({ cmd: 'loop', gen });
+      frames = 0;
+      return true;
+    }
     function flush(base) {
+      quiet = 0;
+      made = base > 0 ? 1 : 0;
       gen++;
       if (feed) feed.postMessage({ cmd: 'flush', gen, base });
     }
@@ -487,19 +505,29 @@
           try { got = pl.render(Lb, Rb, n) | 0; } catch (e) { fail(e); got = 0; }
         }
         if (got <= 0) {
+          if (goRound(n > 0)) continue;
           ended = true;
           feed.postMessage({ cmd: 'eos', gen });
           break;
         }
         const data = new Float32Array(got * 2);
         const fadeStart = limitFrames - fadeFrames;
+        if (loop) {
+          let lo = Lb[0], hi = Lb[0], lo2 = Rb[0], hi2 = Rb[0];
+          for (let i = 1; i < got; i++) {
+            lo = Math.min(lo, Lb[i]); hi = Math.max(hi, Lb[i]);
+            lo2 = Math.min(lo2, Rb[i]); hi2 = Math.max(hi2, Rb[i]);
+          }
+          quiet = hi - lo < 0.002 && hi2 - lo2 < 0.002 ? quiet + got : 0;
+        }
         for (let i = 0; i < got; i++) {
           let g = 1;
-          if (fadeFrames && frames + i >= fadeStart) g = Math.max(0, (limitFrames - frames - i) / fadeFrames);
+          if (fadeFrames && !loop && frames + i >= fadeStart) g = Math.max(0, (limitFrames - frames - i) / fadeFrames);
           data[i * 2] = Lb[i] * g;
           data[i * 2 + 1] = Rb[i] * g;
         }
         frames += got;
+        made += got;
         left -= got;
         feed.postMessage({ cmd: 'chunk', gen, data }, [data.buffer]);
       }
@@ -567,6 +595,7 @@
             case 'seek':
               seek(d.t).catch((err) => toPlayer({ cmd: 'error', message: String((err && err.message) || err) }));
               break;
+            case 'loop': loop = !!d.on; break;
             case 'limit':
               cfg = { limit: d.limit, fade: d.fade == null ? cfg.fade : d.fade };
               if (pl && !known) {

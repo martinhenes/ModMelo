@@ -43,7 +43,10 @@ static Ay_Emu *ay_emu(void) {
 
 static const int DEFAULT_FADE_MS = 8000;
 
-/* Options (eng_set_option): 1 surround echo 0..1, 2 tempo 0.5..2, 3 accurate emulation 0/1 */
+/* Options (eng_set_option): 1 surround echo 0..1, 2 tempo 0.5..2, 3 accurate emulation 0/1,
+   90 (OPT_LOOP, the same in every engine that has it) play on over the end: repeat one */
+static const int OPT_LOOP = 90;
+static int looping = 0;
 enum { OPT_SURROUND = 1, OPT_TEMPO = 2, OPT_ACCURACY = 3, OPT_COUNT = 4 };
 static double opts[OPT_COUNT] = { 0, 0, 1, 0 };
 
@@ -109,7 +112,14 @@ static int blank(const char *s) {
 /* ---------- playback ---------- */
 
 static void apply_fade(void) {
-  if (emu && fade_start_ms > 0) gme_set_fade_msecs(emu, fade_start_ms, fade_len_ms);
+  if (!emu || fade_start_ms <= 0) return;
+  if (looping) {
+    gme_set_fade_msecs(emu, 3 * 3600 * 1000, fade_len_ms);   /* never, as far as a listener goes */
+    return;
+  }
+  /* after some passes of a repeat: the fade of the pass that plays now */
+  int pass = fade_start_ms + fade_len_ms;
+  gme_set_fade_msecs(emu, gme_tell(emu) / pass * pass + fade_start_ms, fade_len_ms);
 }
 
 int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
@@ -343,6 +353,10 @@ const char *eng_error(void) { return err.c_str(); }
 
 /* Set an option; 1 = it takes eng_reconfigure() to apply to the loaded song */
 extern "C" EMSCRIPTEN_KEEPALIVE int eng_set_option(int key, double value) {
+  if (key == OPT_LOOP) {
+    if (looping != (value != 0)) { looping = value != 0; apply_fade(); }
+    return 2;
+  }
   if (key <= 0 || key >= OPT_COUNT || opts[key] == value) return 0;
   opts[key] = value;
   if (!emu) return 0;
