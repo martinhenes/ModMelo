@@ -4,14 +4,17 @@
   (sandbox="allow-scripts"). It says hello to the player, gets { boot, code } back, offers the
   ModMelo object (register, host) and runs the plugin's code as a script of its own.
   Messages to the player: hello, ready, set { patch }, openSettings, error { message },
-    activity (the mouse moved or a finger touched, now and then), escape (the Escape key),
+    activity (the mouse moved or a finger touched, now and then), press (a click or a touch), escape (the Escape key),
     swipe { dx } (a quick sideways swipe of a finger: the player changes the song in full screen),
     track { on } (API 6: the song that plays, from now on or no more),
+    variant { label } (the variant shown, for the name over the panel),
+    demo { n, value } (the demo mode of the full screen: how many variants the plugin has, the one shown),
     fetch { rid, url } (API 6: a text from the web, fetched by the player),
     ticker { items, speed } (API 6: headlines in the player's top bar; a plugin of the type other),
     video { cmd: load (id, start) | play | pause | seek (at) | loop (on) | hide } (API 6)
   Messages from the player: init { boot, code }, settings { settings }, audio { port },
     cursor { hide } (the pointer over this page, hidden over a full-screen panel),
+    demo { pick: next | other } (the next or any other of the plugin's variants, not saved),
     track { track } (API 6), video { ev: ready | state | time | error, state, at, length, code, id },
     fetched { rid, ok, text, error } (API 6)
 */
@@ -36,6 +39,7 @@
     for (const f of subs) {
       try { f(Object.assign({}, settings)); } catch (e) { console.error(e); }
     }
+    tellVariant();
   }
 
   function fail(err) {
@@ -119,6 +123,8 @@
     } else if (d.type === 'settings') {
       settings = Object.assign({}, def && def.defaults, d.settings);
       fire();
+    } else if (d.type === 'demo') {
+      if (def && demo(d.pick) > 1) fire();
     } else if (d.type === 'audio' && d.port) {
       d.port.onmessage = (m) => { if (audio) audio.push(m.data.data, m.data.right); };
     } else if (d.type === 'voices') {
@@ -164,6 +170,7 @@
   };
   window.addEventListener('pointermove', activity, true);
   window.addEventListener('pointerdown', activity, true);
+  window.addEventListener('pointerdown', () => post('press'), true); // what is open in the player closes
   // a quick sideways swipe of a finger, for the player (the next or the last song in full screen)
   let touch = null;
   window.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; }, true);
@@ -177,6 +184,33 @@
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('escape'); }, true);
 
   const txt = (v) => (v && typeof v === 'object' ? (B && v[B.lang] != null ? v[B.lang] : v.en != null ? v.en : Object.values(v)[0]) : v == null ? '' : String(v));
+
+  // The demo mode of the full screen (vizDemo in renderer.js): the plugin's variants are the
+  // options of its field "variant" (or "preset"); one is shown without being saved. Returns how
+  // many there are
+  const variantField = () => Array.isArray(def.settings) && def.settings.find((x) => x.type === 'select' && (x.key === 'variant' || x.key === 'preset'));
+  let told;
+  // the name of the variant shown, without the number of its place in the list ("1 · ")
+  function tellVariant() {
+    if (!B || !def || B.mode !== 'view') return;
+    const f = variantField();
+    const o = f && (f.options || []).find((x) => x.value === settings[f.key]);
+    const label = o ? txt(o.label).replace(/^\d+\s*·\s*/, '') : '';
+    if (label !== told) post('variant', { label });
+    told = label;
+  }
+  function demo(pick) {
+    const f = variantField();
+    const all = f ? (f.options || []).map((o) => o.value).filter((v) => v !== 'custom') : [];
+    if (all.length > 1) {
+      const cur = settings[f.key];
+      const from = pick === 'next' ? [all[(all.indexOf(cur) + 1) % all.length]] : pick === 'other' ? all.filter((v) => v !== cur) : all;
+      const v = from[Math.floor(Math.random() * from.length)];
+      settings = Object.assign({}, settings, f.apply ? f.apply(v) : null, { [f.key]: v });
+    }
+    post('demo', { n: all.length, value: f ? settings[f.key] : null });
+    return all.length;
+  }
 
   // A settings form in the player's look from a list of fields
   function form(el, fields) {
@@ -358,7 +392,12 @@
           if (typeof d.run === 'function') d.run(host);
         } else if (B.mode === 'input') {
           if (!d.input || typeof d.input.open !== 'function') throw new Error('not an input plugin');
-        } else if (typeof d.view === 'function') d.view(host);
+        } else if (typeof d.view === 'function') {
+          // the demo mode shows only what has variants; the player takes another plugin then
+          if (B.demo && demo('random') < 2) return;
+          tellVariant();
+          d.view(host);
+        }
       } catch (e) { fail(e); }
     }
   };

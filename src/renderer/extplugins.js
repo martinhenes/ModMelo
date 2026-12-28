@@ -998,7 +998,7 @@ const extPlugins = {
       const popped = !!this.wins[`view:${id}`];
       el.classList.toggle('popped', popped);
       el.querySelector('.viz-popped').classList.toggle('hidden', !popped);
-      const want = seen && !popped && !el.classList.contains('an-off') && !!this.rec(id);
+      const want = seen && !popped && !el.classList.contains('an-off') && !!this.rec(id) && !vizDemo.covers(el);
       const p = this.wins[`panel:${id}`];
       if (want && !p) this.mountPanel(el, id);
       else if (!want && p) this.unmountPanel(p);
@@ -1024,19 +1024,20 @@ const extPlugins = {
         h.box().classList.toggle('hidden', popped);
         $(h.o.popped).classList.toggle('hidden', !popped);
       }
-      const want = !!id && !popped && h.seen() && !!this.rec(id);
+      const want = !!id && !popped && h.seen() && !!this.rec(id) && !vizDemo.covers(el);
       const p = Object.values(this.wins).find((w) => w.key.startsWith(`${h.kind}:`));
       if (p && (!want || p.id !== id)) this.unmountPanel(p);
       if (want && !(p && p.id === id && this.wins[p.key] === p)) this.mountPanel(el, id, h.kind, h.box());
     }
   },
 
-  async mountPanel(el, id, kind = 'panel', inBox = null) {
+  // (demo: a page of the full screen's demo mode, vizDemo; false when it did not come)
+  async mountPanel(el, id, kind = 'panel', inBox = null, demo = false) {
     const key = `${kind}:${id}`;
     const box = inBox || el.querySelector('.ext-box');
     box.textContent = '';
     box.insertAdjacentHTML('beforeend', this.frameHtml());
-    const p = { key, id, mode: 'view', panel: true, el, w: null, frame: box.querySelector('.frame') };
+    const p = { key, id, mode: 'view', panel: true, el, demo, w: null, frame: box.querySelector('.frame') };
     p.listener = (e) => this.onMessage(p, e);
     window.addEventListener('message', p.listener);
     this.wins[key] = p;
@@ -1049,7 +1050,8 @@ const extPlugins = {
       p.frame.srcdoc = this.srcdoc('view', bootJs, id);
     } catch (err) {
       this.unmountPanel(p);
-      box.textContent = String((err && err.message) || err);
+      if (demo) vizDemo.failed(p);
+      else box.textContent = String((err && err.message) || err);
     }
   },
 
@@ -1253,6 +1255,7 @@ const extPlugins = {
     }
     w.addEventListener('message', (e) => this.onMessage(p, e));
     w.addEventListener('pagehide', () => setTimeout(() => this.check(), 0));
+    if (mode === 'settings') this.closeOnBlur(p);
     // shown where it was, then always over the player's window (its view and its settings)
     const own = () => api.setViewOwner && this.retry(() => api.setViewOwner(p.title), p);
     if (api.showView) this.retry(() => api.showView(p.title, was), p).then(own);
@@ -1269,6 +1272,26 @@ const extPlugins = {
       if (await fn()) return;
       await new Promise((r) => setTimeout(r, 120));
     }
+  },
+
+  // Settings opened over a full-screen visualization go with a click beside them (outside the
+  // full screen they stay, so the player can be used next to them). True when some were open
+  closeSettings() {
+    const open = Object.values(this.wins).filter((p) => p.mode === 'settings');
+    for (const p of open) this.close(p.key);
+    return open.length > 0;
+  },
+
+  // The first click into another window may only bring it forward (macOS), and its page never
+  // hears of it: so the settings also go when their window loses the focus to the player's
+  closeOnBlur(p) {
+    const from = Date.now();
+    p.w.addEventListener('blur', () => {
+      if (Date.now() - from < 800) return; // the windows still come to their places
+      setTimeout(() => {
+        if (vizFull.el && this.wins[p.key] === p && document.hasFocus()) this.close(p.key);
+      }, 120);
+    });
   },
 
   // Android: over the player, with a bar of its own (title, gear, close). Settings take half of
@@ -1300,9 +1323,15 @@ const extPlugins = {
     const d = e.data;
     if (!d || d.mm !== 1) return;
     if (d.type === 'hello') {
-      p.frame.contentWindow.postMessage({ mm: 1, type: 'init', boot: this.boot(p.id, p.mode), code: p.code }, '*');
+      p.frame.contentWindow.postMessage({ mm: 1, type: 'init', boot: { ...this.boot(p.id, p.mode), demo: !!p.demo }, code: p.code }, '*');
     } else if (d.type === 'ready') {
       if (p.mode === 'view') this.tap(p);
+      if (p.demo) vizDemo.ready(p);
+    } else if (d.type === 'variant' && p.panel) {
+      p.variant = String(d.label || '').slice(0, 80);
+      vizName.sync(p.el);
+    } else if (d.type === 'demo' && p.panel) {
+      vizDemo.told(p, d);
     } else if (d.type === 'set' && d.patch && typeof d.patch === 'object') {
       const r = this.rec(p.id);
       if (!r) return;
@@ -1327,9 +1356,16 @@ const extPlugins = {
       else p.frame.contentWindow.postMessage({ mm: 1, type: 'fetched', rid: d.rid, ok: false, error: 'the plugin did not ask for "fetch"' }, '*');
     } else if (d.type === 'ticker' && p.mode === 'background' && this.may(p.id, 'ticker')) extTicker.set(p.id, d.items, d);
     else if (d.type === 'activity' && p.panel) vizTools.poke(p.el);
+    // a click into the page, which the player does not see: as one on its iframe, so what closes
+    // with a click elsewhere (menus, a plugin's settings over the full screen) closes
+    else if (d.type === 'press' && p.panel) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    else if (d.type === 'escape' && p.mode === 'settings') this.close(p.key);
     else if (d.type === 'swipe' && p.panel && vizFull.el === p.el && Number.isFinite(d.dx)) vizFull.swipe(d.dx);
     else if (d.type === 'escape' && p.panel && vizFull.el === p.el) vizFull.exit();
-    else if (d.type === 'error') console.warn(`plugin ${p.id}: ${d.message}`);
+    else if (d.type === 'error') {
+      console.warn(`plugin ${p.id}: ${d.message}`);
+      if (p.demo) vizDemo.failed(p);
+    }
   },
 
   // ------------------------------------------------------------------ the song (API 6)

@@ -71,6 +71,8 @@ const state = {
     miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
     miniVizOn: true, // the mini player shows that visualization
     vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | none
+    vizDemo: 'off', // the demo mode of the full screen: off | variants (of the visualization shown) | random (visualizers, each with a random variant)
+    vizDemoSec: 20, // seconds after which the demo mode changes it
     vizTitle: 'fit', // a title too long for it (modern): fit (smaller letters) | scroll (slides to its end and back)
     nowViz: 'scope', // Now Playing's visualization: scope (the small oscilloscope) | spec | anscope (the Visualizer's) | ext:<plugin>
     stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first) | radio (time per channel)
@@ -1683,7 +1685,7 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizTitle', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizTitle', 'vizDemo', 'vizDemoSec', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'arPerPage', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
@@ -8558,31 +8560,32 @@ function vizFrame(now) {
   const small = $('#scopeSmall');
   const barVu = $('#barVu');
   const mini = $('#miniVizCanvas');
-  const nowK = nowViz.cur();
+  // the small oscilloscope has no types: the demo mode shows the Visualizer's
+  const nowK = nowViz.cur() === 'scope' && vizDemo.types.scope !== undefined ? 'anscope' : nowViz.cur();
   const nowOwn = isShown(small) && (nowK === 'spec' || nowK === 'anscope');
   if (isShown(spec) || isShown(scope) || isShown(mini) || nowOwn || pops.length) {
     const env = vizEnv(ready, tdR, now);
     // a pop-out window: the Analyzer's type and colours, its own memory (peaks, history)
     for (const p of pops) {
       const pe = { ...env, mem: (key, init) => env.mem(`pop:${p.kind}:${key}`, init) };
-      if (p.kind === 'scope') SCOPE_TYPES[state.settings.scopeType]?.draw(p.canvas, pe);
-      else SPEC_TYPES[state.settings.specType]?.draw(p.canvas, pe);
+      if (p.kind === 'scope') SCOPE_TYPES[vizDemo.type('scope')]?.draw(p.canvas, pe);
+      else SPEC_TYPES[vizDemo.type('spec')]?.draw(p.canvas, pe);
     }
-    if (isShown(spec)) SPEC_TYPES[state.settings.specType]?.draw(spec, env);
-    if (isShown(scope)) SCOPE_TYPES[state.settings.scopeType]?.draw(scope, env);
+    if (isShown(spec)) SPEC_TYPES[vizDemo.type('spec')]?.draw(spec, env);
+    if (isShown(scope)) SCOPE_TYPES[vizDemo.type('scope')]?.draw(scope, env);
     // the mini player's: the Analyzer's type and colours of the one it shows
     if (isShown(mini)) {
       // compact: without scales and labels; its own memory (peaks, history) apart from the Analyzer's
       const me = { ...env, compact: true, mem: (key, init) => env.mem(`mini:${key}`, init) };
-      if (miniViz.cur() === 'scope') SCOPE_TYPES[state.settings.scopeType]?.draw(mini, me);
-      else SPEC_TYPES[state.settings.specType]?.draw(mini, me);
+      if (miniViz.cur() === 'scope') SCOPE_TYPES[vizDemo.type('scope')]?.draw(mini, me);
+      else SPEC_TYPES[vizDemo.type('spec')]?.draw(mini, me);
     }
     // Now Playing's, when it shows the Visualizer's spectrum or oscilloscope: their type and
     // colours, its own memory; without scales while it is small
     if (nowOwn) {
       const ne = { ...env, compact: small.clientHeight < 150, mem: (key, init) => env.mem(`now:${key}`, init) };
-      if (nowK === 'spec') SPEC_TYPES[state.settings.specType]?.draw(small, ne);
-      else SCOPE_TYPES[state.settings.scopeType]?.draw(small, ne);
+      if (nowK === 'spec') SPEC_TYPES[vizDemo.type('spec')]?.draw(small, ne);
+      else SCOPE_TYPES[vizDemo.type('scope')]?.draw(small, ne);
     }
   }
   if (isShown(vu)) drawVu(vu, false);
@@ -8675,14 +8678,11 @@ const vizPanels = {
         e.className = 'card an-panel ext-panel';
         e.dataset.ext = v.id;
         e.innerHTML =
-          '<div class="panel-h"><span class="ph-left"><span class="label-sm ext-name"></span></span>' +
-          '<button type="button" class="icon-btn ext-gear"><svg><use href="#i-gear"/></svg></button></div>' +
           '<div class="ext-box"></div>' +
           '<div class="viz-tools"><button type="button" class="icon-btn viz-set-btn" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-gear"/></svg></button>' +
           '<button type="button" class="icon-btn viz-full-btn"><svg><use href="#i-fullscreen"/></svg></button>' +
           '<button type="button" class="icon-btn viz-pop-btn"><svg><use href="#i-popout"/></svg></button></div>' +
           '<div class="viz-popped hidden"><span class="ext-popped"></span><button type="button" class="btn ext-back"><svg><use href="#i-popin"/></svg><span></span></button></div>';
-        e.querySelector('.ext-gear').addEventListener('click', () => extPlugins.openSettings(v.id));
         // its window: the plugin's switch in Plugins is that window (toggle opens it within the click)
         e.querySelector('.viz-pop-btn').addEventListener('click', () => {
           if (vizFull.el === e) vizFull.exit();
@@ -8694,20 +8694,14 @@ const vizPanels = {
         vizTools.poke(e); // its buttons go after a while, as the others'
       }
       e.style.gridArea = `ext${i}`;
-      e.querySelector('.ext-name').textContent = v.name;
-      const gear = e.querySelector('.ext-gear');
-      gear.title = T('ext.settings');
-      gear.setAttribute('aria-label', T('ext.settings'));
       const pop = e.querySelector('.viz-pop-btn');
       pop.title = T('an.popOut');
       pop.classList.toggle('hidden', !vizPop.able);
       vizFull.label(e);
-      const sb = e.querySelector('.viz-set-btn');
-      sb.title = T('full.settings');
-      sb.setAttribute('aria-label', sb.title);
       e.querySelector('.ext-popped').textContent = T('an.popped');
       e.querySelector('.ext-back').title = T('an.popInTip');
       e.querySelector('.ext-back span').textContent = T('an.popIn');
+      vizName.sync(e);
     });
   },
   area(k) {
@@ -8966,6 +8960,7 @@ const vizFull = {
     b.title = T(on ? 'an.fullscreenExit' : 'an.fullscreen');
     b.setAttribute('aria-label', b.title);
     b.querySelector('use').setAttribute('href', on ? '#i-fullscreen-exit' : '#i-fullscreen');
+    vizName.sync(el);
   },
 
   // A quick swipe across a full-screen visualization with a finger: to the left the next song (or
@@ -9003,6 +8998,7 @@ const vizFull = {
     this.overlay();
     vizTools.poke(el);
     vizStart(); // drawn again at its new size, also with nothing playing
+    vizDemo.start();
     this.native = false;
     try {
       if (api.setFullscreen) {
@@ -9028,6 +9024,7 @@ const vizFull = {
     const el = this.el;
     if (!el) return;
     this.el = null;
+    vizDemo.stop();
     el.classList.remove('viz-full', 'cursor-idle');
     vizFullMenu.close();
     this.overlay();
@@ -9078,12 +9075,16 @@ const vizFull = {
         if (this.el && e.key === 'Escape') {
           e.preventDefault();
           e.stopImmediatePropagation();
-          if (vizFullMenu.open) vizFullMenu.close(); // first the menu, then the full screen
-          else this.exit();
+          if (vizFullMenu.open) vizFullMenu.close(); // first the menu or a plugin's settings, then the full screen
+          else if (!extPlugins.closeSettings()) this.exit();
         }
       },
       true
     );
+    // a click beside a plugin's settings closes them (over a plugin's page: extPlugins, 'press')
+    document.addEventListener('pointerdown', (e) => {
+      if (this.el && !e.composedPath().some((n) => n.classList && n.classList.contains('ext-overlay'))) extPlugins.closeSettings();
+    });
     // the full screen ended by the system: the panel goes back too
     document.addEventListener('fullscreenchange', () => {
       if (this.el && this.native && !api.setFullscreen && !document.fullscreenElement) {
@@ -9114,8 +9115,9 @@ const vizTools = {
 
   poke(panel) {
     const t = panel && panel.querySelector('.viz-tools');
-    if (!t) return;
-    t.classList.remove('idle');
+    const name = panel && panel.querySelector('.viz-name');
+    if (!t && !name) return;
+    for (const x of [t, name]) if (x) x.classList.remove('idle');
     if (panel.classList.contains('cursor-idle')) {
       panel.classList.remove('cursor-idle');
       this.cursor(panel, false);
@@ -9123,11 +9125,11 @@ const vizTools = {
     clearTimeout(panel.vizIdle);
     panel.vizIdle = setTimeout(() => {
       // not while the pointer rests on the buttons themselves or a menu of theirs is open
-      if (t.matches(':hover') || panel.classList.contains('menu-open')) {
+      if ((t && t.matches(':hover')) || panel.classList.contains('menu-open')) {
         this.poke(panel);
         return;
       }
-      t.classList.add('idle');
+      for (const x of [t, panel.querySelector('.viz-name')]) if (x) x.classList.add('idle');
       if (panel.classList.contains('viz-full')) {
         panel.classList.add('cursor-idle');
         this.cursor(panel, true);
@@ -9137,12 +9139,11 @@ const vizTools = {
 
   // the pointer over a plugin's page: only that page can hide it
   cursor(panel, hide) {
-    const f = panel.querySelector('.ext-box .frame');
-    if (f && f.contentWindow) f.contentWindow.postMessage({ mm: 1, type: 'cursor', hide: !!hide }, '*');
+    for (const f of panel.querySelectorAll('.ext-box .frame')) if (f.contentWindow) f.contentWindow.postMessage({ mm: 1, type: 'cursor', hide: !!hide }, '*');
   },
 
   pokeAll() {
-    for (const p of $$('.an-grid .an-panel')) if (p.querySelector('.viz-tools')) this.poke(p);
+    for (const p of $$('.an-grid .an-panel')) this.poke(p);
   },
 
   bind() {
@@ -9159,12 +9160,61 @@ const vizTools = {
   }
 };
 
+// The name over every panel with a visualization, top left: what it shows, and under it the
+// variant shown (a plugin's page tells it: ext-boot.js, 'variant'; of the spectrum and the
+// oscilloscope their type). It comes and goes with the panel's buttons (vizTools).
+const vizName = {
+  of(panel) {
+    const id = vizFullMenu.pluginOf(panel);
+    if (id) {
+      const r = extPlugins.rec(id);
+      const p = vizDemo.covers(panel) ? vizDemo.page : Object.values(extPlugins.wins).find((w) => w.panel && !w.demo && w.el === panel && w.id === id);
+      return { name: (r && r.name) || id, variant: (p && p.variant) || '', id };
+    }
+    if (panel.classList.contains('vu-panel')) return { name: 'VU', variant: '' };
+    const host = vizHosts.find((h) => h.el() === panel);
+    const cur = host ? host.cur() : panel.classList.contains('spec-panel') ? 'spec' : 'scope';
+    const kind = cur === 'spec' ? 'spec' : 'scope';
+    // Now playing's small oscilloscope has no types (but in the demo mode)
+    const plain = host === nowViz && cur === 'scope' && vizDemo.types.scope === undefined;
+    const list = kind === 'spec' ? SPEC_TYPES : SCOPE_TYPES;
+    const type = plain ? null : list[vizDemo.type(kind)] || list[0];
+    return { name: T(kind === 'spec' ? 'an.spectrum' : 'an.scope'), variant: type ? T(`vis.${kind}.${type.id}`) : '', lr: kind === 'scope' && !!type && vizDemo.type('scope') === 0 };
+  },
+
+  sync(panel) {
+    if (!panel) return;
+    let el = panel.querySelector(':scope > .viz-name');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'viz-name idle';
+      el.innerHTML = '<b></b><span></span>';
+      panel.appendChild(el);
+    }
+    const o = this.of(panel);
+    setText(el.firstChild, o.name);
+    setText(el.lastChild, o.variant);
+    el.classList.toggle('lr', !!o.lr); // the colours of the left and the right channel
+    // the gear: the plugin's settings, in full screen the menu of the full screen
+    panel.classList.toggle('has-plugin', !!o.id);
+    const gear = panel.querySelector('.viz-set-btn');
+    if (gear) {
+      gear.title = T(vizFull.el === panel ? 'full.settings' : 'ext.settings');
+      gear.setAttribute('aria-label', gear.title);
+    }
+  },
+
+  syncAll() {
+    for (const p of $$('.an-grid .an-panel, #nowViz, #miniViz')) this.sync(p);
+  }
+};
+
 // A visualization chooser: a panel that shows one of several visualizations: its own drawn ones
 // (the small oscilloscope, the Visualizer's spectrum or oscilloscope with their type and colours)
 // or a visualizer plugin, its page in the panel as in a panel of the Visualizer
 // (extPlugins.syncHosts). Its buttons (top right, gone after a while as a panel's): the previous
 // one, a menu of them all, the next one (and full screen where the panel has it).
-// o: { key (its setting), el, canvas, box, popped, back, pick, prev, next, menu (selectors),
+// o: { key (its setting), el, canvas, box, popped, back, pick, prev, next, pop, menu (selectors),
 //      kind ('now' | 'mini': the plugin page's key), own() (its own visualizations),
 //      seen() (the panel is on the screen), tall(k) (as tall as a picture) }
 function vizChooser(o) {
@@ -9195,6 +9245,10 @@ function vizChooser(o) {
     },
 
     set(k) {
+      if (vizDemo.covers(this.el())) {
+        vizDemo.uncover();
+        vizDemo.wait(); // the one chosen, for the time set
+      }
       if (k !== state.settings[o.key]) setSetting(o.key, k);
     },
 
@@ -9224,6 +9278,7 @@ function vizChooser(o) {
       pick.querySelector('use').setAttribute('href', k === 'spec' ? '#i-stats' : '#i-wave');
       if (this.open) this.render();
       if (typeof extPlugins !== 'undefined') extPlugins.syncHosts();
+      vizName.sync(el);
       if (typeof vizStart === 'function') vizStart(); // drawn at once, also with nothing playing
     },
 
@@ -9264,6 +9319,14 @@ function vizChooser(o) {
       $(o.prev).addEventListener('click', () => this.step(-1));
       $(o.next).addEventListener('click', () => this.step(1));
       $(o.pick).addEventListener('click', () => (this.open ? this.close() : this.show()));
+      const pop = $(o.pop);
+      pop.classList.toggle('hidden', !vizPop.able);
+      pop.addEventListener('click', () => {
+        if (vizFull.el === el) vizFull.exit();
+        const k = this.cur();
+        if (k.startsWith('ext:')) extPlugins.toggle(k.slice(4), true);
+        else vizPop.open(k === 'spec' ? 'spec' : 'scope');
+      });
       $(o.back).addEventListener('click', () => {
         const k = this.cur();
         if (k.startsWith('ext:')) extPlugins.toggle(k.slice(4), false);
@@ -9326,6 +9389,7 @@ const nowViz = vizChooser({
   pick: '#nowVizPick',
   prev: '#nowVizPrev',
   next: '#nowVizNext',
+  pop: '#nowVizPop',
   menu: '#nowVizMenu',
   own: () => [
     { k: 'scope', label: T('now.viz.scope') },
@@ -9348,6 +9412,7 @@ const miniViz = vizChooser({
   pick: '#miniVizPick',
   prev: '#miniVizPrev',
   next: '#miniVizNext',
+  pop: '#miniVizPop',
   menu: '#miniVizMenu',
   own: () => [
     { k: 'spec', label: T('now.viz.spec') },
@@ -9430,6 +9495,184 @@ const vizInfo = {
   }
 };
 
+// The demo mode of the full screen (settings.vizDemo): every settings.vizDemoSec seconds another
+// variant of the visualization shown (variants: a plugin's own ones, ext-boot.js: demo; of the
+// spectrum and the oscilloscope their types) or another visualizer plugin with a variant picked
+// at random (random). Nothing of it is saved: the settings and the choice of the panel stay, and
+// come back with the end of the full screen. A plugin comes in a page over the panel's own one
+// (.demo-box), which fades in once it draws; then the page under it goes.
+const vizDemo = {
+  SECS: [5, 120, 5], // the slider in the menu: from, to, step
+  t: 0,
+  gen: 0, // of the pages' keys
+  cover: false, // the page of the demo is over the panel's own visualization
+  page: null, // the plugin's page shown by the demo
+  next: null, // the one that is loading
+  none: new Set(), // plugins without variants, or that failed: not in the random ones
+  bag: [], // the random ones still to come, so each comes once before any again
+  types: {}, // spec, scope: the type shown instead of the one set
+  changed: null, // the panel's own page, shown with another variant than the one set
+
+  mode() {
+    const m = state.settings.vizDemo;
+    return m === 'variants' || m === 'random' ? m : 'off';
+  },
+  secs() {
+    const n = Math.round(Number(state.settings.vizDemoSec));
+    return n > 0 ? Math.min(this.SECS[1], Math.max(this.SECS[0], n)) : 20;
+  },
+  covers(el) {
+    return this.cover && vizFull.el === el;
+  },
+  type(kind) {
+    return this.types[kind] ?? state.settings[kind === 'spec' ? 'specType' : 'scopeType'];
+  },
+
+  // the full screen begins, or the mode or the time changed; now: the first change at once
+  start(now = false) {
+    clearTimeout(this.t);
+    if (this.mode() === 'off') return this.stop();
+    if (!vizFull.el) return;
+    if (now) this.step();
+    this.wait();
+  },
+  wait(ms = this.secs() * 1000) {
+    clearTimeout(this.t);
+    this.t = setTimeout(() => {
+      if (!vizFull.el) return;
+      // not while its settings are open, or nobody sees it
+      const busy = document.hidden || Object.values(extPlugins.wins).some((p) => p.mode === 'settings');
+      if (!busy) this.step();
+      this.wait();
+    }, ms);
+  },
+  stop() {
+    clearTimeout(this.t);
+    this.uncover();
+    this.restore();
+  },
+
+  // the page a plugin has in the full-screen panel now
+  shown() {
+    if (this.page) return this.page;
+    return Object.values(extPlugins.wins).find((p) => p.panel && !p.demo && p.el === vizFull.el) || null;
+  },
+
+  step() {
+    if (this.next) return; // still loading
+    if (this.mode() === 'random') {
+      const id = this.pick();
+      if (id) return this.load(id);
+    }
+    const p = this.shown();
+    if (p) {
+      if (!p.demo) this.changed = p;
+      p.frame.contentWindow?.postMessage({ mm: 1, type: 'demo', pick: this.mode() === 'random' ? 'other' : 'next' }, '*');
+      return;
+    }
+    const host = vizHosts.find((h) => h.el() === vizFull.el);
+    const kind = (host ? host.cur() === 'spec' : vizFull.el.classList.contains('spec-panel')) ? 'spec' : 'scope';
+    const n = (kind === 'spec' ? SPEC_TYPES : SCOPE_TYPES).length;
+    this.types[kind] = (this.type(kind) + 1) % n;
+    vizName.syncAll();
+    vizStart();
+  },
+
+  // another plugin than the one shown, '' when there is none
+  pick() {
+    const cur = vizFullMenu.pluginOf(vizFull.el);
+    const pool = extPlugins.visualizers().map((v) => v.id).filter((id) => id !== cur && !this.none.has(id));
+    this.bag = this.bag.filter((id) => pool.includes(id));
+    if (!this.bag.length) this.bag = pool;
+    return this.bag.length ? this.bag.splice(Math.floor(Math.random() * this.bag.length), 1)[0] : '';
+  },
+
+  load(id) {
+    const box = document.createElement('div');
+    box.className = 'ext-box demo-box';
+    vizFull.el.appendChild(box);
+    const kind = `demo${++this.gen}`;
+    extPlugins.mountPanel(vizFull.el, id, kind, box, true);
+    const p = extPlugins.wins[`${kind}:${id}`];
+    if (!p) return box.remove();
+    p.box = box;
+    this.next = p;
+    p.late = setTimeout(() => this.failed(p), 15000);
+  },
+
+  // what a page says of its variants
+  told(p, d) {
+    if (p.demo && !(d.n > 1)) this.failed(p);
+  },
+
+  // its code runs: a moment to draw, then over the one before
+  ready(p) {
+    if (this.next !== p) return;
+    clearTimeout(p.late);
+    setTimeout(() => {
+      if (this.next !== p) return;
+      p.box.classList.add('on');
+      if (vizFull.el.classList.contains('cursor-idle')) vizTools.cursor(vizFull.el, true);
+      setTimeout(() => {
+        if (this.next !== p) return;
+        const old = this.page;
+        this.next = null;
+        this.page = p;
+        this.cover = true;
+        this.changed = null; // the panel's own page goes, and comes back as it is set
+        vizFull.el.classList.add('demo-cover');
+        if (old) this.drop(old);
+        extPlugins.syncPanels();
+        vizName.sync(p.el);
+        if (vizFullMenu.open) vizFullMenu.render(); // the settings of the plugin shown
+        this.wait();
+      }, 900);
+    }, 500);
+  },
+
+  // no variants, or it does not run: another one
+  failed(p) {
+    this.none.add(p.id);
+    if (this.next === p) {
+      this.next = null;
+      this.drop(p);
+      if (vizFull.el && this.mode() === 'random') this.step();
+    } else if (this.page === p) this.wait(1000);
+  },
+
+  drop(p) {
+    clearTimeout(p.late);
+    if (extPlugins.wins[p.key] === p) extPlugins.unmountPanel(p);
+    p.box.remove();
+  },
+
+  // the panel's own visualization again
+  uncover() {
+    const el = (this.page || this.next || {}).el;
+    const { page, next } = this;
+    this.page = this.next = null;
+    this.cover = false;
+    if (page) this.drop(page);
+    if (next) this.drop(next);
+    if (!el) return;
+    el.classList.remove('demo-cover');
+    extPlugins.syncPanels();
+    vizName.sync(el);
+    vizStart();
+  },
+
+  // the page shown as its settings say
+  restore() {
+    this.types = {};
+    vizName.syncAll();
+    const p = this.page || this.changed;
+    this.changed = null;
+    if (!p || extPlugins.wins[p.key] !== p) return;
+    const r = extPlugins.rec(p.id);
+    p.frame.contentWindow?.postMessage({ mm: 1, type: 'settings', settings: (r && r.settings) || {} }, '*');
+  }
+};
+
 const vizFullMenu = {
   open: false,
   btn: null,
@@ -9437,6 +9680,7 @@ const vizFullMenu = {
   // the plugin a full-screen panel shows, or ''
   pluginOf(panel) {
     if (!panel) return '';
+    if (vizDemo.covers(panel)) return vizDemo.page.id;
     if (panel.classList.contains('ext-panel')) return panel.dataset.ext || '';
     const host = vizHosts.find((h) => h.el() === panel);
     const k = host ? host.cur() : '';
@@ -9447,14 +9691,17 @@ const vizFullMenu = {
     const cur = state.settings.vizOverlay || 'modern';
     const item = (v, label) =>
       `<button type="button" role="menuitemradio" aria-checked="${v === cur}" data-ov="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
-    const fit = state.settings.vizTitle === 'scroll' ? 'scroll' : 'fit';
-    const long = (v, label) =>
-      `<button type="button" role="menuitemradio" aria-checked="${v === fit}" data-vt="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
+    const demo = vizDemo.mode();
+    const dm = (v, label) =>
+      `<button type="button" role="menuitemradio" aria-checked="${v === demo}" data-demo="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
+    const [lo, hi, by] = vizDemo.SECS;
     const id = this.pluginOf(vizFull.el);
     $('#vizFullMenu').innerHTML =
       `<div class="nvm-head">${esc(T('full.look'))}</div>` +
       item('modern', 'full.modern') + item('classic', 'full.classic') + item('none', 'full.none') +
-      (cur === 'modern' ? `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.longTitle'))}</div>${long('scroll', 'full.titleScroll')}${long('fit', 'full.titleFit')}` : '') +
+      `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.demo'))}</div>` +
+      dm('off', 'full.demoOff') + dm('variants', 'full.demoVariants') + dm('random', 'full.demoRandom') +
+      (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: vizDemo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${vizDemo.secs()}" data-demosec></label>`) +
       (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
   },
 
@@ -9500,6 +9747,12 @@ const vizFullMenu = {
     document.addEventListener('click', (e) => {
       const b = e.target.closest('.viz-set-btn');
       if (!b) return;
+      const panel = b.closest('.an-panel, .now-viz, .pl-viz');
+      if (panel !== vizFull.el) {
+        const id = this.pluginOf(panel);
+        if (id) extPlugins.openSettings(id);
+        return;
+      }
       if (this.open && this.btn === b) this.close();
       else this.show(b);
     });
@@ -9513,25 +9766,35 @@ const vizFullMenu = {
         setSetting('vizOverlay', ov.dataset.ov);
         return;
       }
-      const vt = e.target.closest('[data-vt]');
-      if (vt) {
-        setSetting('vizTitle', vt.dataset.vt);
-        vizInfo.fit(); // seen at once, the menu stays
+      const dm = e.target.closest('[data-demo]');
+      if (dm) {
+        const v = dm.dataset.demo;
+        setSetting('vizDemo', v);
+        vizDemo.start(true); // seen at once, the menu stays
         this.render();
-        const on = m.querySelector(`[data-vt="${vt.dataset.vt}"]`);
-        if (on) on.focus({ preventScroll: true });
+        this.place();
+        m.querySelector(`[data-demo="${v}"]`)?.focus({ preventScroll: true });
         return;
       }
       const ps = e.target.closest('[data-plugset]');
       if (ps) {
         this.close();
+        vizDemo.restore(); // what the form shows; the demo waits while it is open
         extPlugins.openSettings(ps.dataset.plugset);
       }
+    });
+    m.addEventListener('input', (e) => {
+      if (e.target.matches('[data-demosec]')) m.querySelector('.nvm-range output').textContent = T('full.demoSec', { n: e.target.value });
+    });
+    m.addEventListener('change', (e) => {
+      if (!e.target.matches('[data-demosec]')) return;
+      setSetting('vizDemoSec', Number(e.target.value));
+      vizDemo.start();
     });
     m.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
-      const bs = [...m.querySelectorAll('button')];
+      const bs = [...m.querySelectorAll('button, input')];
       const i = bs.indexOf(document.activeElement);
       const nx = bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length];
       if (nx) nx.focus();
@@ -9837,7 +10100,7 @@ const vizMem = new Map();
 
 // Colour profiles of the spectrum views (visualizers.js); chosen per type
 const PALETTES = (window.Visualizers && window.Visualizers.palettes) || [{ id: 'original' }];
-const specTypeId = () => (SPEC_TYPES[state.settings.specType] || SPEC_TYPES[0]).id;
+const specTypeId = () => (SPEC_TYPES[vizDemo.type('spec')] || SPEC_TYPES[0]).id;
 const specPaletteIdx = () => {
   const i = Number((state.settings.specPalettes || {})[specTypeId()]) || 0;
   return i >= 0 && i < PALETTES.length ? i : 0;
@@ -9924,29 +10187,16 @@ const titleMarquee = {
 };
 
 function renderVisTypes() {
-  const show = (kind, list, idx) => {
-    const v = list[idx] || list[0];
-    const base = `vis.${kind === 'spec' ? 'spec' : 'scope'}.${v.id}`;
-    $(`#${kind}TypeNo`).textContent = `${idx + 1}`;
-    $(`#${kind}TypeName`).textContent = T(base);
-    $(`#${kind}Note`).textContent = T(`${base}.note`);
-  };
-  show('spec', SPEC_TYPES, state.settings.specType);
-  show('scope', SCOPE_TYPES, state.settings.scopeType);
-  const pi = specPaletteIdx();
-  const p = PALETTES[pi];
+  const note = (kind, list, i) => ($(`#${kind}Canvas`).title = T(`vis.${kind}.${(list[i] || list[0]).id}.note`));
+  note('spec', SPEC_TYPES, state.settings.specType);
+  note('scope', SCOPE_TYPES, state.settings.scopeType);
   const pal = specPal();
-  $('#specPalNo').textContent = `${pi + 1}`;
-  $('#specPalName').textContent = palLabel(pi);
+  const pick = $('#specPalPick');
+  pick.title = `${T('tip.palPick')}: ${palLabel(specPaletteIdx())}`;
+  pick.setAttribute('aria-label', pick.title);
   $('#specPalSw').style.background = pal ? pal.swatch : '';
   $('#specPalSw').classList.toggle('own', !pal);
-  $('.scope-panel-big .legend').classList.toggle('hidden', state.settings.scopeType !== 0);
-}
-
-// The next / previous colour profile for the spectrum type shown
-function stepPalette(delta) {
-  const n = PALETTES.length;
-  setPalette((((specPaletteIdx() + delta) % n) + n) % n);
+  vizName.syncAll();
 }
 
 // The colour profile i for the spectrum type shown
@@ -10010,6 +10260,7 @@ const palPop = {
     this.editing = !!edit;
     this.el.classList.remove('hidden');
     this.btn.setAttribute('aria-expanded', 'true');
+    this.btn.closest('.an-panel').classList.add('menu-open'); // its buttons stay
     this.render();
     const on = this.el.querySelector(this.editing ? '.pe-stop.on' : '.pal-item.on');
     if (on) {
@@ -10022,6 +10273,7 @@ const palPop = {
     this.open = false;
     this.editing = false;
     this.el.classList.add('hidden');
+    this.btn.closest('.an-panel').classList.remove('menu-open');
     this.btn.setAttribute('aria-expanded', 'false');
   },
 
@@ -14581,6 +14833,7 @@ function applySettings() {
   $('#setInstDetect').checked = !!s.instDetect;
   $('#setBarVu').checked = s.barVu;
   $('#setMiniViz').checked = s.miniVizOn !== false;
+  $('#setVizTitle').value = s.vizTitle === 'scroll' ? 'scroll' : 'fit';
   $('#setSmooth').checked = s.smoothAnim;
   $('#setSpecSpeed').value = String(s.specSpeed);
   vizApplySpeed();
@@ -15304,11 +15557,7 @@ function bindEvents() {
     const li = e.target.closest('li[data-id]');
     if (li && !e.target.closest('button')) playTrack(li.dataset.id);
   });
-  $$('.vis-switch').forEach((sw) => sw.addEventListener('click', (e) => {
-    const b = e.target.closest('.vs-btn');
-    if (b && sw.dataset.kind === 'pal') stepPalette(Number(b.dataset.step));
-    else if (b) stepVisType(sw.dataset.kind, Number(b.dataset.step));
-  }));
+  $$('[data-vis-step]').forEach((b) => b.addEventListener('click', () => stepVisType(b.dataset.kind, Number(b.dataset.visStep))));
   vizPop.bind();
   vizFull.bind();
   vizTools.bind();
@@ -15433,6 +15682,7 @@ function bindEvents() {
   $('#setFade').addEventListener('change', (e) => setSetting('fade', e.target.checked));
   $('#setBarVu').addEventListener('change', (e) => setSetting('barVu', e.target.checked));
   $('#setMiniViz').addEventListener('change', (e) => setSetting('miniVizOn', e.target.checked));
+  $('#setVizTitle').addEventListener('change', (e) => setSetting('vizTitle', e.target.value));
   $('#setSmooth').addEventListener('change', (e) => {
     setSetting('smoothAnim', e.target.checked);
     vizStart();

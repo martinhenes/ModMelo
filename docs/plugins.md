@@ -122,6 +122,18 @@ panel, line, text, …), `appVersion`, `root`, `settings` (a copy), `set(patch)`
 `ui.form(root, fields)`, `onVoices(fn)` (API 3, below), `onTrack(fn)`, `track`, `video`, `fetch(url)`
 and `ticker` (API 6, below).
 
+### Variants, and the demo mode of the full screen
+
+A visualizer whose `settings` have a select with the key `variant` (or `preset`) takes part in the
+demo mode of the full screen (its menu, `vizDemo` in `renderer.js`): every 5 to 120 seconds the
+player shows another option of that field (all but `custom`; the field's `apply` gives the rest of
+the settings), or another such plugin with an option picked at random. The page gets it as any
+change of its settings (`onSettings`), and nothing of it is saved. A plugin without such a field is
+left out of the random ones.
+
+The name of the option shown is also the second line over the panel, under the name of the plugin
+(`vizName` in `renderer.js`; a number before it, as in "1 · Aurora", is left out).
+
 ### API levels: the oldest ModMelo a plugin works in
 
 A plugin's `api` says which ModMelo it needs. The levels and the release that brought each
@@ -408,3 +420,30 @@ Output plugins need a part of the API of their own.
   (or just over it) jumps, stretched as it leaves, lands squashed (a damped spring), bounces by
   "bouncing", and is kept apart from the others as seen from above (pushed by their weights), so
   they never meet in the air. Twelve variants with names, as Wave Terrain.
+- `viz-kit` (not a plugin: no `plugin.json`, so the build passes it by): what the next four
+  share, put before each by `"vendor": "../viz-kit/kit.js"`; to import one of them by hand, pick
+  `kit.js` along with its files. A change in it is a new version of all four. `listen`: 64 bands
+  from 45 Hz to 13 kHz, each measured against the loudest of the last seconds and above all
+  against its own average, so a dense module moves the picture as much as a sparse one; `beat`
+  and `snap` jump to 1 at a hit in the low and the high end; a 64 × 128 texture keeps the last two
+  seconds for the shaders (`hist(band, seconds ago)`), for what runs through the picture. `post`:
+  an HDR picture (RGBA16F, 4× multisampling), bloom from a chain of smaller copies, a film curve,
+  fringes, vignette, grain. Also glowing lines and points, the camera, the settings and
+  `register`; the picture has 2.6 million pixels at most.
+- `crystal` (Crystal Ridge): the ground is a mesh of uneven shards with cracks seen inside them
+  at two depths. What is drawn so far is then copied into a texture with mipmaps, and the glass
+  looks through at it, red bent less than blue. A crystal follows the ray inside to its far face,
+  so the far edges are seen through the near ones. Each crystal's height
+  and inner light follow a band of its own. Six variants, as
+  Wave Terrain.
+- `ferro` (Ferro Sphere): an icosahedron split six times (41 000 points); each point knows its four
+  nearest spikes, whose heights (a spring a spike, pulled by its band; a beat runs over the ball)
+  come in a texture. The normal is taken from two neighbouring points in the vertex shader. The
+  dust is up to 40 000 points moved in the vertex shader. Six variants, as Wave Terrain.
+- `neontunnel` (Neon Tunnel): one full-screen pass that works out exactly where a ray meets the
+  bulkheads (inner lip, face, or the wall behind), then adds the neon edges, the lasers and the
+  light at the end. The wave, the crystals and the sparks are glowing lines over it. Six variants,
+  as Wave Terrain.
+- `orbiteq` (Orbit EQ): rings and bars as real geometry; the scene is drawn upside down into a
+  smaller picture first, which the floor shows blurred. The music runs along each LED strip from
+  its middle to both ends. Six variants, as Wave Terrain.
