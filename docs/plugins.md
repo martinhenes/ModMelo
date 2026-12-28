@@ -481,3 +481,12 @@ Output plugins need a part of the API of their own.
   map of a light that goes round with the camera, and a grain is one triangle drawn out along its
   flight. A dancer sits on a spring: a hit in its bands gives it a new place to be. Six variants, as
   Wave Terrain; two of them add up light instead of casting shadows.
+- `glowtubes` (Glow Tubes): bundles of tubes flying after unseen heads, after the motif of Tubes
+  Cursor by Kevin Levron (CC BY-NC-SA, so none of its code or library is used). Each tube is a chain
+  of 56 points moved in JavaScript, each going after the one before it, some tubes faster than
+  others, which opens the bundle; the points go into a float texture and the vertex shader puts 168
+  rings on a smooth curve through them, never thinner than a pixel. A point's distance from the head
+  is also how long ago the head was there, so `hist` shows on the tube what was heard then. Four
+  lamps travel in each bundle and light the tubes and the wall (drawn at an eighth of the size).
+  Mirrored copies are the same tubes turned in the vertex shader. A head is on a spring: a path, a
+  leap on a beat, or the mouse. Eight variants, as Wave Terrain.
