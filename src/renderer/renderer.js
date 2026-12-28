@@ -904,6 +904,7 @@ const isLoose = (id = state.currentId) => !!looseTrack && looseTrack.id === id;
 let seeking = false;
 let loadToken = 0;
 let corsFallback = false; // true when the current stream had to be loaded without CORS
+let streamRetried = false; // the current load of a stream is the second try: an error now is final
 let liveOffset = null; // stream position when listening started (Ogg/Icecast positions are arbitrary)
 const coverCache = new Map(); // track id -> full-size cover data URL ('' = none)
 const thumbCache = new Map(); // track id -> 96px thumbnail data URL ('' = none)
@@ -2464,6 +2465,8 @@ function stopPlayback() {
 // Seen on Windows, where some radios took very long through the proxy and not on their own.
 const STREAM_DIRECT_MS = 6000;
 const directHosts = new Set();
+// The app's own proxy on this device adds the CORS headers itself, whatever the station sends
+const viaOwnProxy = (u) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/p\//i.test(u);
 const hostOf = (u) => {
   try {
     return new URL(u).host;
@@ -2483,12 +2486,18 @@ async function loadSource(src, isStream, { cors = true, direct = false } = {}) {
   const host = isStream && typeof src === 'string' ? hostOf(src) : '';
   const goDirect = isStream && (direct || (host && directHosts.has(host)));
   if (goDirect) cors = false; // the station's own server may send no CORS headers
-  corsFallback = !cors;
+  corsFallback = streamRetried = !cors;
   let url = src;
   if (isStream) {
     const tap = streamTap.supported && el !== audio && !goDirect ? uid() : null;
     url = await api.resolveStream(src, goDirect ? { direct: true } : tap ? { tap } : undefined);
     if (token !== loadToken) return false;
+    // The second try of a proxied stream keeps CORS: the first one failed for another reason
+    // (the network, a slow server), and without CORS there would be nothing to analyze
+    if (viaOwnProxy(url)) {
+      cors = true;
+      corsFallback = false;
+    }
     // Only proxied streams have a tap (HLS goes through hls.js)
     if (tap && /\/p\/[^?]*\?.*[?&]tap=/.test(url)) streamTap.start(tap);
     else if (el !== audio) streamTap.unsupported();
@@ -2547,8 +2556,8 @@ async function loadSource(src, isStream, { cors = true, direct = false } = {}) {
     if (token !== loadToken) return false;
     if (err && err.name === 'AbortError') return false;
     if (isStream && streamLost()) return false; // a stream that played: its connection dropped
-    // A stream rejected because of CORS is retried by the 'error' handler.
-    if (cors && isStream && !hls && el.error) return false;
+    // The first failure of a stream is retried by the 'error' handler.
+    if (!streamRetried && isStream && !hls && el.error) return false;
     handlePlaybackError(err && err.message);
     return false;
   }
@@ -15734,9 +15743,9 @@ function bindEvents() {
   for (const el of new Set([audio, streamAudio])) el.addEventListener('error', () => {
     if (media !== el || !el.getAttribute('src') || hls) return;
     if (streamLost()) return; // a stream that played: its connection dropped
-    // A stream that fails with CORS gets one retry without it
+    // A stream that fails gets one more try, without CORS unless it goes through the app's own proxy
     const t = currentTrack();
-    if (!corsFallback && isStreamSource()) {
+    if (!streamRetried && isStreamSource()) {
       loadSource(currentStation ? currentStation.url : t.src, true, { cors: false });
       return;
     }
