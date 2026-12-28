@@ -299,6 +299,7 @@ I18N.add('hu', {
   'full.pluginSettings': "Bővítmény beállításai",
   'full.tickerShow': "RSS-csatorna megjelenítése",
   'full.tickerHide': "RSS-csatorna elrejtése",
+  'full.tickerSettings': "Az RSS-csatorna beállításai",
   'full.monitor': "Áthelyezés másik monitorra",
   'now.viz.choose': "Vizualizáció választása",
   'now.viz.prev': "Előző vizualizáció",

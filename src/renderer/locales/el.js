@@ -299,6 +299,7 @@ I18N.add('el', {
   'full.pluginSettings': "Ρυθμίσεις πρόσθετου",
   'full.tickerShow': "Εμφάνιση καναλιού RSS",
   'full.tickerHide': "Απόκρυψη καναλιού RSS",
+  'full.tickerSettings': "Ρυθμίσεις καναλιού RSS",
   'full.monitor': "Μετακίνηση σε άλλη οθόνη",
   'now.viz.choose': "Επιλογή οπτικοποίησης",
   'now.viz.prev': "Προηγούμενη οπτικοποίηση",

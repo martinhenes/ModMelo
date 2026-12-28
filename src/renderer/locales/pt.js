@@ -299,6 +299,7 @@ I18N.add('pt', {
   'full.pluginSettings': "Definições do plugin",
   'full.tickerShow': "Mostrar o canal RSS",
   'full.tickerHide': "Ocultar o canal RSS",
+  'full.tickerSettings': "Definições do canal RSS",
   'full.monitor': "Mover para outro monitor",
   'now.viz.choose': "Escolher a visualização",
   'now.viz.prev': "Visualização anterior",

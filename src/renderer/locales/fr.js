@@ -286,6 +286,7 @@ I18N.add('fr', {
   'full.pluginSettings': "Réglages du plugin",
   'full.tickerShow': "Afficher le flux RSS",
   'full.tickerHide': "Masquer le flux RSS",
+  'full.tickerSettings': "Réglages du flux RSS",
   'full.monitor': "Déplacer vers un autre écran",
   'now.viz.choose': "Choisir la visualisation",
   'now.viz.prev': "Visualisation précédente",

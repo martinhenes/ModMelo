@@ -286,6 +286,7 @@ I18N.add('de', {
   'full.pluginSettings': "Plugin-Einstellungen",
   'full.tickerShow': "RSS-Kanal einblenden",
   'full.tickerHide': "RSS-Kanal ausblenden",
+  'full.tickerSettings': "Einstellungen des RSS-Kanals",
   'full.monitor': "Auf anderen Monitor verschieben",
   'now.viz.choose': "Visualisierung wählen",
   'now.viz.prev': "Vorherige Visualisierung",

@@ -9109,6 +9109,7 @@ const vizFull = {
       if (panel.classList.contains('ext-panel')) continue; // ensureExt
       b.addEventListener('click', () => this.toggle(panel));
     }
+    vizDblClick(document, (panel) => this.toggle(panel));
     document.addEventListener(
       'keydown',
       (e) => {
@@ -9146,6 +9147,27 @@ const vizFull = {
     });
   }
 };
+
+// A double click on a visualization: its full screen, or back from it, as with its button (over a
+// plugin's page: extPlugins, 'full'). A single click on the spectrum and the oscilloscope shows
+// their next type, so it waits a moment for the second one.
+const VIZ_DBL = 280;
+function vizClicks(canvas, step) {
+  let t = 0;
+  canvas.addEventListener('click', (e) => {
+    clearTimeout(t);
+    if (e.detail < 2) t = setTimeout(step, VIZ_DBL);
+  });
+}
+function vizDblClick(doc, toggle) {
+  doc.addEventListener('dblclick', (e) => {
+    const panel = e.target.closest('.an-panel, .now-viz');
+    if (!panel || !panel.querySelector('.viz-full-btn') || panel.classList.contains('popped')) return;
+    if (e.target.closest('button, input, select, a, .viz-tools, .now-viz-menu, .viz-popped')) return;
+    e.preventDefault();
+    toggle(panel);
+  });
+}
 
 // The buttons of a panel show while the mouse moves over it (or a finger touches it) and go
 // after IDLE ms of nothing; over a full-screen panel the pointer goes too. A plugin's page
@@ -9776,7 +9798,7 @@ const vizFullMenu = {
       dm('off', 'full.demoOff') + dm('variants', 'full.demoVariants') + dm('random', 'full.demoRandom') +
       (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: this.full.demo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${this.full.demo.secs()}" data-demosec></label>`) +
       this.screens.map((s, i, all) => (s.here ? '' : `<div class="nvm-sep"></div><button type="button" role="menuitem" data-screen="${i}"><svg class="nvm-ico"><use href="#i-popout"/></svg><span>${esc(T('full.monitor'))}${all.length > 2 ? ` · ${s.w} × ${s.h}` : ''}</span></button>`)).join('') +
-      (extTicker.on() ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-ticker><svg class="nvm-ico"><use href="#i-list"/></svg><span>${esc(T(state.settings.vizTicker === false ? 'full.tickerShow' : 'full.tickerHide'))}</span></button>` : '') +
+      (extTicker.on() ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-ticker><svg class="nvm-ico"><use href="#i-list"/></svg><span>${esc(T(state.settings.vizTicker === false ? 'full.tickerShow' : 'full.tickerHide'))}</span></button>${state.settings.vizTicker === false ? '' : `<button type="button" role="menuitem" data-plugset="${esc(extTicker.plugin())}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.tickerSettings'))}</span></button>`}` : '') +
       (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
   },
 
@@ -9952,7 +9974,10 @@ function vizWin(o) {
       if (!on) {
         if (css) css.remove();
         const tk = doc.querySelector('.ext-ticker');
-        if (tk) tk.remove();
+        if (tk) {
+          extTicker.scroll(tk, false);
+          tk.remove();
+        }
         doc.documentElement.className = '';
         delete doc.documentElement.dataset.theme;
         doc.body.className = '';
@@ -10027,6 +10052,10 @@ function vizWin(o) {
       await this.native(false);
     },
 
+    toggle() {
+      return this.el ? this.exit() : this.enter();
+    },
+
     closeSettings() {
       const open = Object.values(extPlugins.wins).filter((p) => p.full === f);
       for (const p of open) extPlugins.close(p.key);
@@ -10061,6 +10090,7 @@ function vizWin(o) {
     if (b) b.addEventListener('click', fn);
   };
   at('.go-full', () => f.enter());
+  vizDblClick(doc, () => f.toggle());
   at('.viz-tools .viz-full-btn', () => f.exit());
   at('.viz-tools .viz-pop-btn', async () => {
     await f.exit();
@@ -10231,7 +10261,7 @@ const vizPop = {
     const pin = d.querySelector('.pin');
     if (pin) pin.addEventListener('click', () => this.pin(kind, !this.pinned(kind)));
     // as on the Analyzer: a click on the view shows the next type
-    canvas.addEventListener('click', () => stepVisType(kind, 1));
+    vizClicks(canvas, () => stepVisType(kind, 1));
     w.addEventListener('pagehide', () => setTimeout(() => this.live(), 0));
     const full = vizWin({ w, title: () => this.title(kind), back: () => this.back(kind), step: (n) => stepVisType(kind, n) });
     this.wins[kind] = { kind, w, canvas, full };
@@ -15870,8 +15900,8 @@ function bindEvents() {
   vizFullMenu.bind();
   extPlugins.bind();
   bindPlugTabs();
-  $('#specCanvas').addEventListener('click', () => stepVisType('spec', 1));
-  $('#scopeCanvas').addEventListener('click', () => stepVisType('scope', 1));
+  vizClicks($('#specCanvas'), () => stepVisType('spec', 1));
+  vizClicks($('#scopeCanvas'), () => stepVisType('scope', 1));
   $('#signalToggle').addEventListener('click', () => $('#signalBox').classList.toggle('collapsed'));
   $('#npTechMore').addEventListener('click', () => setSetting('techOpen', !state.settings.techOpen));
   $('#tagToggle').addEventListener('click', () => tagView.toggle());

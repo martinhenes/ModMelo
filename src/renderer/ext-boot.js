@@ -4,14 +4,15 @@
   (sandbox="allow-scripts"). It says hello to the player, gets { boot, code } back, offers the
   ModMelo object (register, host) and runs the plugin's code as a script of its own.
   Messages to the player: hello, ready, set { patch }, openSettings, error { message },
-    activity (the mouse moved or a finger touched, now and then), press (a click or a touch), escape (the Escape key),
+    activity (the mouse moved or a finger touched, now and then), press (a click or a touch), full (a double click: the full screen, or back from it),
+    escape (the Escape key),
     swipe { dx } or { down } (a quick swipe of a finger, sideways: the player changes the song in full
     screen, down: it leaves the full screen),
     track { on } (API 6: the song that plays, from now on or no more),
     variant { label } (the variant shown, for the name over the panel),
     demo { n, value } (the demo mode of the full screen: how many variants the plugin has, the one shown),
     fetch { rid, url } (API 6: a text from the web, fetched by the player),
-    ticker { items, speed } (API 6: headlines in the player's top bar; a plugin of the type other),
+    ticker { items, speed, full } (API 6: headlines in the player's top bar; a plugin of the type other),
     video { cmd: load (id, start) | play | pause | seek (at) | loop (on) | hide } (API 6)
   Messages from the player: init { boot, code }, settings { settings }, audio { port },
     cursor { hide } (the pointer over this page, hidden over a full-screen panel),
@@ -171,6 +172,15 @@
   };
   window.addEventListener('pointermove', activity, true);
   window.addEventListener('pointerdown', activity, true);
+  // A double click into a visualization is the button of the full screen: the player's own full
+  // screen (its look, menu and ticker), not one of this page alone, which older plugins ask for
+  window.addEventListener('dblclick', (e) => {
+    if (!B || B.mode !== 'view') return;
+    if (e.target.closest && e.target.closest('button, input, select, textarea, a')) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    post('full');
+  }, true);
   window.addEventListener('pointerdown', () => post('press'), true); // what is open in the player closes
   // a quick swipe of a finger, for the player (in full screen: sideways the next or the last song,
   // down back from it). Touch events: a pointer's are cancelled once the browser takes an upright
@@ -319,6 +329,7 @@
     get lang() { return B.lang; },
     get theme() { return B.theme; },
     get appVersion() { return B.app; },
+    get fullscreen() { return !!B.full; }, // a visualization was in full screen when this page opened
     root,
     get settings() { return Object.assign({}, settings); },
     set(patch) {
@@ -379,8 +390,12 @@
     // Headlines running in the player's top bar, and at the top of a full-screen visualization
     // (API 6, a plugin of the type "other", from run): set([{ text, source, url }], { speed }),
     // speed in pixels a second; clear() takes them away. A click on one opens its url.
+    // full (from ModMelo 1.9, which gives host.ticker.fonts): over a full-screen visualization as a
+    // scroller of a demo: { font (one of fonts), size (px), colors (['#rrggbb', …] from the top),
+    // cycle (they move), motion ('straight' | 'sine' | 'double' | 'letters'), wave, speed (px, px/s) }
     ticker: {
-      set(items, o) { post('ticker', { items: Array.isArray(items) ? items : [], speed: o && o.speed }); },
+      set(items, o) { post('ticker', { items: Array.isArray(items) ? items : [], speed: o && o.speed, full: o && o.full }); },
+      fonts: ['amiga', 'c64', 'demo', 'block', 'text'],
       clear() { post('ticker', { items: [] }); }
     },
     t: txt,

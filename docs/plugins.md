@@ -180,7 +180,9 @@ the sandbox of the plugin's page would go on to any frame in it. So the player p
 `sampl.cz/modmelo/yt/embed.html` (the sampl.cz repository, `modmelo/yt/`) over the plugin's
 frame, the same size, muted, never in the way of the mouse (`extPlugins.video`), and passes the
 commands and events on (the CSP's `frame-src` allows sampl.cz). Nothing can be drawn over the
-video (YouTube's rules); the view shows again when it is hidden. A search for videos is
+video (YouTube's rules); the view shows again when it is hidden. The player itself lays the song
+over it in full screen, and a dark gradient over the lower third (`.ext-video-shade`), where YouTube shows its
+automatic captions of a muted video. A search for videos is
 `https://sampl.cz/modmelo/yt/api/search?q=…` (the key stays on the server; each search is kept
 for everyone), as the `longplay` plugin does.
 
@@ -205,6 +207,22 @@ by `vizFull.overlay`), as a theme's glass on the top bar (backdrop-filter) would
 element inside it. It is not shown in a window narrower than 640 px, in the mini player or the
 thin bar; with reduced motion it stands and can be scrolled. `host.ticker.clear()` takes it away,
 and so does the plugin going off. One plugin's ticker at a time (the last one that set it).
+
+Over a full-screen visualization the headlines can run as a scroller of a demo
+(`src/renderer/demoscroll.js`, a canvas in the ticker's element): `host.ticker.set(items, { speed,
+full: { font, size, colors, cycle, motion, wave, speed } })`. `font` is one of `host.ticker.fonts`
+(`amiga` Topaz, `c64`, `demo` the C64's letters rounded, `block`, `text`; an older player has no
+such list, so ask for it before offering a choice), `size` and `wave` are in pixels, `colors` a list
+of `#rrggbb` from the top of the letters down (`cycle`: they move), `motion` `straight`, `sine`,
+`double` or `letters` (each bounces), `speed` in pixels a second. Without `full` it is the plain
+line. The top bar never changes. `host.fullscreen` tells a page that it was opened over a full-screen
+visualization. The fonts are in `src/renderer/fonts`, unchanged, with their licences.
+
+### A double click
+
+A double click into a visualizer's page is the button of the full screen: the runtime
+(`ext-boot.js`) takes the event before the plugin and the player shows or ends its own full screen.
+A plugin gets no `dblclick` in its view (but on a button, a field or a link of its own).
 
 A plugin's page is sandboxed without `allow-forms`: a `<form>` there is never sent and gets no
 `submit` event, so a plugin listens to its button and the Enter key instead.
@@ -335,7 +353,9 @@ Output plugins need a part of the API of their own.
   as CSDb escapes them twice); an address that is a web page gives the feeds it names
   (`<link rel="alternate">`, else links that look like feeds), offered to add. Each feed's newest
   items no older than the set days (items without a date always), then the feeds take turns; read
-  again every 5–60 minutes, a feed that fails keeps its last items.
+  again every 5–60 minutes, a feed that fails keeps its last items. Over the full screen its looks
+  (`LOOKS`: Amiga demo, C64 demo, Cracktro, Rainbow, or a font, size, gradient and movement of the
+  user's own) are given to the player (`fullLook`); a change of the look reads no feed again.
 - `spaceart` (Space Art): a theme of CSS only, a dark starry sky behind the whole player. It is
   drawn on four fixed layers under everything (`z-index: -1`, so the page's own colour goes on
   `html` and `body` is transparent): the nebula's colours as soft radial gradients

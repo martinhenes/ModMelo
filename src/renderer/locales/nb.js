@@ -302,6 +302,7 @@ I18N.add('nb', {
   'full.pluginSettings': "Innstillinger for programtillegg",
   'full.tickerShow': "Vis RSS-kanal",
   'full.tickerHide': "Skjul RSS-kanal",
+  'full.tickerSettings': "Innstillinger for RSS-kanalen",
   'full.monitor': "Flytt til en annen skjerm",
   'now.viz.choose': "Velg visualisering",
   'now.viz.prev': "Forrige visualisering",

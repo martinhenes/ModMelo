@@ -167,6 +167,16 @@ body.has-ticker .topbar .tb-title { flex: 0 1 auto; max-width: 30%; }
 }
 .ext-ticker.full .tk-item { font-size: 13px; color: rgba(255, 255, 255, .82); }
 .ext-ticker.full .tk-item[data-url]:hover .tk-text { color: #fff; }
+/* over a YouTube video in full screen: its automatic captions (muted) are dimmed */
+.ext-video-shade { display: none; }
+.viz-full .ext-video-shade {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 34%; pointer-events: none;
+  background: linear-gradient(to top, rgba(0, 0, 0, .8), rgba(0, 0, 0, .7) 55%, rgba(0, 0, 0, .4) 78%, transparent);
+}
+/* as a scroller of a demo (demoscroll.js): only the letters, over a shade that fades out */
+.ext-ticker.full.demo { -webkit-mask: none; mask: none; background: linear-gradient(rgba(0, 0, 0, .5), rgba(0, 0, 0, 0)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ext-ticker.demo .tk-track { display: none; }
+.tk-demo { display: block; width: 100%; }
 /* no room in a narrow window, the mini player and the thin bar */
 @media (max-width: 640px) { .ext-ticker:not(.full) { display: none; } }
 body.mini .ext-ticker:not(.full), body.strip .ext-ticker:not(.full) { display: none; }
@@ -728,10 +738,10 @@ body.viz-full-on {
 body.viz-full-on .viz-full > .viz-tools { top: calc(20px + var(--sa-t)); right: calc(20px + var(--sa-r)); }
 body.viz-full-on .viz-full > .viz-name { top: calc(20px + var(--sa-t)); left: calc(24px + var(--sa-l)); }
 /* under the headlines of a ticker at the top */
-body.viz-full-on.has-ticker .viz-full > .viz-tools, body.viz-full-on.has-ticker .viz-full > .viz-name { top: calc(44px + var(--sa-t)); }
+body.viz-full-on.has-ticker .viz-full > .viz-tools, body.viz-full-on.has-ticker .viz-full > .viz-name { top: calc(var(--tk-h, 30px) + 14px + var(--sa-t)); }
 body.viz-full-on .viz-info { padding-bottom: calc(44px + var(--sa-b)); padding-left: calc(56px + var(--sa-l)); }
 body.viz-full-on.viz-full-classic #player { padding-bottom: var(--sa-b); padding-left: calc(10px + var(--sa-l)); padding-right: calc(14px + var(--sa-r)); }
-body.viz-full-on .ext-ticker.full { height: calc(30px + var(--sa-t)); padding: var(--sa-t) var(--sa-r) 0 var(--sa-l); box-sizing: border-box; }
+body.viz-full-on .ext-ticker.full { height: calc(var(--tk-h, 30px) + var(--sa-t)); padding: var(--sa-t) var(--sa-r) 0 var(--sa-l); box-sizing: border-box; }
 /* a phone held upright: the song across the whole width, the panel's buttons at the top (out of
    its way) */
 @media (max-width: 640px) {

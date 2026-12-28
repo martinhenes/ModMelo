@@ -289,6 +289,7 @@ I18N.add('cs', {
   'full.pluginSettings': "Nastavení pluginu",
   'full.tickerShow': "Zobrazit RSS kanál",
   'full.tickerHide': "Skrýt RSS kanál",
+  'full.tickerSettings': "Nastavení RSS kanálu",
   'full.monitor': "Přesunout na jiný monitor",
   'now.viz.choose': "Vybrat vizualizaci",
   'now.viz.prev': "Předchozí vizualizace",

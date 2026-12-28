@@ -303,6 +303,7 @@ I18N.add('en', {
   'full.pluginSettings': "Plugin settings",
   'full.tickerShow': "Show RSS channel",
   'full.tickerHide': "Hide RSS channel",
+  'full.tickerSettings': "RSS channel settings",
   'full.monitor': "Move to another monitor",
   'now.viz.choose': "Choose the visualization",
   'now.viz.prev': "Previous visualization",

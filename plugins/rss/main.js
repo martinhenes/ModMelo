@@ -5,7 +5,8 @@
    releases and events of CSDb, and feeds of your own. The items of the feeds take turns; a click
    on one opens it. A plugin of the type "other" (API 6): it runs in the background while it is
    on (run), the player fetches the feeds for it (host.fetch, as the sites allow no other pages)
-   and shows the ticker (host.ticker).
+   and shows the ticker (host.ticker). Over a full-screen visualization the player can draw it as
+   a scroller of a demo of the Amiga or the C64 (host.ticker.set: full, from ModMelo 1.9).
    Licence: GPL-2.0-or-later (as ModMelo).
    ========================================================================== */
 (function () {
@@ -32,7 +33,19 @@
       days: 14,
       refresh: 15,
       speed: 60,
-      tags: true
+      tags: true,
+      // over a full-screen visualization (LOOKS)
+      look: 'plain',
+      font: 'amiga',
+      size: 48,
+      bars: 'copper',
+      c1: '#ff2a00',
+      c2: '#ffe600',
+      c3: '#ffffff',
+      cycle: false,
+      motion: 'sine',
+      wave: 36,
+      fspeed: 200
     },
     Object.fromEntries(FEEDS.map((f) => [`f_${f.id}`, f.on]))
   );
@@ -126,6 +139,33 @@
     return list;
   }
 
+  // ------------------------------------------------------------------ over the full screen
+  // The colours of the letters from the top down
+  const BARS = {
+    copper: ['#5a0800', '#c22400', '#ff7a00', '#ffe27a', '#ffffff', '#ffe27a', '#ff7a00', '#a01800'],
+    c64: ['#352879', '#6c5eb5', '#70a4b2', '#9ad284', '#ffffff', '#9ad284', '#70a4b2', '#6c5eb5'],
+    chrome: ['#1b3f8f', '#6fb1ff', '#e9f6ff', '#ffffff', '#3a2210', '#a8622a', '#ffc98a', '#fff3dc'],
+    fire: ['#fff7c0', '#ffe000', '#ff8a00', '#f02a00', '#7a0010'],
+    ice: ['#ffffff', '#b8f2ff', '#38b8ff', '#1450e0', '#1a1470'],
+    rainbow: ['#ff3040', '#ff9a00', '#ffee00', '#30e050', '#20c8ff', '#5060ff', '#d040ff'],
+    white: ['#ffffff']
+  };
+  // whole looks: what each sets
+  const LOOKS = {
+    plain: {},
+    amiga: { font: 'amiga', size: 64, bars: 'copper', cycle: false, motion: 'sine', wave: 44, fspeed: 240 },
+    c64: { font: 'c64', size: 48, bars: 'c64', cycle: true, motion: 'letters', wave: 20, fspeed: 180 },
+    cracktro: { font: 'demo', size: 80, bars: 'chrome', cycle: false, motion: 'straight', wave: 0, fspeed: 300 },
+    rainbow: { font: 'demo', size: 64, bars: 'rainbow', cycle: true, motion: 'double', wave: 60, fspeed: 260 },
+    custom: {}
+  };
+  // what the player draws, or nothing for its own line of headlines
+  function fullLook(s) {
+    if (!LOOKS[s.look] || s.look === 'plain') return null;
+    const colors = BARS[s.bars] || [s.c1, s.c2, s.c3];
+    return { font: s.font, size: Number(s.size), colors, cycle: !!s.cycle, motion: s.motion, wave: Number(s.wave), speed: Number(s.fspeed) };
+  }
+
   // ------------------------------------------------------------------ settings
   const opt = (value, en, cs) => ({ value, label: L(en, cs) });
   const toggles = (group) => FEEDS.filter((f) => f.group === group).map((f) => ({ key: `f_${f.id}`, type: 'toggle', label: f.label }));
@@ -137,6 +177,28 @@
     { key: 'days', type: 'range', label: L('No older than', 'Ne starší než'), min: 1, max: 90, step: 1, format: (v) => `${v} d`, hint: L('Items of feeds without dates always show', 'Položky kanálů bez data se ukazují vždy') },
     { key: 'refresh', type: 'select', label: L('Feeds read again', 'Kanály se načtou znovu'), options: [opt(5, 'Every 5 minutes', 'Každých 5 minut'), opt(15, 'Every 15 minutes', 'Každých 15 minut'), opt(30, 'Every 30 minutes', 'Každých 30 minut'), opt(60, 'Every hour', 'Každou hodinu')] },
     { key: 'tags', type: 'toggle', label: L('With the name of the feed', 'S názvem kanálu') }
+  ];
+
+  const shown = (s) => s.look !== 'plain';
+  // a change of one of them makes the look one of your own
+  const own = (f) => Object.assign({ show: shown, apply: (v) => ({ [f.key]: v, look: 'custom' }) }, f);
+  const colour = (key, en, cs) => own({ key, type: 'color', label: L(en, cs), show: (s) => shown(s) && s.bars === 'custom' });
+  const FULL_FIELDS = [
+    { type: 'heading', label: L('Over a full-screen visualization', 'Přes vizualizaci v celé obrazovce') },
+    {
+      key: 'look', type: 'select', label: L('Look', 'Vzhled'), apply: (v) => Object.assign({ look: v }, LOOKS[v]),
+      options: [opt('plain', 'Plain line', 'Obyčejný řádek'), opt('amiga', 'Amiga demo', 'Amiga demo'), opt('c64', 'C64 demo', 'C64 demo'), opt('cracktro', 'Cracktro', 'Cracktro'), opt('rainbow', 'Rainbow', 'Duha'), opt('custom', 'Custom', 'Vlastní')]
+    },
+    own({ key: 'font', type: 'select', label: L('Font', 'Písmo'), options: [opt('amiga', 'Amiga Topaz', 'Amiga Topaz'), opt('c64', 'Commodore 64', 'Commodore 64'), opt('demo', 'Demo (rounded)', 'Demo (zaoblené)'), opt('block', 'Block letters', 'Tučné hůlkové'), opt('text', 'Plain', 'Obyčejné')] }),
+    own({ key: 'size', type: 'range', label: L('Size', 'Velikost'), min: 16, max: 160, step: 16, format: (v) => `${v} px` }),
+    own({ key: 'bars', type: 'select', label: L('Gradient', 'Přechod'), options: [opt('copper', 'Copper', 'Copper'), opt('c64', 'C64', 'C64'), opt('chrome', 'Chrome', 'Chrom'), opt('fire', 'Fire', 'Oheň'), opt('ice', 'Ice', 'Led'), opt('rainbow', 'Rainbow', 'Duha'), opt('white', 'White', 'Bílá'), opt('custom', 'Custom', 'Vlastní')] }),
+    colour('c1', 'Top colour', 'Barva nahoře'),
+    colour('c2', 'Middle colour', 'Barva uprostřed'),
+    colour('c3', 'Bottom colour', 'Barva dole'),
+    own({ key: 'cycle', type: 'toggle', label: L('Moving colours', 'Barvy v pohybu') }),
+    own({ key: 'motion', type: 'select', label: L('Movement', 'Pohyb'), options: [opt('straight', 'Straight', 'Rovně'), opt('sine', 'Sine', 'Sinus'), opt('double', 'Double sine', 'Dvojitý sinus'), opt('letters', 'Bouncing letters', 'Skákající písmena')] }),
+    own({ key: 'wave', type: 'range', label: L('Height of the wave', 'Výška vlny'), min: 0, max: 160, step: 4, format: (v) => `${v} px`, show: (s) => shown(s) && s.motion !== 'straight' }),
+    own({ key: 'fspeed', type: 'range', label: L('Speed', 'Rychlost'), min: 60, max: 800, step: 20, format: (v) => `${v} px/s` })
   ];
 
   function style(host) {
@@ -168,6 +230,7 @@
     run(host) {
       let S = host.settings;
       let timer = 0, gen = 0;
+      let shownNow = []; // the headlines as they run
       const kept = new Map(); // url → items read last time (kept when a feed fails)
 
       async function read(feed) {
@@ -178,6 +241,11 @@
         } catch {
           return kept.get(feed.url) || [];
         }
+      }
+
+      function show() {
+        if (shownNow.length) host.ticker.set(shownNow, { speed: Number(S.speed) || 60, full: fullLook(S) });
+        else host.ticker.clear();
       }
 
       async function update() {
@@ -198,14 +266,18 @@
         );
         const out = [];
         for (let k = 0; k < per; k++) for (const q of queues) if (q[k]) out.push(q[k]);
-        if (out.length) host.ticker.set(out, { speed: Number(S.speed) || 60 });
-        else host.ticker.clear();
+        shownNow = out;
+        show();
         timer = setTimeout(update, Math.max(5, Number(S.refresh) || 15) * 60e3);
       }
 
       let soon = 0;
+      // what the feeds are read by; the rest is only the look, shown at once
+      const what = (s) => JSON.stringify([chosen(s), s.perFeed, s.days, s.refresh, s.tags]);
       host.onSettings((s) => {
+        const same = what(s) === what(S);
         S = s;
+        if (same) return show();
         clearTimeout(soon);
         soon = setTimeout(update, 600);
       });
@@ -217,6 +289,11 @@
       style(host);
       const T = (en, cs) => host.t(L(en, cs));
       const root = host.root;
+      // (a player that draws them: ModMelo 1.9); first when opened from the full screen
+      const looks = document.createElement('div');
+      looks.style.margin = host.fullscreen ? '0 0 18px' : '18px 0 0';
+      if (host.ticker.fonts) host.ui.form(looks, FULL_FIELDS);
+      if (host.fullscreen) root.appendChild(looks);
       const top = document.createElement('div');
       root.appendChild(top);
       host.ui.form(top, FEED_FIELDS);
@@ -342,8 +419,9 @@
       const bottom = document.createElement('div');
       root.appendChild(bottom);
       host.ui.form(bottom, TICKER_FIELDS);
+      if (!host.fullscreen) root.appendChild(looks);
     },
 
-    _test: { parse, plain, chosen, FEEDS }
+    _test: { parse, plain, chosen, fullLook, FEEDS }
   });
 })();

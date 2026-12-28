@@ -113,6 +113,7 @@ const extTicker = {
   owner: '',
   items: [],
   speed: 60,
+  look: null, // over a full-screen visualization as a scroller of a demo (demoscroll.js)
   el: null,
   bind() {
     if (this.el) return this.el;
@@ -135,14 +136,32 @@ const extTicker = {
       }))
       .filter((x) => x.text);
     if (!clean.length) return this.drop(id);
+    const same = this.owner === id && JSON.stringify(clean) === JSON.stringify(this.items);
     this.owner = id;
     this.items = clean;
     this.speed = Math.min(300, Math.max(15, Number(o.speed) || 60));
-    this.render();
+    this.look = demoScroll.clean(o.full);
+    if (same) this.place(); // another look only: it goes on running
+    else this.render();
   },
   // a plugin with headlines is on (also before its first ones come)
   on() {
     return this.items.length > 0 || Object.values(extPlugins.wins).some((p) => p.mode === 'background' && extPlugins.may(p.id, 'ticker'));
+  },
+  // the plugin with the headlines (its settings are in the menu of the full screen)
+  plugin() {
+    const p = this.owner ? null : Object.values(extPlugins.wins).find((x) => x.mode === 'background' && extPlugins.may(x.id, 'ticker'));
+    return this.owner || (p ? p.id : '');
+  },
+  // the scroller of a demo in the ticker's element, while it is wanted there
+  scroll(el, on) {
+    if (!on || !this.look) {
+      if (el.demo) el.demo.stop();
+      el.demo = null;
+      return;
+    }
+    el.demo ||= demoScroll.start(el);
+    el.demo.set(this.items, this.look);
   },
   drop(id) {
     if (this.owner !== id) return;
@@ -185,6 +204,7 @@ const extTicker = {
       const title = document.getElementById('viewTitle');
       if (title && el.previousElementSibling !== title) title.after(el);
     }
+    this.scroll(el, full && show);
     this.measure();
     if (typeof vizWins !== 'undefined') for (const f of vizWins) if (f.el) this.window(f.doc);
   },
@@ -195,13 +215,24 @@ const extTicker = {
     const show = !!src && this.items.length > 0 && state.settings.vizTicker !== false;
     doc.body.classList.toggle('has-ticker', show);
     if (!show) {
-      if (el) el.remove();
+      if (el) {
+        this.scroll(el, false);
+        el.remove();
+      }
       return;
     }
     const track = src.querySelector('.tk-track').innerHTML;
-    if (el && el.srcTrack === track) return; // goes on running
-    if (el) el.remove();
+    if (el && el.srcTrack === track) {
+      this.scroll(el, true); // goes on running
+      return this.measure(el);
+    }
+    if (el) {
+      this.scroll(el, false);
+      el.remove();
+    }
     el = doc.importNode(src, true);
+    for (const c of el.querySelectorAll('.tk-demo')) c.remove();
+    el.classList.remove('demo');
     el.srcTrack = track;
     el.classList.remove('hidden');
     el.classList.add('full');
@@ -210,6 +241,7 @@ const extTicker = {
       if (it) extOpenUrl(it.dataset.url);
     });
     doc.body.appendChild(el);
+    this.scroll(el, true);
     this.measure(el);
   }
 };
@@ -1143,6 +1175,7 @@ const extPlugins = {
       app: (typeof appInfo !== 'undefined' && appInfo && appInfo.version) || '',
       settings: (r && r.settings) || {},
       sampleRate: viz.ctx ? viz.ctx.sampleRate : 0,
+      full: !!vizFull.el || [...vizWins].some((f) => f.el),
       strings: { start: T('ext.start'), error: T('ext.error') }
     };
     return boot;
@@ -1401,6 +1434,8 @@ const extPlugins = {
     // a click into the page, which the player does not see: as one on its iframe, so what closes
     // with a click elsewhere (menus, a plugin's settings over the full screen) closes
     else if (d.type === 'press' && p.el) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    // a double click into a visualization: as its button of the full screen
+    else if (d.type === 'full' && p.mode === 'view' && p.el && p.el.querySelector('.viz-full-btn')) vizFullOf(p.el).toggle(p.el);
     else if (d.type === 'escape' && p.mode === 'settings') this.close(p.key);
     else if (d.type === 'swipe' && p.panel && vizFull.el === p.el && (d.down || Number.isFinite(d.dx))) vizFull.swipe(d.dx, !!d.down);
     else if (d.type === 'escape' && p.el && vizFullOf(p.el).el === p.el) vizFullOf(p.el).exit();
@@ -1467,7 +1502,7 @@ const extPlugins = {
     const cmd = String(d.cmd || '');
     if (cmd === 'hide') {
       if (p.video) {
-        p.video.el.style.visibility = 'hidden';
+        p.video.el.style.visibility = p.video.shade.style.visibility = 'hidden';
         this.videoSend(p, { cmd: 'pause' });
       }
       return;
@@ -1478,7 +1513,7 @@ const extPlugins = {
     }
     if (cmd === 'load') {
       if (!/^[\w-]{11}$/.test(String(d.id || ''))) return;
-      p.video.el.style.visibility = '';
+      p.video.el.style.visibility = p.video.shade.style.visibility = '';
       this.videoSend(p, { cmd: 'load', id: String(d.id), start: Math.max(0, Number(d.start) || 0), mute: true });
     } else if (cmd === 'play' || cmd === 'pause') this.videoSend(p, { cmd });
     else if (cmd === 'seek') this.videoSend(p, { cmd, at: Math.max(0, Number(d.at) || 0) });
@@ -1499,6 +1534,11 @@ const extPlugins = {
     const box = p.frame.parentNode;
     if (win.getComputedStyle(box).position === 'static') box.style.position = 'relative';
     box.insertBefore(el, p.frame.nextSibling);
+    // in full screen black over the lower third (styles.css): YouTube shows its automatic captions
+    // there, as the video is muted
+    const shade = doc.createElement('div');
+    shade.className = 'ext-video-shade';
+    el.after(shade);
     const place = () => {
       const f = p.frame;
       Object.assign(el.style, { left: `${f.offsetLeft}px`, top: `${f.offsetTop}px`, width: `${f.offsetWidth}px`, height: `${f.offsetHeight}px` });
@@ -1508,7 +1548,7 @@ const extPlugins = {
     const ro = new win.ResizeObserver(place);
     ro.observe(p.frame);
     ro.observe(box);
-    p.video = { el, ro, ready: false, queue: [] };
+    p.video = { el, shade, ro, ready: false, queue: [] };
   },
 
   // Commands wait until the page has YouTube's player; of several loads only the last counts
@@ -1543,6 +1583,7 @@ const extPlugins = {
     if (!p.video) return;
     p.video.ro.disconnect();
     p.video.el.remove();
+    p.video.shade.remove();
     p.video = null;
   },
 
