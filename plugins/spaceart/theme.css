@@ -153,6 +153,16 @@ html.ext-theme body .player::before {
   pointer-events: none;
 }
 
+/* phones: the system's bars (the clock at the top, the buttons at the bottom) are over the app.
+   Under them no stars, only the dark of the top bar and the player bar, going on without a seam */
+html.ext-theme body.platform-android .app {
+  background:
+    linear-gradient(#0a0820, #0a0820) top / 100% var(--safe-area-inset-top, 0px) no-repeat,
+    linear-gradient(#07061a, #07061a) bottom / 100% var(--safe-area-inset-bottom, 0px) no-repeat;
+}
+html.ext-theme body.platform-android .topbar { background: linear-gradient(180deg, #0a0820, rgba(10, 8, 32, .7)); }
+html.ext-theme body.platform-android .player { background: linear-gradient(180deg, rgba(14, 10, 40, .82), #07061a); }
+
 /* ---------------------------------------------------------------- titles */
 /* wide capitals in the nebula's light */
 html.ext-theme body .topbar #viewTitle {
