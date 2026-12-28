@@ -3,8 +3,45 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Plugin development – ModMelo</title>
-<meta name="description" content="How to make a plugin for the ModMelo player: a visualizer or a theme, with two examples to start from." />
+<title>ModMelo plugin development: visualizers and themes</title>
+<meta name="description" content="How to make a plugin for the ModMelo music player in plain JavaScript or CSS: a visualizer, a theme or a player for a new format, with two examples to download." />
+<link rel="canonical" href="https://sampl.cz/modmelo/plugins/develop.html" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="ModMelo" />
+<meta property="og:title" content="ModMelo plugin development: visualizers and themes" />
+<meta property="og:description" content="How to make a plugin for the ModMelo music player in plain JavaScript or CSS: a visualizer, a theme or a player for a new format, with two examples to download." />
+<meta property="og:url" content="https://sampl.cz/modmelo/plugins/develop.html" />
+<meta property="og:image" content="https://sampl.cz/modmelo/assets/screens/og.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="ModMelo, a retro music player for tracker modules, SID and chiptunes" />
+<meta name="twitter:card" content="summary_large_image" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "ModMelo",
+      "item": "https://sampl.cz/modmelo/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Plugins",
+      "item": "https://sampl.cz/modmelo/plugins/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Plugin development",
+      "item": "https://sampl.cz/modmelo/plugins/develop.html"
+    }
+  ]
+}
+</script>
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
 <!-- Copied next to the list of plugins by scripts/build-plugins.mjs (docs/plugin-dev in the
      ModMelo source): between an include comment and its end the build puts that example file's
@@ -35,6 +72,7 @@
   .note { color: var(--muted); font-size: 14px; }
   details { margin: 8px 0; }
   summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  @media (max-width: 700px) { table { display: block; overflow-x: auto; } :not(pre) > code { overflow-wrap: anywhere; } td:not(:first-child) code { white-space: normal; } }
 </style>
 </head>
 <body>

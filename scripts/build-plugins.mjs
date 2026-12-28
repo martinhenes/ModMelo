@@ -141,6 +141,8 @@ function permsText(p) {
   return may.length ? `May ${may.join(', ')}.` : 'No access to the internet or to the song that plays.';
 }
 
+// the first picture on the page loads at once, the others when they come into view
+let firstShot = true;
 const cards = (type) => {
   const items = list.filter((p) => p.type === type);
   if (!items.length) return '<p class="none">None yet.</p>';
@@ -156,9 +158,11 @@ const cards = (type) => {
       if (fs.existsSync(path.join(out, p.id, 'LICENSE.txt'))) links.push(`<a href="${esc(p.id)}/LICENSE.txt">licence</a>`);
       if (p.homepage) links.push(`<a href="${esc(p.homepage)}">website</a>`);
       const shots = p.screenshots || [];
+      const eager = firstShot && shots.length > 0;
+      if (eager) firstShot = false;
       const gallery = shots.length
         ? `<div class="shots" aria-roledescription="carousel">${shots
-            .map((s, i) => `<img src="${esc(s.src)}" data-full="${esc(s.full || s.src)}" alt="${esc(s.alt)}" title="${esc(s.alt)}" loading="${i ? 'lazy' : 'eager'}"${i ? '' : ' class="on"'} />`)
+            .map((s, i) => `<img src="${esc(s.src)}" data-full="${esc(s.full || s.src)}" alt="${esc(s.alt)}" title="${esc(s.alt)}" loading="${eager && !i ? 'eager' : 'lazy'}"${i ? '' : ' class="on"'} />`)
             .join('')}${shots.length > 1 ? `<div class="dots">${shots.map((s, i) => `<button type="button" aria-label="${esc(s.alt || `Picture ${i + 1}`)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : ''}</div>`
         : '';
       return `<article class="plugin${gallery ? ' has-shots' : ''}" id="${esc(p.id)}">${gallery}<div class="info"><h3>${esc(p.name)} <span>${esc(p.version)}</span></h3>${text}<p class="needs">Needs ModMelo ${esc(p.modmelo)} or newer</p><p class="perms">${esc(permsText(p))}</p><p class="meta">${esc(p.author || '')}${p.license ? ` · ${esc(p.license)}` : ''} · ${links.join(' · ')}</p></div></article>`;
@@ -172,8 +176,39 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ModMelo plugins</title>
-<meta name="description" content="External plugins for the ModMelo player: input plugins, output plugins, visualizers and more." />
+<title>ModMelo plugins: visualizers, themes and more formats</title>
+<meta name="description" content="Free plugins for the ModMelo music player: visualizers, themes such as Amiga Workbench and C64, and players for more tracker formats such as Renoise." />
+<link rel="canonical" href="https://sampl.cz/modmelo/plugins/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="ModMelo" />
+<meta property="og:title" content="ModMelo plugins: visualizers, themes and more formats" />
+<meta property="og:description" content="Free plugins for the ModMelo music player: visualizers, themes such as Amiga Workbench and C64, and players for more tracker formats such as Renoise." />
+<meta property="og:url" content="https://sampl.cz/modmelo/plugins/" />
+<meta property="og:image" content="https://sampl.cz/modmelo/assets/screens/og.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="ModMelo, a retro music player for tracker modules, SID and chiptunes" />
+<meta name="twitter:card" content="summary_large_image" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "ModMelo",
+      "item": "https://sampl.cz/modmelo/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Plugins",
+      "item": "https://sampl.cz/modmelo/plugins/"
+    }
+  ]
+}
+</script>
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
 <style>
   :root { color-scheme: dark; --bg: #0b0b10; --panel: #14141c; --line: #262634; --text: #ececf2; --muted: #9a9aae; --accent: #2dd4bf; }
