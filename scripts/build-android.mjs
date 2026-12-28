@@ -1,6 +1,7 @@
-// Assembles the Android web bundle (mobile/www) from the desktop renderer:
-// copies src/renderer, the vendor scripts, bundles src/mobile/android-api.js
-// (window.api for Android) and wires it into index.html. Then: npx cap sync android
+// Assembles the phone web bundle (mobile/www, the same for Android and iOS) from the desktop
+// renderer: copies src/renderer, the vendor scripts, bundles src/mobile/android-api.js
+// (window.api for Android and iOS) and wires it into index.html.
+// Then: npx cap sync android, or npx cap sync ios
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,7 @@ fs.cpSync(path.join(root, 'src', 'renderer'), www, { recursive: true });
 fs.copyFileSync(path.join(root, 'node_modules/hls.js/dist/hls.min.js'), path.join(www, 'vendor/hls.min.js'));
 fs.copyFileSync(path.join(root, 'node_modules/chiptune3/libopenmpt.worklet.js'), path.join(www, 'vendor/libopenmpt.worklet.js'));
 
-// No mini player on Android: its layout (a window under 240 px high) is taken out, or a phone
+// No mini player on the phone (Android, iOS): its layout (a window under 240 px high) is taken out, or a phone
 // held sideways would switch to it when the keyboard comes up, hide the search field and close
 // the keyboard again. What stands for "not the mini player" then holds at any height.
 const cssFile = path.join(www, 'styles.css');
@@ -31,7 +32,7 @@ await build({
   bundle: true,
   format: 'iife',
   platform: 'browser',
-  target: 'chrome120',
+  target: ['chrome120', 'safari15'], // the Android WebView, iOS's WKWebView
   minify: true,
   legalComments: 'none',
   logLevel: 'warning'

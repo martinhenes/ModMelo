@@ -16,11 +16,14 @@
     "android:web": "node scripts/build-android.mjs",
     "android:sync": "node scripts/build-android.mjs && cap sync android",
     "android:apk": "node scripts/build-android.mjs && cap sync android && cd android && ./gradlew assembleRelease",
-    "android:aab": "node scripts/build-android.mjs && cap sync android && cd android && ./gradlew bundlePlay"
+    "android:aab": "node scripts/build-android.mjs && cap sync android && cd android && ./gradlew bundlePlay",
+    "ios:sync": "node scripts/build-android.mjs && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
     "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",

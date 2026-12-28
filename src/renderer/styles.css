@@ -2467,36 +2467,43 @@ dialog input:focus { border-color: var(--accent); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 @media (max-height: 240px) { .toasts { display: none; } }
 
-/* ---------------------------------------------------------------- Android / touch */
-.platform-android #btnPin,
-.platform-android #btnMini,
-.platform-android #btnMiniExit,
-.platform-android [data-action="mini"],
-.platform-android #setOnTop,
+/* ---------------------------------------------------------------- phone (Android, iOS) / touch */
+/* iOS: Capacitor sets no --safe-area-inset-* there (Android's SystemBars does): the web view's own */
+.platform-ios {
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --safe-area-inset-right: env(safe-area-inset-right, 0px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-inset-left: env(safe-area-inset-left, 0px);
+}
+.platform-mobile #btnPin,
+.platform-mobile #btnMini,
+.platform-mobile #btnMiniExit,
+.platform-mobile [data-action="mini"],
+.platform-mobile #setOnTop,
 .platform-web #btnPin,
 .platform-web #btnMini,
 .platform-web #btnMiniExit,
 .platform-web [data-action="mini"],
 .platform-web #setOnTop { display: none !important; }
-.platform-android .set-row:has(#setOnTop),
-.platform-android .set-row:has([data-action="mini"]),
+.platform-mobile .set-row:has(#setOnTop),
+.platform-mobile .set-row:has([data-action="mini"]),
 .platform-web .set-row:has(#setOnTop),
 .platform-web .set-row:has([data-action="mini"]) { display: none; }
 /* Home (Now playing): on the phone only, next to the menu button */
 #btnHome { display: none; }
-.platform-android #btnHome { display: grid; }
-.platform-android .topbar { -webkit-app-region: none; padding-left: 8px; padding-right: 8px; }
-.platform-android .app {
+.platform-mobile #btnHome { display: grid; }
+.platform-mobile .topbar { -webkit-app-region: none; padding-left: 8px; padding-right: 8px; }
+.platform-mobile .app {
   height: 100dvh;
   padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
 }
 /* A phone held sideways with the keyboard up (under 200 px left): the player bar steps aside, so
-   the field being typed in stays in sight (Android has no mini player, see MINI_MQ) */
+   the field being typed in stays in sight (the phone has no mini player, see MINI_MQ) */
 @media (max-height: 200px) {
-  .platform-android .app, .platform-android .app.rail, .platform-android .app.drawer { --pl-h: 0px; grid-template-rows: var(--tb-h) minmax(0, 1fr) 0; }
-  .platform-android .player { display: none; }
+  .platform-mobile .app, .platform-mobile .app.rail, .platform-mobile .app.drawer { --pl-h: 0px; grid-template-rows: var(--tb-h) minmax(0, 1fr) 0; }
+  .platform-mobile .player { display: none; }
 }
-.platform-android .app.drawer .sidebar {
+.platform-mobile .app.drawer .sidebar {
   top: calc(var(--tb-h) + var(--safe-area-inset-top, 0px));
   bottom: calc(var(--pl-h) + var(--safe-area-inset-bottom, 0px));
 }

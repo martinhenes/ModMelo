@@ -6189,7 +6189,7 @@ const songMenu = {
       { label: T('song.editSearch'), muted: true, run: () => openSearchSettings() }
     ];
     // a playlist song from this computer: the old right click (show the file) stays at hand
-    if (track && track.path && api.platform !== 'web' && api.platform !== 'android' && !String(track.path).startsWith('web-file:')) {
+    if (track && track.path && api.platform !== 'web' && !api.mobile && !String(track.path).startsWith('web-file:')) {
       acts.push('sep', { label: T('song.showFile'), run: () => api.showItem(track.path) });
     }
     return acts.filter(Boolean);
@@ -10206,9 +10206,9 @@ const POP_ICON_PIN = '<path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>';
 const vizPop = {
   wins: {}, // kind ('spec' | 'scope') -> { kind, w, canvas }
 
-  // Not on Android: there is no second window there
+  // Not on the phone: there is no second window there
   get able() {
-    return api.platform !== 'android' && typeof window.open === 'function';
+    return !api.mobile && typeof window.open === 'function';
   },
 
   panel(kind) {
@@ -15456,7 +15456,7 @@ const updater = {
     $('#updAuto').checked = !!state.settings.autoUpdate;
     $('#updAutoLabel').textContent = T(k === 'reload' ? 'upd.autoWeb' : 'upd.auto');
     this.renderProgress();
-    if (k === 'store') $('#updState').textContent = T(api.platform === 'android' ? 'upd.play' : 'upd.store');
+    if (k === 'store') $('#updState').textContent = T({ android: 'upd.play', ios: 'upd.appstore' }[api.platform] || 'upd.store');
     if (this.state === 'error' && this.error) $('#updState').title = this.error;
     else $('#updState').removeAttribute('title');
     const canApply = ['ready', 'installed'].includes(this.state) || (k === 'manual' && this.state === 'available');
@@ -16265,6 +16265,7 @@ function refreshPlayingRow() {
 // ---------------------------------------------------------------------------
 async function init() {
   document.body.classList.add(`platform-${api.platform}`);
+  if (api.mobile) document.body.classList.add('platform-mobile'); // Android and iOS
   await loadState();
   setTimeout(() => offline.sync(), 6000); // what kept playlists still miss, once the player is up
   if (vizInput.wanted) setTimeout(() => vizInput.start(), 1500); // the Visualizer listens to an input again
