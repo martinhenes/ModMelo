@@ -4036,7 +4036,9 @@ const enginePop = {
       for (let i = 0; i < 12 && this.win === w; i++) {
         const b = await api.viewBounds(this.winTitle);
         if (b) {
-          const dpr = w.devicePixelRatio || 1;
+          // its measure of a pixel of the page (macOS: the main screen's, main.rs: Desk)
+          const k = w.innerWidth ? b[2] / w.innerWidth : 0;
+          const dpr = k > 0.5 && k < 5 ? k : w.devicePixelRatio || 1;
           const avail = (w.screen.availHeight || 900) * dpr - 40;
           // under the mini player when it opens (not over it); later only its height follows
           await api.showView(this.winTitle, [b[0], b[1], b[2], Math.min(avail, Math.round(need * dpr))], !this.winPlaced);

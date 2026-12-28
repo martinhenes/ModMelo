@@ -809,6 +809,58 @@ fn retie_views(window: &tauri::Window) {
     }
 }
 
+// Places and sizes of windows in one measure over all the screens. macOS puts windows in points,
+// the same everywhere, but Tauri tells pixels of the scale of the screen each one is on (a TV
+// beside a Retina display: the same numbers for two places). So on macOS they are counted in
+// pixels of the main screen's scale; elsewhere the system's pixels are such a measure already
+struct Desk(f64);
+
+impl Desk {
+    fn of(w: &tauri::WebviewWindow) -> Desk {
+        if cfg!(target_os = "macos") {
+            Desk(w.primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0))
+        } else {
+            Desk(1.0)
+        }
+    }
+    fn from(&self, v: f64, scale: f64) -> i64 {
+        if cfg!(target_os = "macos") { (v / scale * self.0).round() as i64 } else { v as i64 }
+    }
+    // a screen without the menu bar, the Dock or the taskbar: x, y, width, height
+    fn area(&self, m: &tauri::Monitor) -> (i64, i64, i64, i64) {
+        let (a, s) = (m.work_area(), m.scale_factor());
+        (self.from(a.position.x as f64, s), self.from(a.position.y as f64, s), self.from(a.size.width as f64, s), self.from(a.size.height as f64, s))
+    }
+    fn pos(&self, w: &tauri::WebviewWindow) -> Option<(i64, i64)> {
+        let (p, s) = (w.outer_position().ok()?, w.scale_factor().ok()?);
+        Some((self.from(p.x as f64, s), self.from(p.y as f64, s)))
+    }
+    fn outer(&self, w: &tauri::WebviewWindow) -> Option<(i64, i64)> {
+        let (z, s) = (w.outer_size().ok()?, w.scale_factor().ok()?);
+        Some((self.from(z.width as f64, s), self.from(z.height as f64, s)))
+    }
+    fn inner(&self, w: &tauri::WebviewWindow) -> Option<(i64, i64)> {
+        let (z, s) = (w.inner_size().ok()?, w.scale_factor().ok()?);
+        Some((self.from(z.width as f64, s), self.from(z.height as f64, s)))
+    }
+    fn put(&self, w: &tauri::WebviewWindow, x: i64, y: i64) {
+        let _ = if cfg!(target_os = "macos") {
+            w.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(x as f64 / self.0, y as f64 / self.0)))
+        } else {
+            w.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(x as i32, y as i32)))
+        };
+    }
+    // the inner size
+    fn size(&self, w: &tauri::WebviewWindow, width: i64, height: i64) {
+        let (width, height) = (width.max(1), height.max(1));
+        let _ = if cfg!(target_os = "macos") {
+            w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(width as f64 / self.0, height as f64 / self.0)))
+        } else {
+            w.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(width as u32, height as u32)))
+        };
+    }
+}
+
 fn view_by_title(app: &tauri::AppHandle, title: &str) -> Option<tauri::WebviewWindow> {
     app.webview_windows()
         .into_iter()
@@ -915,39 +967,26 @@ fn fullscreen_to(app: tauri::AppHandle, title: Option<String>, screen: usize) ->
     let Some(mon) = w.available_monitors().unwrap_or_default().into_iter().nth(screen) else { return false };
     let _ = w.set_fullscreen(false);
     wait_full(&w, false);
-    // The places of the screens are in the pixels of each screen's own scale, and macOS puts a
-    // window in points, the same over all the screens: a place in pixels would be divided by the
-    // scale of the screen the window is on now (a TV beside a Retina display: half way there)
-    let scale = mon.scale_factor();
-    let put = |x: i64, y: i64| {
-        #[cfg(target_os = "macos")]
-        let _ = w.set_position(tauri::LogicalPosition::new(x as f64 / scale, y as f64 / scale));
-        #[cfg(not(target_os = "macos"))]
-        let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
-    };
-    let a = mon.work_area();
-    let (ax, ay, aw, ah) = (a.position.x as i64, a.position.y as i64, a.size.width as i64, a.size.height as i64);
+    let desk = Desk::of(&w);
+    let (ax, ay, aw, ah) = desk.area(&mon);
     // onto that screen first: the window's scale changes there
-    put(ax, ay);
+    desk.put(&w, ax, ay);
     thread::sleep(Duration::from_millis(150));
-    if let (Ok(o), Ok(i)) = (w.outer_size(), w.inner_size()) {
-        let k = scale / w.scale_factor().unwrap_or(scale);
-        let px = |v: u32| (v as f64 * k).round() as i64;
-        let (mut ow, mut oh) = (px(o.width), px(o.height));
+    if let (Some((mut ow, mut oh)), Some((iw, ih))) = (desk.outer(&w), desk.inner(&w)) {
         if ow > aw || oh > ah {
-            let (fw, fh) = (ow - px(i.width), oh - px(i.height)); // the frame
+            let (fw, fh) = (ow - iw, oh - ih); // the frame
             ow = ow.min(aw);
             oh = oh.min(ah);
-            let _ = w.set_size(tauri::LogicalSize::new((ow - fw).max(1) as f64 / scale, (oh - fh).max(1) as f64 / scale));
+            desk.size(&w, ow - fw, oh - fh);
         }
-        put(ax + (aw - ow) / 2, ay + (ah - oh) / 2);
+        desk.put(&w, ax + (aw - ow) / 2, ay + (ah - oh) / 2);
     }
     thread::sleep(Duration::from_millis(150));
     let _ = w.set_fullscreen(true);
     wait_full(&w, true)
 }
 
-// Where such a window is and how big (screen pixels: its outer position, its inner size), to
+// Where such a window is and how big (in the measure of Desk: its outer position, its inner size), to
 // open it there next time. None while no window has that title.
 #[tauri::command]
 fn view_bounds(app: tauri::AppHandle, title: String) -> Option<[i32; 4]> {
@@ -955,9 +994,9 @@ fn view_bounds(app: tauri::AppHandle, title: String) -> Option<[i32; 4]> {
     if full_view(w.label()) || w.is_fullscreen().unwrap_or(false) {
         return None; // its place as a window stays
     }
-    let p = w.outer_position().ok()?;
-    let s = w.inner_size().ok()?;
-    Some([p.x, p.y, s.width as i32, s.height as i32])
+    let desk = Desk::of(&w);
+    let ((x, y), (width, height)) = (desk.pos(&w)?, desk.inner(&w)?);
+    Some([x as i32, y as i32, width as i32, height as i32])
 }
 
 // Shows a window that opened hidden, where it was last time when `bounds` is given and still
@@ -968,18 +1007,18 @@ fn view_bounds(app: tauri::AppHandle, title: String) -> Option<[i32; 4]> {
 #[tauri::command]
 fn show_view(app: tauri::AppHandle, title: String, bounds: Option<[i32; 4]>, below: Option<bool>) -> bool {
     let Some(w) = view_by_title(&app, &title) else { return false };
+    let desk = Desk::of(&w);
     if below.unwrap_or(false) {
         if let (Some([_, _, bw, bh]), Some(main)) = (bounds, app.get_webview_window("main")) {
-            if let (Ok(p), Ok(s), Ok(Some(mon))) = (main.outer_position(), main.outer_size(), main.current_monitor()) {
-                let a = mon.work_area();
-                let (ax, ay, aw, ah) = (a.position.x as i64, a.position.y as i64, a.size.width as i64, a.size.height as i64);
+            if let (Some((px, py)), Some((_, ph)), Ok(Some(mon))) = (desk.pos(&main), desk.outer(&main), main.current_monitor()) {
+                let (ax, ay, aw, ah) = desk.area(&mon);
                 let (bw, bh) = ((bw as i64).min(aw), (bh as i64).min(ah));
-                let gap = (8.0 * mon.scale_factor()) as i64;
-                let x = (p.x as i64).clamp(ax, ax + aw - bw);
-                let under = p.y as i64 + s.height as i64 + gap;
-                let y = if under + bh <= ay + ah { under } else { (p.y as i64 - gap - bh).max(ay) };
-                let _ = w.set_size(tauri::PhysicalSize::new(bw as u32, bh as u32));
-                let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+                let gap = if cfg!(target_os = "macos") { (8.0 * desk.0) as i64 } else { (8.0 * mon.scale_factor()) as i64 };
+                let x = px.clamp(ax, ax + aw - bw);
+                let under = py + ph + gap;
+                let y = if under + bh <= ay + ah { under } else { (py - gap - bh).max(ay) };
+                desk.size(&w, bw, bh);
+                desk.put(&w, x, y);
                 let _ = w.show();
                 let _ = w.set_focus();
                 return true;
@@ -990,17 +1029,21 @@ fn show_view(app: tauri::AppHandle, title: String, bounds: Option<[i32; 4]>, bel
         let (x, y, bw, bh) = (x as i64, y as i64, (bw as i64).max(200), (bh as i64).max(120));
         let monitors = w.available_monitors().unwrap_or_default();
         let fits = monitors.iter().find(|m| {
-            let a = m.work_area();
-            let (ax, ay, aw, ah) = (a.position.x as i64, a.position.y as i64, a.size.width as i64, a.size.height as i64);
+            let (ax, ay, aw, ah) = desk.area(m);
             let ox = (x + bw).min(ax + aw) - x.max(ax);
             let oy = (y + 40).min(ay + ah) - y.max(ay); // its top edge (the title bar) on that screen
             ox >= 120 && oy >= 30
         });
         if let Some(m) = fits {
-            let a = m.work_area();
-            let (aw, ah) = (a.size.width as i64, a.size.height as i64);
-            let _ = w.set_size(tauri::PhysicalSize::new(bw.min(aw) as u32, bh.min(ah) as u32));
-            let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+            let (_, _, aw, ah) = desk.area(m);
+            // there first: on Windows the size goes with the scale of the screen the window is on
+            desk.put(&w, x, y);
+            desk.size(&w, bw.min(aw), bh.min(ah));
+            desk.put(&w, x, y);
+        } else {
+            // its screen is gone: as big as it was, over the player
+            desk.size(&w, bw, bh);
+            place_view(&app, &w);
         }
     }
     let _ = w.show();
@@ -1016,23 +1059,21 @@ fn place_view(app: &tauri::AppHandle, w: &tauri::WebviewWindow) {
     let Some(mon) = main.current_monitor().ok().flatten().or_else(|| main.primary_monitor().ok().flatten()) else {
         return;
     };
-    let area = mon.work_area();
-    let (ax, ay) = (area.position.x as i64, area.position.y as i64);
-    let (aw, ah) = (area.size.width as i64, area.size.height as i64);
-    let Ok(size) = w.outer_size() else { return };
-    let (mut vw, mut vh) = (size.width as i64, size.height as i64);
+    let desk = Desk::of(w);
+    let (ax, ay, aw, ah) = desk.area(&mon);
+    let Some((mut vw, mut vh)) = desk.outer(w) else { return };
     if vw > aw || vh > ah {
         vw = vw.min(aw);
         vh = vh.min(ah);
-        let _ = w.set_size(tauri::PhysicalSize::new(vw as u32, vh as u32));
+        desk.size(w, vw, vh);
     }
-    let (mx, my, mw, mh) = match (main.outer_position(), main.outer_size()) {
-        (Ok(p), Ok(s)) => (p.x as i64, p.y as i64, s.width as i64, s.height as i64),
+    let (mx, my, mw, mh) = match (desk.pos(&main), desk.outer(&main)) {
+        (Some((x, y)), Some((width, height))) => (x, y, width, height),
         _ => (ax, ay, aw, ah),
     };
     let x = (mx + (mw - vw) / 2).clamp(ax, ax + aw - vw);
     let y = (my + (mh - vh) / 2).clamp(ay, ay + ah - vh);
-    let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+    desk.put(w, x, y);
 }
 
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
