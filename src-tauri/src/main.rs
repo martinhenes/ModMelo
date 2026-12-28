@@ -733,7 +733,7 @@ fn set_view_on_top(app: tauri::AppHandle, title: String, on: bool) -> bool {
 
 // Such a window always over the player's window (every window of the player: settings, the
 // engine's, the Visualizer's and the plugins' views): macOS a
-// child window of it (it goes with it when it moves), Windows owned by it (above it, minimised
+// child window of it (it goes with it when it moves) while on the same screen (tie_view), Windows owned by it (above it, minimised
 // with it). False while no window has that title yet (it gets it a moment after it opens).
 // Linux: not yet (the window stays a window of its own).
 #[tauri::command]
@@ -742,15 +742,13 @@ fn set_view_owner(app: tauri::AppHandle, title: String) -> bool {
     let Some(main) = app.get_webview_window("main") else { return false };
     #[cfg(target_os = "macos")]
     {
-        use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
+        let mut owned = OWNED_VIEWS.lock().unwrap_or_else(|e| e.into_inner());
+        if !owned.iter().any(|l| l == w.label()) {
+            owned.push(w.label().to_string());
+        }
+        drop(owned);
         let (c, m) = (w.clone(), main.clone());
-        let _ = main.run_on_main_thread(move || {
-            if let (Ok(cp), Ok(mp)) = (c.ns_window(), m.ns_window()) {
-                let child: &NSWindow = unsafe { &*(cp as *const NSWindow) };
-                let parent: &NSWindow = unsafe { &*(mp as *const NSWindow) };
-                unsafe { parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above) };
-            }
-        });
+        let _ = main.run_on_main_thread(move || tie_view(&c, &m, true));
     }
     #[cfg(all(target_os = "windows", target_pointer_width = "64"))]
     {
@@ -767,6 +765,50 @@ fn set_view_owner(app: tauri::AppHandle, title: String) -> bool {
     true
 }
 
+// macOS: the windows that go over the player's (set_view_owner), by label
+#[cfg(target_os = "macos")]
+static OWNED_VIEWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+// Such a window is the player's child only while both are on one screen. On another screen it
+// stands by itself: a child's full screen (its green button) opens on its parent's screen, and
+// the player's own full screen would take the child away from its screen. `part`: may let go of
+// it, not only take it. On the main thread
+#[cfg(target_os = "macos")]
+fn tie_view(view: &tauri::WebviewWindow, main: &tauri::WebviewWindow, part: bool) {
+    use objc2_app_kit::{NSWindow, NSWindowOrderingMode, NSWindowStyleMask};
+    if full_view(view.label()) {
+        return;
+    }
+    let (Ok(cp), Ok(mp)) = (view.ns_window(), main.ns_window()) else { return };
+    let child: &NSWindow = unsafe { &*(cp as *const NSWindow) };
+    let parent: &NSWindow = unsafe { &*(mp as *const NSWindow) };
+    let (Some(cs), Some(ps)) = (child.screen(), parent.screen()) else { return };
+    let tied = child.parentWindow().is_some();
+    if cs != ps {
+        if tied && part {
+            parent.removeChildWindow(child);
+        }
+    } else if !tied && child.isVisible() && parent.isVisible() && !child.styleMask().contains(NSWindowStyleMask::FullScreen) {
+        unsafe { parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above) };
+    }
+}
+
+// A window moved or came to the front: which of the owned ones are still the player's children
+#[cfg(target_os = "macos")]
+fn retie_views(window: &tauri::Window) {
+    let app = window.app_handle();
+    let Some(main) = app.get_webview_window("main") else { return };
+    let owned = OWNED_VIEWS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let moved = window.label();
+    for label in owned.iter().filter(|l| moved == "main" || *l == moved) {
+        let Some(view) = app.get_webview_window(label) else { continue };
+        // children that go along as the player moves get to the next screen a little sooner or
+        // later than it does: only a window the user moves itself is let go
+        let part = moved != "main" && window.is_focused().unwrap_or(false);
+        tie_view(&view, &main, part);
+    }
+}
+
 fn view_by_title(app: &tauri::AppHandle, title: &str) -> Option<tauri::WebviewWindow> {
     app.webview_windows()
         .into_iter()
@@ -774,11 +816,145 @@ fn view_by_title(app: &tauri::AppHandle, title: &str) -> Option<tauri::WebviewWi
         .map(|(_, w)| w)
 }
 
+// The windows in their own full screen (view_fullscreen), by label: no ones to tie, their places
+// not to keep, also while the system's animation runs
+static FULL_VIEWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn full_view(label: &str) -> bool {
+    FULL_VIEWS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| l == label)
+}
+
+// Such a window over the whole of the screen it is on (`on`), or back; without `on` it only
+// tells. macOS: not as the player's child, or its full screen would be the player's
+#[tauri::command]
+fn view_fullscreen(app: tauri::AppHandle, title: String, on: Option<bool>) -> bool {
+    let Some(w) = view_by_title(&app, &title) else { return false };
+    let label = w.label().to_string();
+    match on {
+        None => return w.is_fullscreen().unwrap_or(false),
+        Some(true) => {
+            if !full_view(&label) {
+                FULL_VIEWS.lock().unwrap_or_else(|e| e.into_inner()).push(label);
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let c = w.clone();
+                let _ = w.run_on_main_thread(move || {
+                    use objc2_app_kit::NSWindow;
+                    if let Ok(cp) = c.ns_window() {
+                        let child: &NSWindow = unsafe { &*(cp as *const NSWindow) };
+                        if let Some(parent) = child.parentWindow() {
+                            parent.removeChildWindow(child);
+                        }
+                    }
+                });
+            }
+            let _ = w.set_fullscreen(true);
+        }
+        Some(false) => {
+            let _ = w.set_fullscreen(false);
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(1500));
+                FULL_VIEWS.lock().unwrap_or_else(|e| e.into_inner()).retain(|l| *l != label);
+                #[cfg(target_os = "macos")]
+                if let Some(main) = app.get_webview_window("main") {
+                    let m = main.clone();
+                    let _ = main.run_on_main_thread(move || tie_view(&w, &m, false));
+                }
+            });
+        }
+    }
+    on.unwrap_or(false)
+}
+
+// The player's window (no title) or one of its own ones
+fn window_of(app: &tauri::AppHandle, title: &Option<String>) -> Option<tauri::WebviewWindow> {
+    match title {
+        Some(t) => view_by_title(app, t),
+        None => app.get_webview_window("main"),
+    }
+}
+
+// The screens: [width, height, 1 = the window is on it], for moving a full screen to another one
+#[tauri::command]
+fn screens(app: tauri::AppHandle, title: Option<String>) -> Vec<[u32; 3]> {
+    let Some(w) = window_of(&app, &title) else { return Vec::new() };
+    let here = w.current_monitor().ok().flatten().map(|m| *m.position());
+    let all = w.available_monitors().unwrap_or_default();
+    all.iter().map(|m| [m.size().width, m.size().height, (Some(*m.position()) == here) as u32]).collect()
+}
+
+// Until the system's animation into or out of the full screen is over; whether it got there
+fn wait_full(w: &tauri::WebviewWindow, on: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    for _ in 0..40 {
+        thread::sleep(Duration::from_millis(100));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let c = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+            let full = c.ns_window().map(|p| unsafe { &*(p as *const NSWindow) }.styleMask().contains(NSWindowStyleMask::FullScreen));
+            let _ = tx.send(full.unwrap_or(on));
+        });
+        if rx.recv_timeout(Duration::from_secs(1)).unwrap_or(!on) == on {
+            thread::sleep(Duration::from_millis(700)); // the mark changes before the animation ends
+            return true;
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    thread::sleep(Duration::from_millis(250));
+    w.is_fullscreen().unwrap_or(false) == on
+}
+
+// A window in full screen goes to another screen (its place in `screens`) and is in full screen
+// there: the system moves no full screen, so the window comes back from it, moves (to the middle
+// of that screen, where it also stays afterwards) and goes into it again
+#[tauri::command(async)]
+fn fullscreen_to(app: tauri::AppHandle, title: Option<String>, screen: usize) -> bool {
+    let Some(w) = window_of(&app, &title) else { return false };
+    let Some(mon) = w.available_monitors().unwrap_or_default().into_iter().nth(screen) else { return false };
+    let _ = w.set_fullscreen(false);
+    wait_full(&w, false);
+    // The places of the screens are in the pixels of each screen's own scale, and macOS puts a
+    // window in points, the same over all the screens: a place in pixels would be divided by the
+    // scale of the screen the window is on now (a TV beside a Retina display: half way there)
+    let scale = mon.scale_factor();
+    let put = |x: i64, y: i64| {
+        #[cfg(target_os = "macos")]
+        let _ = w.set_position(tauri::LogicalPosition::new(x as f64 / scale, y as f64 / scale));
+        #[cfg(not(target_os = "macos"))]
+        let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+    };
+    let a = mon.work_area();
+    let (ax, ay, aw, ah) = (a.position.x as i64, a.position.y as i64, a.size.width as i64, a.size.height as i64);
+    // onto that screen first: the window's scale changes there
+    put(ax, ay);
+    thread::sleep(Duration::from_millis(150));
+    if let (Ok(o), Ok(i)) = (w.outer_size(), w.inner_size()) {
+        let k = scale / w.scale_factor().unwrap_or(scale);
+        let px = |v: u32| (v as f64 * k).round() as i64;
+        let (mut ow, mut oh) = (px(o.width), px(o.height));
+        if ow > aw || oh > ah {
+            let (fw, fh) = (ow - px(i.width), oh - px(i.height)); // the frame
+            ow = ow.min(aw);
+            oh = oh.min(ah);
+            let _ = w.set_size(tauri::LogicalSize::new((ow - fw).max(1) as f64 / scale, (oh - fh).max(1) as f64 / scale));
+        }
+        put(ax + (aw - ow) / 2, ay + (ah - oh) / 2);
+    }
+    thread::sleep(Duration::from_millis(150));
+    let _ = w.set_fullscreen(true);
+    wait_full(&w, true)
+}
+
 // Where such a window is and how big (screen pixels: its outer position, its inner size), to
 // open it there next time. None while no window has that title.
 #[tauri::command]
 fn view_bounds(app: tauri::AppHandle, title: String) -> Option<[i32; 4]> {
     let w = view_by_title(&app, &title)?;
+    if full_view(w.label()) || w.is_fullscreen().unwrap_or(false) {
+        return None; // its place as a window stays
+    }
     let p = w.outer_position().ok()?;
     let s = w.inner_size().ok()?;
     Some([p.x, p.y, s.width as i32, s.height as i32])
@@ -968,6 +1144,10 @@ fn main() {
         // Closing never waits on the page: the window's close handler (tauri-api.js) saves
         // the window state first, but if the page does not answer, the window goes anyway
         .on_window_event(|window, event| {
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Focused(true)) {
+                retie_views(window);
+            }
             // The player's window is gone: the windows it opened (the Analyzer's views in a
             // window of their own, see vizPop in renderer.js) go with it
             if let tauri::WindowEvent::Destroyed = event {
@@ -1057,6 +1237,9 @@ fn main() {
             show_view,
             set_view_on_top,
             set_view_owner,
+            view_fullscreen,
+            screens,
+            fullscreen_to,
             drag_view,
             download_file,
             cancel_download,

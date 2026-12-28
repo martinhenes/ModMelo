@@ -662,6 +662,9 @@ body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMi
    the panel does not clip; the oscilloscope a strip, the others as tall as a picture */
 .now-viz { position: relative; overflow: visible; }
 .now-viz > canvas, .now-viz > .ext-box { border-radius: 9px; }
+/* out of the flow: a canvas keeps the proportions it was last drawn at (upright in full screen on a
+   phone) and would stretch the panel to them */
+.now-viz > canvas { position: absolute; inset: 0; }
 .now-viz.tall { height: auto; aspect-ratio: 16 / 9; }
 .now-viz > .ext-box { position: absolute; inset: 0; }
 .now-viz > .viz-popped { position: absolute; inset: 0; border: 0; gap: 6px; padding: 4px; font-size: 11px; }

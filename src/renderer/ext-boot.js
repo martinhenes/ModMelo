@@ -5,7 +5,8 @@
   ModMelo object (register, host) and runs the plugin's code as a script of its own.
   Messages to the player: hello, ready, set { patch }, openSettings, error { message },
     activity (the mouse moved or a finger touched, now and then), press (a click or a touch), escape (the Escape key),
-    swipe { dx } (a quick sideways swipe of a finger: the player changes the song in full screen),
+    swipe { dx } or { down } (a quick swipe of a finger, sideways: the player changes the song in full
+    screen, down: it leaves the full screen),
     track { on } (API 6: the song that plays, from now on or no more),
     variant { label } (the variant shown, for the name over the panel),
     demo { n, value } (the demo mode of the full screen: how many variants the plugin has, the one shown),
@@ -171,16 +172,25 @@
   window.addEventListener('pointermove', activity, true);
   window.addEventListener('pointerdown', activity, true);
   window.addEventListener('pointerdown', () => post('press'), true); // what is open in the player closes
-  // a quick sideways swipe of a finger, for the player (the next or the last song in full screen)
+  // a quick swipe of a finger, for the player (in full screen: sideways the next or the last song,
+  // down back from it). Touch events: a pointer's are cancelled once the browser takes an upright
+  // move for scrolling
   let touch = null;
-  window.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; }, true);
-  window.addEventListener('pointerup', (e) => {
-    if (!touch || e.pointerType !== 'touch') return;
-    const dx = e.clientX - touch.x, dy = e.clientY - touch.y, dt = e.timeStamp - touch.t;
+  window.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    touch = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
+  }, { capture: true, passive: true });
+  window.addEventListener('touchend', (e) => {
+    if (!touch) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touch.x, dy = t.clientY - touch.y, dt = e.timeStamp - touch.t;
+    const fromTop = touch.y < 48; // the system's own swipe, which shows its bars
     touch = null;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 700) post('swipe', { dx });
-  }, true);
-  window.addEventListener('pointercancel', () => { touch = null; }, true);
+    if (dt > 700) return;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) post('swipe', { dx });
+    else if (!fromTop && dy > 90 && dy > 2 * Math.abs(dx)) post('swipe', { down: true });
+  }, { capture: true, passive: true });
+  window.addEventListener('touchcancel', () => { touch = null; }, true);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('escape'); }, true);
 
   const txt = (v) => (v && typeof v === 'object' ? (B && v[B.lang] != null ? v[B.lang] : v.en != null ? v.en : Object.values(v)[0]) : v == null ? '' : String(v));

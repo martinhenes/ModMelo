@@ -636,6 +636,9 @@ window.api = {
   setMini: async () => {},
   setAlwaysOnTop: async () => {},
   toggleMaximize: async () => {},
+  // a full-screen visualization: without the system's bars (the clock, the battery, the navigation)
+  setFullscreen: (on) => Sampl.setFullscreen({ on: !!on }),
+  isFullscreen: async () => !!(await Sampl.isFullscreen()).on,
   onWindowState: () => () => {},
   mediaUpdate,
   // The current playlist and the Favorites for browsing in the car (Android Auto)

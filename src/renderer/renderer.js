@@ -71,6 +71,7 @@ const state = {
     miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
     miniVizOn: true, // the mini player shows that visualization
     vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | none
+    vizTicker: true, // a plugin's headlines (RSS) run over a full-screen visualization
     vizDemo: 'off', // the demo mode of the full screen: off | variants (of the visualization shown) | random (visualizers, each with a random variant)
     vizDemoSec: 20, // seconds after which the demo mode changes it
     vizTitle: 'fit', // a title too long for it (modern): fit (smaller letters) | scroll (slides to its end and back)
@@ -1685,7 +1686,7 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizTitle', 'vizDemo', 'vizDemoSec', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizTicker', 'vizTitle', 'vizDemo', 'vizDemoSec', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'arPerPage', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
@@ -5310,7 +5311,7 @@ function setCover(url) {
   // system's media controls) instead of the empty note
   const t = url || currentStation ? null : currentTrack();
   const shown = url || (t ? tileArt(carTiles.forTrack(t)) : '');
-  for (const el of [$('#cover'), $('#npCover'), $('#viCover')]) setBg(el, shown || null);
+  for (const el of [$('#cover'), $('#npCover'), ...vizInfos().map((i) => i.el().querySelector('.vi-cover'))]) setBg(el, shown || null);
   if ((url || '') === coverNow) return;
   coverNow = url || '';
   syncMediaSession();
@@ -5799,7 +5800,7 @@ function updateNowPlaying() {
   const info = nowInfo();
   $('#nowTitle').textContent = info.title;
   $('#nowArtist').textContent = [info.artist, info.album].filter(Boolean).join(' · ');
-  vizInfo.song(info.title, info.artist || info.album || '');
+  for (const i of vizInfos()) i.song(info.title, info.artist || info.album || '');
   extPlugins.syncTrack();
   $('#nowTech').innerHTML = info.tech ? `<span class="dot"></span>${esc(info.tech)}` : '';
   const rinf = playingRadioInfo();
@@ -6515,7 +6516,7 @@ function updateTime() {
       setRangeFill(bar);
     }
   }
-  vizInfo.time(cur, dur, live);
+  for (const i of vizInfos()) i.time(cur, dur, live);
 }
 
 // The size of a song's file for Now playing: asked for once, then kept on the track
@@ -8567,9 +8568,14 @@ function vizFrame(now) {
     const env = vizEnv(ready, tdR, now);
     // a pop-out window: the Analyzer's type and colours, its own memory (peaks, history)
     for (const p of pops) {
+      if (!isShown(p.canvas)) continue; // under a plugin of the demo mode
       const pe = { ...env, mem: (key, init) => env.mem(`pop:${p.kind}:${key}`, init) };
-      if (p.kind === 'scope') SCOPE_TYPES[vizDemo.type('scope')]?.draw(p.canvas, pe);
-      else SPEC_TYPES[vizDemo.type('spec')]?.draw(p.canvas, pe);
+      const type = p.full.demo.type(p.kind); // its own demo mode's
+      if (p.kind === 'scope') SCOPE_TYPES[type]?.draw(p.canvas, pe);
+      else {
+        if (p.full.demo.types.spec !== undefined) pe.pal = palAt(specPaletteIdx((SPEC_TYPES[type] || SPEC_TYPES[0]).id));
+        SPEC_TYPES[type]?.draw(p.canvas, pe);
+      }
     }
     if (isShown(spec)) SPEC_TYPES[vizDemo.type('spec')]?.draw(spec, env);
     if (isShown(scope)) SCOPE_TYPES[vizDemo.type('scope')]?.draw(scope, env);
@@ -8949,6 +8955,29 @@ const vizPanels = {
 // a browser and on Android). Back: its button, Escape (also from a plugin's page: extPlugins),
 // another screen of the player, or the system ending the full screen (macOS: its green button)
 const vizFull = {
+  win: window,
+  doc: document,
+  get menu() {
+    return vizFullMenu;
+  },
+  get demo() {
+    return vizDemo;
+  },
+  settings: (id) => extPlugins.openSettings(id),
+  title: () => '', // of a window of its own (vizWin)
+
+  // to another screen: the window leaves the full screen for a moment, the panel stays over it
+  async move(screen) {
+    const el = this.el;
+    if (!el) return;
+    this.settled = false; // the system's end of the full screen is not the user's now
+    await api.fullscreenTo(this.title(), screen);
+    await new Promise((r) => setTimeout(r, 400));
+    if (this.el !== el) return;
+    this.settled = true;
+    if (this === vizFull) this.native = true; // (of a window's: a function)
+    vizStart();
+  },
   el: null,
   native: false, // the window went full screen for it (and goes back with it)
   settled: false, // past the system's animation into full screen
@@ -8965,8 +8994,10 @@ const vizFull = {
 
   // A quick swipe across a full-screen visualization with a finger: to the left the next song (or
   // radio channel), to the right the one before. Over a plugin its page tells (ext-boot.js: swipe)
-  swipe(dir) {
+  // Down: back from the full screen, as with a video
+  swipe(dir, down = false) {
     if (!this.el) return;
+    if (down) return this.exit();
     if (dir < 0) next(false);
     else prev();
     vizTools.poke(this.el);
@@ -8975,17 +9006,24 @@ const vizFull = {
   bindSwipe(el) {
     if (el.swipeBound) return;
     el.swipeBound = true;
+    // touch events: a pointer's are cancelled once the browser takes an upright move for scrolling
     let start = null;
-    el.addEventListener('pointerdown', (e) => {
-      start = e.pointerType === 'touch' && this.el === el ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
-    });
-    el.addEventListener('pointerup', (e) => {
-      if (!start || e.pointerType !== 'touch') return;
-      const dx = e.clientX - start.x, dy = e.clientY - start.y, dt = e.timeStamp - start.t;
+    el.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      const skip = this.el !== el || e.touches.length > 1 || e.target.closest('button, .viz-tools, .now-viz-menu');
+      start = skip ? null : { x: t.clientX, y: t.clientY, t: e.timeStamp };
+    }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      if (!start) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.x, dy = t.clientY - start.y, dt = e.timeStamp - start.t;
+      const fromTop = start.y < 48; // the system's own swipe, which shows its bars
       start = null;
-      if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 700 && !e.target.closest('button, .viz-tools, .now-viz-menu')) this.swipe(dx);
-    });
-    el.addEventListener('pointercancel', () => (start = null));
+      if (dt > 700) return;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) this.swipe(dx);
+      else if (!fromTop && dy > 90 && dy > 2 * Math.abs(dx)) this.swipe(0, true);
+    }, { passive: true });
+    el.addEventListener('touchcancel', () => (start = null));
   },
 
   async enter(el) {
@@ -9112,6 +9150,7 @@ const vizFull = {
 // says when the mouse moves over it (extPlugins: 'activity'), as its events stay in its iframe
 const vizTools = {
   IDLE: 1000,
+  finger: false, // the last touch of the screen was a finger's
 
   poke(panel) {
     const t = panel && panel.querySelector('.viz-tools');
@@ -9124,8 +9163,9 @@ const vizTools = {
     }
     clearTimeout(panel.vizIdle);
     panel.vizIdle = setTimeout(() => {
-      // not while the pointer rests on the buttons themselves or a menu of theirs is open
-      if ((t && t.matches(':hover')) || panel.classList.contains('menu-open')) {
+      // not while the mouse rests on the buttons themselves or a menu of theirs is open (a button
+      // tapped with a finger stays :hover until the next tap elsewhere)
+      if ((!this.finger && t && t.matches(':hover')) || panel.classList.contains('menu-open')) {
         this.poke(panel);
         return;
       }
@@ -9147,6 +9187,10 @@ const vizTools = {
   },
 
   bind() {
+    const who = (e) => {
+      if (e.pointerType) this.finger = e.pointerType === 'touch';
+    };
+    for (const type of ['pointerdown', 'pointermove']) document.addEventListener(type, who, { capture: true, passive: true });
     const on = (e) => {
       const p = e.target.closest && e.target.closest('.an-panel, .now-viz, .pl-viz');
       if (p) this.poke(p);
@@ -9166,9 +9210,10 @@ const vizTools = {
 const vizName = {
   of(panel) {
     const id = vizFullMenu.pluginOf(panel);
+    const demo = vizFullOf(panel).demo;
     if (id) {
       const r = extPlugins.rec(id);
-      const p = vizDemo.covers(panel) ? vizDemo.page : Object.values(extPlugins.wins).find((w) => w.panel && !w.demo && w.el === panel && w.id === id);
+      const p = demo.covers(panel) ? demo.page : Object.values(extPlugins.wins).find((w) => (w.panel || w.w) && !w.demo && w.el === panel && w.id === id);
       return { name: (r && r.name) || id, variant: (p && p.variant) || '', id };
     }
     if (panel.classList.contains('vu-panel')) return { name: 'VU', variant: '' };
@@ -9176,10 +9221,10 @@ const vizName = {
     const cur = host ? host.cur() : panel.classList.contains('spec-panel') ? 'spec' : 'scope';
     const kind = cur === 'spec' ? 'spec' : 'scope';
     // Now playing's small oscilloscope has no types (but in the demo mode)
-    const plain = host === nowViz && cur === 'scope' && vizDemo.types.scope === undefined;
+    const plain = host === nowViz && cur === 'scope' && demo.types.scope === undefined;
     const list = kind === 'spec' ? SPEC_TYPES : SCOPE_TYPES;
-    const type = plain ? null : list[vizDemo.type(kind)] || list[0];
-    return { name: T(kind === 'spec' ? 'an.spectrum' : 'an.scope'), variant: type ? T(`vis.${kind}.${type.id}`) : '', lr: kind === 'scope' && !!type && vizDemo.type('scope') === 0 };
+    const type = plain ? null : list[demo.type(kind)] || list[0];
+    return { name: T(kind === 'spec' ? 'an.spectrum' : 'an.scope'), variant: type ? T(`vis.${kind}.${type.id}`) : '', lr: kind === 'scope' && !!type && demo.type('scope') === 0 };
   },
 
   sync(panel) {
@@ -9199,13 +9244,14 @@ const vizName = {
     panel.classList.toggle('has-plugin', !!o.id);
     const gear = panel.querySelector('.viz-set-btn');
     if (gear) {
-      gear.title = T(vizFull.el === panel ? 'full.settings' : 'ext.settings');
+      gear.title = T(panel.classList.contains('viz-full') ? 'full.settings' : 'ext.settings');
       gear.setAttribute('aria-label', gear.title);
     }
   },
 
   syncAll() {
     for (const p of $$('.an-grid .an-panel, #nowViz, #miniViz')) this.sync(p);
+    for (const f of vizWins) if (f.el) this.sync(f.el);
   }
 };
 
@@ -9430,6 +9476,8 @@ const vizHosts = [nowViz, miniViz];
 const VI_TITLE_MIN = 14; // px: a title that would need smaller letters than this slides
 const vizInfo = {
   on: false,
+  ro: null,
+  el: () => $('#vizInfo'),
   title: '',
   artist: '',
 
@@ -9440,7 +9488,7 @@ const vizInfo = {
   },
 
   paint() {
-    const el = $('#vizInfo');
+    const el = this.el();
     const t = el.querySelector('.vi-title');
     if (!t.firstElementChild || t.textContent !== this.title) {
       const span = document.createElement('span'); // the text, which can slide
@@ -9459,7 +9507,7 @@ const vizInfo = {
   // A title longer than its room (settings.vizTitle): smaller letters so all of it fits, or the
   // full size sliding to its end and back; one that fits keeps the full size
   fit() {
-    const t = $('#vizInfo .vi-title');
+    const t = this.el().querySelector('.vi-title');
     const span = t.firstElementChild;
     if (!this.on || !span) return;
     t.style.fontSize = '';
@@ -9486,7 +9534,7 @@ const vizInfo = {
 
   time(cur, dur, live) {
     if (!this.on) return;
-    const el = $('#vizInfo');
+    const el = this.el();
     setText(el.querySelector('.vi-cur'), fmtTime(cur));
     setText(el.querySelector('.vi-dur'), live ? T('time.live') : fmtTime(dur));
     const p = live || !dur ? 0 : Math.max(0, Math.min(1, cur / dur));
@@ -9502,6 +9550,10 @@ const vizInfo = {
 // come back with the end of the full screen. A plugin comes in a page over the panel's own one
 // (.demo-box), which fades in once it draws; then the page under it goes.
 const vizDemo = {
+  get full() {
+    return vizFull;
+  },
+  tag: '', // of the pages' keys: a window's own (vizWin)
   SECS: [5, 120, 5], // the slider in the menu: from, to, step
   t: 0,
   gen: 0, // of the pages' keys
@@ -9522,7 +9574,7 @@ const vizDemo = {
     return n > 0 ? Math.min(this.SECS[1], Math.max(this.SECS[0], n)) : 20;
   },
   covers(el) {
-    return this.cover && vizFull.el === el;
+    return this.cover && this.full.el === el;
   },
   type(kind) {
     return this.types[kind] ?? state.settings[kind === 'spec' ? 'specType' : 'scopeType'];
@@ -9532,16 +9584,16 @@ const vizDemo = {
   start(now = false) {
     clearTimeout(this.t);
     if (this.mode() === 'off') return this.stop();
-    if (!vizFull.el) return;
+    if (!this.full.el) return;
     if (now) this.step();
     this.wait();
   },
   wait(ms = this.secs() * 1000) {
     clearTimeout(this.t);
     this.t = setTimeout(() => {
-      if (!vizFull.el) return;
+      if (!this.full.el || this.mode() === 'off') return;
       // not while its settings are open, or nobody sees it
-      const busy = document.hidden || Object.values(extPlugins.wins).some((p) => p.mode === 'settings');
+      const busy = this.full.doc.hidden || Object.values(extPlugins.wins).some((p) => p.mode === 'settings');
       if (!busy) this.step();
       this.wait();
     }, ms);
@@ -9555,7 +9607,7 @@ const vizDemo = {
   // the page a plugin has in the full-screen panel now
   shown() {
     if (this.page) return this.page;
-    return Object.values(extPlugins.wins).find((p) => p.panel && !p.demo && p.el === vizFull.el) || null;
+    return Object.values(extPlugins.wins).find((p) => (p.panel || p.w) && !p.demo && p.el === this.full.el) || null;
   },
 
   step() {
@@ -9570,8 +9622,8 @@ const vizDemo = {
       p.frame.contentWindow?.postMessage({ mm: 1, type: 'demo', pick: this.mode() === 'random' ? 'other' : 'next' }, '*');
       return;
     }
-    const host = vizHosts.find((h) => h.el() === vizFull.el);
-    const kind = (host ? host.cur() === 'spec' : vizFull.el.classList.contains('spec-panel')) ? 'spec' : 'scope';
+    const host = vizHosts.find((h) => h.el() === this.full.el);
+    const kind = (host ? host.cur() === 'spec' : this.full.el.classList.contains('spec-panel')) ? 'spec' : 'scope';
     const n = (kind === 'spec' ? SPEC_TYPES : SCOPE_TYPES).length;
     this.types[kind] = (this.type(kind) + 1) % n;
     vizName.syncAll();
@@ -9580,7 +9632,7 @@ const vizDemo = {
 
   // another plugin than the one shown, '' when there is none
   pick() {
-    const cur = vizFullMenu.pluginOf(vizFull.el);
+    const cur = vizFullMenu.pluginOf(this.full.el);
     const pool = extPlugins.visualizers().map((v) => v.id).filter((id) => id !== cur && !this.none.has(id));
     this.bag = this.bag.filter((id) => pool.includes(id));
     if (!this.bag.length) this.bag = pool;
@@ -9588,11 +9640,11 @@ const vizDemo = {
   },
 
   load(id) {
-    const box = document.createElement('div');
+    const box = this.full.doc.createElement('div');
     box.className = 'ext-box demo-box';
-    vizFull.el.appendChild(box);
-    const kind = `demo${++this.gen}`;
-    extPlugins.mountPanel(vizFull.el, id, kind, box, true);
+    this.full.el.appendChild(box);
+    const kind = `demo${this.tag}${++this.gen}`;
+    extPlugins.mountPanel(this.full.el, id, kind, box, true);
     const p = extPlugins.wins[`${kind}:${id}`];
     if (!p) return box.remove();
     p.box = box;
@@ -9612,19 +9664,20 @@ const vizDemo = {
     setTimeout(() => {
       if (this.next !== p) return;
       p.box.classList.add('on');
-      if (vizFull.el.classList.contains('cursor-idle')) vizTools.cursor(vizFull.el, true);
+      if (this.full.el.classList.contains('cursor-idle')) vizTools.cursor(this.full.el, true);
       setTimeout(() => {
         if (this.next !== p) return;
         const old = this.page;
         this.next = null;
         this.page = p;
         this.cover = true;
-        this.changed = null; // the panel's own page goes, and comes back as it is set
-        vizFull.el.classList.add('demo-cover');
+        // the panel's own page goes, and comes back as it is set (a window's own stays under it)
+        if (this.full === vizFull) this.changed = null;
+        this.full.el.classList.add('demo-cover');
         if (old) this.drop(old);
         extPlugins.syncPanels();
         vizName.sync(p.el);
-        if (vizFullMenu.open) vizFullMenu.render(); // the settings of the plugin shown
+        if (this.full.menu.open) this.full.menu.render(); // the settings of the plugin shown
         this.wait();
       }, 900);
     }, 500);
@@ -9636,7 +9689,7 @@ const vizDemo = {
     if (this.next === p) {
       this.next = null;
       this.drop(p);
-      if (vizFull.el && this.mode() === 'random') this.step();
+      if (this.full.el && this.mode() === 'random') this.step();
     } else if (this.page === p) this.wait(1000);
   },
 
@@ -9674,13 +9727,28 @@ const vizDemo = {
 };
 
 const vizFullMenu = {
+  get full() {
+    return vizFull;
+  },
+  box: () => $('#vizFullMenu'),
+  screens: [], // the computer's screens (the desktop app), to move the full screen to another
+
+  async findScreens() {
+    if (!api.screens) return;
+    const l = await api.screens(this.full.title());
+    this.screens = l.length > 1 && l.some((s) => s.here) ? l : [];
+    if (!this.open || !this.screens.length) return;
+    this.render();
+    this.place();
+  },
   open: false,
   btn: null,
 
   // the plugin a full-screen panel shows, or ''
   pluginOf(panel) {
     if (!panel) return '';
-    if (vizDemo.covers(panel)) return vizDemo.page.id;
+    const own = vizFullOf(panel).demo;
+    if (own.covers(panel)) return own.page.id;
     if (panel.classList.contains('ext-panel')) return panel.dataset.ext || '';
     const host = vizHosts.find((h) => h.el() === panel);
     const k = host ? host.cur() : '';
@@ -9688,67 +9756,74 @@ const vizFullMenu = {
   },
 
   render() {
-    const cur = state.settings.vizOverlay || 'modern';
+    // a window of its own has no player bar for the classic look
+    const own = this.full !== vizFull;
+    const set = state.settings.vizOverlay || 'modern';
+    const cur = own && set === 'classic' ? 'modern' : set;
     const item = (v, label) =>
       `<button type="button" role="menuitemradio" aria-checked="${v === cur}" data-ov="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
-    const demo = vizDemo.mode();
+    const demo = this.full.demo.mode();
     const dm = (v, label) =>
       `<button type="button" role="menuitemradio" aria-checked="${v === demo}" data-demo="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
     const [lo, hi, by] = vizDemo.SECS;
-    const id = this.pluginOf(vizFull.el);
-    $('#vizFullMenu').innerHTML =
+    const id = this.pluginOf(this.full.el);
+    this.box().innerHTML =
       `<div class="nvm-head">${esc(T('full.look'))}</div>` +
-      item('modern', 'full.modern') + item('classic', 'full.classic') + item('none', 'full.none') +
+      item('modern', 'full.modern') + (own ? '' : item('classic', 'full.classic')) + item('none', 'full.none') +
       `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.demo'))}</div>` +
       dm('off', 'full.demoOff') + dm('variants', 'full.demoVariants') + dm('random', 'full.demoRandom') +
-      (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: vizDemo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${vizDemo.secs()}" data-demosec></label>`) +
+      (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: this.full.demo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${this.full.demo.secs()}" data-demosec></label>`) +
+      this.screens.map((s, i, all) => (s.here ? '' : `<div class="nvm-sep"></div><button type="button" role="menuitem" data-screen="${i}"><svg class="nvm-ico"><use href="#i-popout"/></svg><span>${esc(T('full.monitor'))}${all.length > 2 ? ` · ${s.w} × ${s.h}` : ''}</span></button>`)).join('') +
+      (extTicker.on() ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-ticker><svg class="nvm-ico"><use href="#i-list"/></svg><span>${esc(T(state.settings.vizTicker === false ? 'full.tickerShow' : 'full.tickerHide'))}</span></button>` : '') +
       (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
   },
 
   show(btn) {
     this.btn = btn;
     this.open = true;
+    this.screens = [];
+    this.findScreens();
     this.render();
-    $('#vizFullMenu').classList.remove('hidden');
+    this.box().classList.remove('hidden');
     this.place();
     btn.setAttribute('aria-expanded', 'true');
-    if (vizFull.el) vizFull.el.classList.add('menu-open');
-    const on = $('#vizFullMenu [aria-checked="true"]');
+    if (this.full.el) this.full.el.classList.add('menu-open');
+    const on = this.box().querySelector('[aria-checked="true"]');
     if (on) on.focus({ preventScroll: true });
   },
 
   // next to its gear, never over it: above it at the bottom of the screen, below it at the top
   place() {
     if (!this.open || !this.btn) return;
-    const m = $('#vizFullMenu');
+    const m = this.box();
     const r = this.btn.getBoundingClientRect();
-    m.style.right = `${Math.max(8, innerWidth - r.right)}px`;
-    if (r.top > innerHeight / 2) {
+    m.style.right = `${Math.max(8, this.full.win.innerWidth - r.right)}px`;
+    if (r.top > this.full.win.innerHeight / 2) {
       m.style.top = 'auto';
-      m.style.bottom = `${innerHeight - r.top + 8}px`;
+      m.style.bottom = `${this.full.win.innerHeight - r.top + 8}px`;
       m.style.maxHeight = `${r.top - 16}px`;
     } else {
       m.style.bottom = 'auto';
       m.style.top = `${r.bottom + 8}px`;
-      m.style.maxHeight = `${innerHeight - r.bottom - 16}px`;
+      m.style.maxHeight = `${this.full.win.innerHeight - r.bottom - 16}px`;
     }
   },
 
   close() {
     if (!this.open) return;
     this.open = false;
-    $('#vizFullMenu').classList.add('hidden');
+    this.box().classList.add('hidden');
     if (this.btn) this.btn.setAttribute('aria-expanded', 'false');
-    for (const p of $$('.menu-open')) if (!p.matches('.now-viz') || !nowViz.open) p.classList.remove('menu-open');
-    if (vizFull.el) vizTools.poke(vizFull.el);
+    for (const p of this.full.doc.querySelectorAll('.menu-open')) if (!p.matches('.now-viz') || !nowViz.open) p.classList.remove('menu-open');
+    if (this.full.el) vizTools.poke(this.full.el);
   },
 
   bind() {
-    document.addEventListener('click', (e) => {
+    this.full.doc.addEventListener('click', (e) => {
       const b = e.target.closest('.viz-set-btn');
       if (!b) return;
       const panel = b.closest('.an-panel, .now-viz, .pl-viz');
-      if (panel !== vizFull.el) {
+      if (panel !== this.full.el) {
         const id = this.pluginOf(panel);
         if (id) extPlugins.openSettings(id);
         return;
@@ -9756,7 +9831,7 @@ const vizFullMenu = {
       if (this.open && this.btn === b) this.close();
       else this.show(b);
     });
-    const m = $('#vizFullMenu');
+    const m = this.box();
     m.addEventListener('click', (e) => {
       const ov = e.target.closest('[data-ov]');
       if (ov) {
@@ -9770,17 +9845,28 @@ const vizFullMenu = {
       if (dm) {
         const v = dm.dataset.demo;
         setSetting('vizDemo', v);
-        vizDemo.start(true); // seen at once, the menu stays
+        this.full.demo.start(true); // seen at once, the menu stays
         this.render();
         this.place();
         m.querySelector(`[data-demo="${v}"]`)?.focus({ preventScroll: true });
         return;
       }
+      const scr = e.target.closest('[data-screen]');
+      if (scr) {
+        this.close();
+        this.full.move(Number(scr.dataset.screen));
+        return;
+      }
+      if (e.target.closest('[data-ticker]')) {
+        this.close(); // the panel's buttons move with it
+        setSetting('vizTicker', state.settings.vizTicker === false);
+        return;
+      }
       const ps = e.target.closest('[data-plugset]');
       if (ps) {
         this.close();
-        vizDemo.restore(); // what the form shows; the demo waits while it is open
-        extPlugins.openSettings(ps.dataset.plugset);
+        this.full.demo.restore(); // what the form shows; the demo waits while it is open
+        this.full.settings(ps.dataset.plugset);
       }
     });
     m.addEventListener('input', (e) => {
@@ -9789,24 +9875,234 @@ const vizFullMenu = {
     m.addEventListener('change', (e) => {
       if (!e.target.matches('[data-demosec]')) return;
       setSetting('vizDemoSec', Number(e.target.value));
-      vizDemo.start();
+      this.full.demo.start();
     });
     m.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
       const bs = [...m.querySelectorAll('button, input')];
-      const i = bs.indexOf(document.activeElement);
+      const i = bs.indexOf(this.full.doc.activeElement);
       const nx = bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length];
       if (nx) nx.focus();
     });
-    document.addEventListener('pointerdown', (e) => {
+    this.full.doc.addEventListener('pointerdown', (e) => {
       if (!this.open) return;
       const path = e.composedPath();
       if (!path.includes(m) && !path.some((n) => n.classList && n.classList.contains('viz-set-btn'))) this.close();
     });
-    window.addEventListener('resize', () => this.place());
+    this.full.win.addEventListener('resize', () => this.place());
   }
 };
+
+// The full screen of a window of its own (vizPop, extPlugins.openWindow), on the screen the window
+// is on: the same look as in the player's window (the song, the name, the buttons, the menu with
+// the demo mode), drawn by the same code into the window's page with the player's styles. It goes
+// independently of the player's own full screen. The system's button (macOS: the green one)
+// brings the same.
+const vizWins = new Set(); // the open windows' full screens
+const vizFullOf = (panel) => [...vizWins].find((f) => f.panel === panel) || vizFull;
+const vizInfos = () => [vizInfo, ...[...vizWins].filter((f) => f.el).map((f) => f.info)];
+let vizWinN = 0;
+
+// the window's visualization, and the parts of its full screen (hidden until then)
+const vizWinPanel = (cls, inner, data = '') => `<div class="pop-panel an-panel ${cls}"${data}>${inner}</div>`;
+const vizWinCss = `
+  .pop-panel { flex: 1; min-height: 0; width: 100%; position: relative; }
+  .pop-panel > canvas, .pop-panel > .ext-box, .pop-panel .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+  html:not(.wf) .viz-tools, html:not(.wf) .viz-name, html:not(.wf) #vizInfo, html:not(.wf) #vizFullMenu { display: none !important; }
+  html.wf body > .top, html.wf body > .bar, html.wf body > .float, html.wf body > .pin { display: none !important; }
+  .wf-icons { display: none; }`;
+const vizWinIcon = (id) => `<svg viewBox="0 0 24 24">${$(`#${id}`).innerHTML}</svg>`;
+
+// o: { w, title() (the window's), back() (into the player), step(d) (the type before or after) }
+function vizWin(o) {
+  const { w } = o;
+  const doc = w.document;
+  const panel = doc.querySelector('.pop-panel');
+  const own = [...doc.querySelectorAll('style:not(.wf-keep)')]; // the window's own look
+  const f = {
+    win: w,
+    doc,
+    panel,
+    el: null,
+    settled: false,
+    title: o.title,
+    move: vizFull.move,
+
+    // a plugin's settings beside the visualization, in this window
+    settings: (id) => extPlugins.openSettings(id, f),
+
+    async native(on) {
+      try {
+        if (api.viewFullscreen) return await api.viewFullscreen(o.title(), on);
+        if (on === true) await doc.documentElement.requestFullscreen();
+        else if (on === false && doc.fullscreenElement) await doc.exitFullscreen();
+      } catch {
+        /* the visualization still covers the window */
+      }
+      return !!doc.fullscreenElement;
+    },
+
+    // the player's styles (with its theme) instead of the window's own
+    dress(on) {
+      let css = doc.querySelector('.wf-css');
+      for (const s of own) s.media = on ? 'not all' : '';
+      if (!on) {
+        if (css) css.remove();
+        const tk = doc.querySelector('.ext-ticker');
+        if (tk) tk.remove();
+        doc.documentElement.className = '';
+        delete doc.documentElement.dataset.theme;
+        doc.body.className = '';
+        return;
+      }
+      if (!css) {
+        css = doc.createElement('style');
+        css.className = 'wf-css';
+        doc.head.prepend(css);
+      }
+      const rules = (s) => {
+        try {
+          return [...s.cssRules].map((x) => x.cssText).join('\n');
+        } catch {
+          return '';
+        }
+      };
+      css.textContent = [...document.styleSheets].map(rules).join('\n');
+      doc.documentElement.className = `${document.documentElement.className} wf`;
+      doc.documentElement.dataset.theme = document.documentElement.dataset.theme || '';
+      this.overlay();
+    },
+
+    overlay() {
+      if (!this.el) return;
+      const modern = state.settings.vizOverlay !== 'none';
+      const keep = [...document.body.classList].filter((c) => /^(accent|density)-/.test(c));
+      doc.body.className = [...keep, 'viz-full-on', modern ? 'viz-full-modern' : ''].join(' ').trim();
+      extTicker.window(doc);
+      this.info.on = modern;
+      this.info.el().classList.toggle('hidden', !modern);
+      if (!modern) return;
+      this.info.title = vizInfo.title;
+      this.info.artist = vizInfo.artist;
+      const [from, to] = [$('#viCover'), doc.querySelector('.vi-cover')];
+      to.style.backgroundImage = from.style.backgroundImage;
+      to.classList.toggle('has-img', from.classList.contains('has-img'));
+      this.info.paint();
+      this.info.time(media.currentTime || 0, media.duration, isLive());
+    },
+
+    async enter() {
+      if (this.el) return;
+      this.el = panel;
+      this.settled = false;
+      panel.classList.add('viz-full');
+      this.dress(true);
+      vizName.sync(panel);
+      vizTools.poke(panel);
+      vizStart();
+      this.demo.start();
+      if (!(await this.native())) await this.native(true);
+      setTimeout(() => {
+        if (!this.el) return;
+        this.settled = true;
+        this.info.fit();
+        vizStart();
+      }, 1200);
+    },
+
+    async exit() {
+      if (!this.el) return;
+      this.el = null;
+      this.demo.stop();
+      this.menu.close();
+      this.closeSettings();
+      panel.classList.remove('viz-full', 'cursor-idle', 'menu-open');
+      vizTools.cursor(panel, false);
+      this.info.on = false;
+      this.dress(false);
+      vizStart();
+      await this.native(false);
+    },
+
+    closeSettings() {
+      const open = Object.values(extPlugins.wins).filter((p) => p.full === f);
+      for (const p of open) extPlugins.close(p.key);
+      return open.length > 0;
+    },
+
+    // the window closes
+    gone() {
+      if (!vizWins.has(f)) return;
+      this.demo.stop();
+      this.closeSettings();
+      this.el = null;
+      vizWins.delete(f);
+    }
+  };
+  const mine = (proto, more) => Object.assign(Object.create(proto, { full: { value: f } }), more);
+  f.info = mine(vizInfo, { on: false, ro: null, el: () => doc.querySelector('#vizInfo') });
+  f.demo = mine(vizDemo, { tag: `w${++vizWinN}-`, t: 0, gen: 0, cover: false, page: null, next: null, none: new Set(), bag: [], types: {}, changed: null });
+  f.menu = mine(vizFullMenu, { open: false, btn: null, box: () => doc.querySelector('#vizFullMenu') });
+
+  const btn = (cls, icon, tip) => `<button type="button" class="icon-btn ${cls}" title="${esc(T(tip))}" aria-label="${esc(T(tip))}"><svg><use href="#${icon}"/></svg></button>`;
+  panel.insertAdjacentHTML('beforeend', `<div class="viz-tools idle">${o.step ? btn('now-viz-step prev', 'i-chev', 'now.viz.prev') + btn('now-viz-step next', 'i-chev', 'now.viz.next') : ''}${btn('viz-set-btn', 'i-gear', 'full.settings')}${btn('viz-full-btn', 'i-fullscreen-exit', 'an.fullscreenExit')}${btn('viz-pop-btn', 'i-popin', 'an.popInTip')}</div>`);
+  const icons = ['i-chev', 'i-gear', 'i-fullscreen-exit', 'i-popin', 'i-music', 'i-list', 'i-popout'].map((id) => $(`#${id}`).outerHTML).join('');
+  doc.body.insertAdjacentHTML('beforeend', `${$('#vizInfo').outerHTML}<div class="now-viz-menu viz-full-menu hidden" id="vizFullMenu" role="menu"></div><svg class="wf-icons">${icons}</svg>`);
+  const keep = doc.createElement('style');
+  keep.className = 'wf-keep';
+  keep.textContent = vizWinCss;
+  doc.head.appendChild(keep);
+
+  const at = (sel, fn) => {
+    const b = doc.querySelector(sel);
+    if (b) b.addEventListener('click', fn);
+  };
+  at('.go-full', () => f.enter());
+  at('.viz-tools .viz-full-btn', () => f.exit());
+  at('.viz-tools .viz-pop-btn', async () => {
+    await f.exit();
+    if (api.viewFullscreen) await new Promise((r) => setTimeout(r, 900)); // the system's animation
+    o.back();
+  });
+  for (const [sel, d] of [['.prev', -1], ['.next', 1]]) {
+    at(`.viz-tools ${sel}`, () => {
+      f.demo.types = {};
+      f.demo.start();
+      o.step(d);
+    });
+  }
+  f.menu.bind();
+  const poke = () => f.el && vizTools.poke(panel);
+  for (const type of ['pointermove', 'pointerdown', 'focusin']) panel.addEventListener(type, poke);
+  doc.addEventListener('pointerdown', (e) => {
+    if (f.el && !e.composedPath().some((n) => n.classList && n.classList.contains('ext-overlay'))) f.closeSettings();
+  });
+  doc.addEventListener('keydown', (e) => {
+    if (!f.el || e.key !== 'Escape') return;
+    e.preventDefault();
+    if (f.menu.open) f.menu.close();
+    else if (!f.closeSettings()) f.exit();
+  });
+  // the full screen begun or ended by the system
+  let t = 0;
+  w.addEventListener('resize', () => {
+    vizStart();
+    if (!api.viewFullscreen) return;
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      const on = await f.native();
+      if (on && !f.el) f.enter();
+      else if (!on && f.el && f.settled) f.exit();
+    }, 300);
+  });
+  doc.addEventListener('fullscreenchange', () => {
+    if (!api.viewFullscreen && f.el && f.settled && !doc.fullscreenElement) f.exit();
+  });
+  w.addEventListener('pagehide', () => f.gone());
+  vizWins.add(f);
+  return f;
+}
 
 const POP_ICON_IN = '<path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4M20 4l-8 8M12 6v6h6"/>';
 const POP_ICON_PIN = '<path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>';
@@ -9918,7 +10214,7 @@ const vizPop = {
       .pin:hover { background: ${v('--hover', '#21242c')}; color: ${v('--text', '#e8eaf0')}; }
       .pin.on { color: ${v('--accent', '#2f7bff')}; background: ${v('--accent-soft', 'rgba(47, 123, 255, 0.16)')}; }
       svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    </style></head><body>${bar ? `<header class="top"><span class="ttl"></span>${pinHtml}</header>` : pinHtml}<canvas></canvas><div class="bar"><button type="button" class="back"><svg viewBox="0 0 24 24">${POP_ICON_IN}</svg></button></div></body></html>`);
+    </style></head><body>${bar ? `<header class="top"><span class="ttl"></span>${pinHtml}</header>` : pinHtml}${vizWinPanel(kind === 'spec' ? 'spec-panel' : '', '<canvas></canvas>')}<div class="bar"><button type="button" class="go-full">${vizWinIcon('i-fullscreen')}</button><button type="button" class="back"><svg viewBox="0 0 24 24">${POP_ICON_IN}</svg></button></div></body></html>`);
     d.close();
     const canvas = d.querySelector('canvas');
     const head = d.querySelector('.top');
@@ -9935,7 +10231,8 @@ const vizPop = {
     // as on the Analyzer: a click on the view shows the next type
     canvas.addEventListener('click', () => stepVisType(kind, 1));
     w.addEventListener('pagehide', () => setTimeout(() => this.live(), 0));
-    this.wins[kind] = { kind, w, canvas };
+    const full = vizWin({ w, title: () => this.title(kind), back: () => this.back(kind), step: (n) => stepVisType(kind, n) });
+    this.wins[kind] = { kind, w, canvas, full };
     this.label(this.wins[kind]);
     // pinned last time: on top again (the window gets its title a moment after it opens)
     if (this.pinned(kind)) this.applyPin(kind, true);
@@ -9969,7 +10266,7 @@ const vizPop = {
   },
 
   async boundsNow(p) {
-    if (!p || !p.w || p.w.closed) return null;
+    if (!p || !p.w || p.w.closed || p.full.el) return null;
     if (api.viewBounds) return api.viewBounds(this.title(p.kind));
     const w = p.w;
     return [w.screenX, w.screenY, w.innerWidth, w.innerHeight];
@@ -10011,6 +10308,7 @@ const vizPop = {
   closed(kind) {
     const p = this.wins[kind];
     if (!p) return;
+    p.full.gone();
     this.wins = Object.fromEntries(Object.entries(this.wins).filter(([k]) => k !== kind));
     this.panel(kind).classList.remove('popped');
     $(`[data-popped="${kind}"]`).classList.add('hidden');
@@ -10067,6 +10365,9 @@ const vizPop = {
     const back = d.querySelector('.back');
     back.title = T('an.popInTip');
     back.setAttribute('aria-label', T('an.popInTip'));
+    const full = d.querySelector('.go-full');
+    full.title = T('an.fullscreen');
+    full.setAttribute('aria-label', full.title);
     const pin = d.querySelector('.pin');
     if (!pin) return;
     const on = this.pinned(p.kind);
@@ -10101,8 +10402,8 @@ const vizMem = new Map();
 // Colour profiles of the spectrum views (visualizers.js); chosen per type
 const PALETTES = (window.Visualizers && window.Visualizers.palettes) || [{ id: 'original' }];
 const specTypeId = () => (SPEC_TYPES[vizDemo.type('spec')] || SPEC_TYPES[0]).id;
-const specPaletteIdx = () => {
-  const i = Number((state.settings.specPalettes || {})[specTypeId()]) || 0;
+const specPaletteIdx = (id = specTypeId()) => {
+  const i = Number((state.settings.specPalettes || {})[id]) || 0;
   return i >= 0 && i < PALETTES.length ? i : 0;
 };
 // The colour profile at index i (the custom one with the user's gradient)
@@ -14814,6 +15115,7 @@ function applySettings() {
   body.classList.toggle('no-mini-viz', s.miniVizOn === false);
   for (const h of vizHosts) h.apply();
   if (vizFull.el) vizFull.overlay();
+  for (const f of vizWins) f.overlay();
   $$('.swatch').forEach((b) => b.classList.toggle('active', b.dataset.accent === s.accent));
   $$('#densitySeg button').forEach((b) => b.classList.toggle('active', b.dataset.density === s.density));
   $('#pvCompact').checked = !!s.pvCompact;

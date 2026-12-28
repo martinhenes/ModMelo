@@ -1,13 +1,17 @@
 package cz.sampl.modmelo;
 
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private static final int BACKGROUND = 0xFF0D0E12; // same as the app's --bg
+    private boolean immersive = false; // a full-screen visualization: no system bars
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -37,6 +41,45 @@ public class MainActivity extends BridgeActivity {
                 });
             }
         });
+    }
+
+    /**
+     * A full-screen visualization (vizFull in renderer.js): without the status bar and the
+     * navigation bar, as a video. A swipe from the edge shows them for a moment over it.
+     */
+    void setBarsHidden(boolean on) {
+        if (immersive == on) return;
+        immersive = on;
+        applyImmersive();
+    }
+
+    boolean areBarsHidden() {
+        return immersive;
+    }
+
+    private void applyImmersive() {
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        // up to the camera's cut-out too, or the space of the status bar stays empty there
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = immersive
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            getWindow().setAttributes(lp);
+        }
+        if (immersive) {
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            bars.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            bars.show(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    /** Back from another app or a system dialog, which may have brought the bars back. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && immersive) applyImmersive();
     }
 
     @Override

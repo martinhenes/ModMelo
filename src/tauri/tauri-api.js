@@ -1206,6 +1206,12 @@ window.api = {
   setViewOnTop: (title, on) => invoke('set_view_on_top', { title, on: !!on }).catch(() => false),
   // …and always over the player's window (settings windows): false while it has not got its title
   setViewOwner: (title) => invoke('set_view_owner', { title }).catch(() => false),
+  // …and over the whole of the screen it is on, or back (on: nothing = only asks); whether it is
+  viewFullscreen: (title, on) => invoke('view_fullscreen', { title, on: typeof on === 'boolean' ? on : null }).catch(() => false),
+  // The screens ({ w, h, here }) and a full screen to another of them (its index); without a
+  // title of the player's own window
+  screens: async (title) => (await invoke('screens', { title: title || null }).catch(() => [])).map(([w, h, here]) => ({ w, h, here: !!here })),
+  fullscreenTo: (title, screen) => invoke('fullscreen_to', { title: title || null, screen }).catch(() => false),
   // …and is moved by its own bar (it has the player's kind of title bar on macOS)
   dragView: PLATFORM === 'darwin' ? (title) => invoke('drag_view', { title }).catch(() => {}) : null,
   openFiles: () => pick(false),

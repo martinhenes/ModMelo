@@ -92,6 +92,28 @@ public class SamplPlugin extends Plugin {
         p.notifyListeners("updateStatus", o, true);
     }
 
+    /** The system bars away for a full-screen visualization, and back (MainActivity.setBarsHidden). */
+    @PluginMethod
+    public void setFullscreen(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        Activity a = getActivity();
+        if (!(a instanceof MainActivity)) {
+            call.reject("no window");
+            return;
+        }
+        a.runOnUiThread(() -> {
+            ((MainActivity) a).setBarsHidden(on);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void isFullscreen(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("on", getActivity() instanceof MainActivity && ((MainActivity) getActivity()).areBarsHidden());
+        call.resolve(o);
+    }
+
     // ------------------------------------------------------------------ updates (see Updater)
 
     @PluginMethod

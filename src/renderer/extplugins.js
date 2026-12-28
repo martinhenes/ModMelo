@@ -140,6 +140,10 @@ const extTicker = {
     this.speed = Math.min(300, Math.max(15, Number(o.speed) || 60));
     this.render();
   },
+  // a plugin with headlines is on (also before its first ones come)
+  on() {
+    return this.items.length > 0 || Object.values(extPlugins.wins).some((p) => p.mode === 'background' && extPlugins.may(p.id, 'ticker'));
+  },
   drop(id) {
     if (this.owner !== id) return;
     this.owner = '';
@@ -149,8 +153,6 @@ const extTicker = {
   render() {
     const el = this.bind();
     if (!el) return;
-    el.classList.toggle('hidden', !this.items.length);
-    document.body.classList.toggle('has-ticker', !!this.items.length);
     const row = this.items
       .map((x) => `<span class="tk-item"${x.url ? ` data-url="${esc(x.url)}" title="${esc(x.url)}"` : ''}>${x.source ? `<span class="tk-src">${esc(x.source)}</span>` : ''}<span class="tk-text">${esc(x.text)}</span></span>`)
       .join('');
@@ -158,10 +160,9 @@ const extTicker = {
     el.querySelector('.tk-track').innerHTML = `<span class="tk-copy">${row}</span><span class="tk-copy" aria-hidden="true">${row}</span>`;
     this.place();
   },
-  measure() {
-    const el = this.el;
+  measure(el = this.el) {
     if (!el || !this.items.length) return;
-    requestAnimationFrame(() => {
+    el.ownerDocument.defaultView.requestAnimationFrame(() => {
       const copy = el.querySelector('.tk-copy');
       const w = copy ? copy.offsetWidth : 0;
       el.style.setProperty('--tk-w', `${w}px`);
@@ -174,6 +175,10 @@ const extTicker = {
     const el = this.bind();
     if (!el) return;
     const full = typeof vizFull !== 'undefined' && !!vizFull.el;
+    // over a full-screen visualization only when wanted (settings.vizTicker)
+    const show = this.items.length > 0 && !(full && state.settings.vizTicker === false);
+    el.classList.toggle('hidden', !show);
+    document.body.classList.toggle('has-ticker', show);
     el.classList.toggle('full', full);
     if (full && el.parentNode !== document.body) document.body.appendChild(el);
     else if (!full) {
@@ -181,6 +186,31 @@ const extTicker = {
       if (title && el.previousElementSibling !== title) title.after(el);
     }
     this.measure();
+    if (typeof vizWins !== 'undefined') for (const f of vizWins) if (f.el) this.window(f.doc);
+  },
+  // the same over the full screen of a window of its own (vizWin): a copy of it
+  window(doc) {
+    const src = this.bind();
+    let el = doc.querySelector('.ext-ticker');
+    const show = !!src && this.items.length > 0 && state.settings.vizTicker !== false;
+    doc.body.classList.toggle('has-ticker', show);
+    if (!show) {
+      if (el) el.remove();
+      return;
+    }
+    const track = src.querySelector('.tk-track').innerHTML;
+    if (el && el.srcTrack === track) return; // goes on running
+    if (el) el.remove();
+    el = doc.importNode(src, true);
+    el.srcTrack = track;
+    el.classList.remove('hidden');
+    el.classList.add('full');
+    el.addEventListener('click', (e) => {
+      const it = e.target.closest('[data-url]');
+      if (it) extOpenUrl(it.dataset.url);
+    });
+    doc.body.appendChild(el);
+    this.measure(el);
   }
 };
 
@@ -1037,9 +1067,9 @@ const extPlugins = {
     const box = inBox || el.querySelector('.ext-box');
     box.textContent = '';
     box.insertAdjacentHTML('beforeend', this.frameHtml());
-    const p = { key, id, mode: 'view', panel: true, el, demo, w: null, frame: box.querySelector('.frame') };
+    const p = { key, id, mode: 'view', panel: true, el, demo, w: null, from: el.ownerDocument.defaultView, frame: box.querySelector('.frame') };
     p.listener = (e) => this.onMessage(p, e);
-    window.addEventListener('message', p.listener);
+    p.from.addEventListener('message', p.listener);
     this.wins[key] = p;
     vizEnsure();
     this.watch();
@@ -1050,7 +1080,7 @@ const extPlugins = {
       p.frame.srcdoc = this.srcdoc('view', bootJs, id);
     } catch (err) {
       this.unmountPanel(p);
-      if (demo) vizDemo.failed(p);
+      if (demo) vizFullOf(el).demo.failed(p);
       else box.textContent = String((err && err.message) || err);
     }
   },
@@ -1071,11 +1101,16 @@ const extPlugins = {
     return this.open(id, 'view', quiet);
   },
 
-  openSettings(id) {
+  // full: beside the visualization in the full screen of a window of its own (vizWin)
+  openSettings(id, full = null) {
     // the Hi-Fi theme's settings belong to the player's own Hi-Fi mode (hifi.js)
     const r = this.rec(id);
     if (r && r.layout === 'hifi' && typeof hifiMode !== 'undefined') return hifiMode.openSettings();
-    return this.open(id, 'settings');
+    if (full) {
+      const p = this.wins[`set:${id}`];
+      if (p && p.full !== full) this.close(p.key);
+    }
+    return this.open(id, 'settings', false, full);
   },
 
   theme() {
@@ -1147,10 +1182,10 @@ const extPlugins = {
     return `<!DOCTYPE html><html lang="${esc(I18N.lang)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${esc(csp)}"><style>${vars}${EXT_CSS}</style></head><body class="${mode}"><div id="mm-root"></div><script>${bootJs}</script></body></html>`;
   },
 
-  async open(id, mode, quiet = false) {
+  async open(id, mode, quiet = false, full = null) {
     const key = `${mode === 'settings' ? 'set' : 'view'}:${id}`;
     const have = this.wins[key];
-    if (have) {
+    if (have && !(full && have.full !== full)) {
       if (have.w && !have.w.closed) have.w.focus();
       return true;
     }
@@ -1159,7 +1194,7 @@ const extPlugins = {
     if (mode === 'view') vizEnsure();
     // the window first, while the click that asked for it still counts (a browser blocks a
     // window opened later); the plugin's page once its code is there
-    const p = vizPop.able ? this.openWindow(key, id, mode) : this.openOverlay(key, id, mode);
+    const p = vizPop.able && !full ? this.openWindow(key, id, mode) : this.openOverlay(key, id, mode, full);
     if (!p) {
       if (!quiet) toast(T('ext.openFail'), 'error');
       if (mode === 'view') this.off(id);
@@ -1214,6 +1249,8 @@ const extPlugins = {
     const bar = api.platform === 'darwin' && !!api.dragView;
     const pin = mode === 'view' && api.setViewOnTop ? `<button type="button" class="b pin" title="${esc(T('tip.pin'))}"><svg viewBox="0 0 24 24">${POP_ICON_PIN}</svg></button>` : '';
     const gear = mode === 'view' ? `<button type="button" class="b gear" title="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>` : '';
+    const goFull = mode === 'view' ? `<button type="button" class="b go-full" title="${esc(T('an.fullscreen'))}">${vizWinIcon('i-fullscreen')}</button>` : '';
+    const view = mode === 'view' ? vizWinPanel('ext-panel', `<div class="ext-box">${this.frameHtml()}</div>`, ` data-ext="${esc(id)}"`) : this.frameHtml();
     const d = w.document;
     d.open();
     d.write(`<!DOCTYPE html><html lang="${esc(document.documentElement.lang || 'en')}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
@@ -1229,9 +1266,13 @@ const extPlugins = {
       .b:hover { background: rgba(120, 128, 150, .22); color: ${th.text}; }
       .b.on { color: ${th.accent}; }
       svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    </style></head><body>${bar ? `<header class="top"><span class="ttl">${esc(title.replace(/ · ModMelo$/, ''))}</span>${gear}${pin}</header>` : gear || pin ? `<div class="float">${gear}${pin}</div>` : ''}${this.frameHtml()}</body></html>`);
+    </style></head><body>${bar ? `<header class="top"><span class="ttl">${esc(title.replace(/ · ModMelo$/, ''))}</span>${gear}${goFull}${pin}</header>` : gear || pin ? `<div class="float">${gear}${goFull}${pin}</div>` : ''}${view}</body></html>`);
     d.close();
     const p = { key, id, mode, w, frame: d.querySelector('.frame'), title };
+    if (mode === 'view') {
+      p.el = d.querySelector('.pop-panel');
+      p.winFull = vizWin({ w, title: () => p.title, back: () => this.toggle(id, false) });
+    }
     const head = d.querySelector('.top');
     if (head) {
       head.addEventListener('mousedown', (e) => {
@@ -1296,15 +1337,16 @@ const extPlugins = {
 
   // Android: over the player, with a bar of its own (title, gear, close). Settings take half of
   // the screen (styles.css: .half), so what they change is seen at once in the other half
-  openOverlay(key, id, mode) {
-    const el = document.createElement('div');
+  openOverlay(key, id, mode, full = null) {
+    const doc = full ? full.doc : document;
+    const el = doc.createElement('div');
     el.className = mode === 'settings' ? 'ext-overlay half' : 'ext-overlay';
     const title = this.title(id, mode).replace(/ · ModMelo$/, '');
     el.innerHTML = `<header><span class="ttl">${esc(title)}</span>${mode === 'view' ? `<button type="button" class="icon-btn gear" aria-label="${esc(T('ext.settings'))}"><svg viewBox="0 0 24 24">${EXT_ICON_GEAR}</svg></button>` : ''}<button type="button" class="icon-btn x" aria-label="${esc(T('tip.close'))}"><svg viewBox="0 0 24 24">${EXT_ICON_X}</svg></button></header>${this.frameHtml()}`;
-    document.body.appendChild(el);
-    const p = { key, id, mode, w: null, overlay: el, frame: el.querySelector('.frame') };
+    doc.body.appendChild(el);
+    const p = { key, id, mode, w: null, full, from: doc.defaultView, overlay: el, frame: el.querySelector('.frame') };
     // the plugin's panel on the page (not in full screen): into the free half meanwhile
-    if (mode === 'settings') {
+    if (mode === 'settings' && !full) {
       const boxes = Object.values(this.wins).filter((o) => o.panel && o.id === id && o.el).map((o) => o.el.closest('.an-panel, .now-viz'));
       p.peek = boxes.find((b) => b && b.getClientRects().length) || null;
       if (p.peek && !document.querySelector('.viz-full')) p.peek.classList.add('viz-peek');
@@ -1313,7 +1355,7 @@ const extPlugins = {
     if (g) g.addEventListener('click', () => this.openSettings(id));
     el.querySelector('.x').addEventListener('click', () => this.close(key));
     p.listener = (e) => this.onMessage(p, e);
-    window.addEventListener('message', p.listener);
+    p.from.addEventListener('message', p.listener);
     return p;
   },
 
@@ -1326,12 +1368,12 @@ const extPlugins = {
       p.frame.contentWindow.postMessage({ mm: 1, type: 'init', boot: { ...this.boot(p.id, p.mode), demo: !!p.demo }, code: p.code }, '*');
     } else if (d.type === 'ready') {
       if (p.mode === 'view') this.tap(p);
-      if (p.demo) vizDemo.ready(p);
-    } else if (d.type === 'variant' && p.panel) {
+      if (p.demo) vizFullOf(p.el).demo.ready(p);
+    } else if (d.type === 'variant' && p.el) {
       p.variant = String(d.label || '').slice(0, 80);
       vizName.sync(p.el);
-    } else if (d.type === 'demo' && p.panel) {
-      vizDemo.told(p, d);
+    } else if (d.type === 'demo' && p.el) {
+      vizFullOf(p.el).demo.told(p, d);
     } else if (d.type === 'set' && d.patch && typeof d.patch === 'object') {
       const r = this.rec(p.id);
       if (!r) return;
@@ -1355,16 +1397,16 @@ const extPlugins = {
       if (this.may(p.id, 'fetch')) this.fetchFor(p, d);
       else p.frame.contentWindow.postMessage({ mm: 1, type: 'fetched', rid: d.rid, ok: false, error: 'the plugin did not ask for "fetch"' }, '*');
     } else if (d.type === 'ticker' && p.mode === 'background' && this.may(p.id, 'ticker')) extTicker.set(p.id, d.items, d);
-    else if (d.type === 'activity' && p.panel) vizTools.poke(p.el);
+    else if (d.type === 'activity' && p.el) vizTools.poke(p.el);
     // a click into the page, which the player does not see: as one on its iframe, so what closes
     // with a click elsewhere (menus, a plugin's settings over the full screen) closes
-    else if (d.type === 'press' && p.panel) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    else if (d.type === 'press' && p.el) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
     else if (d.type === 'escape' && p.mode === 'settings') this.close(p.key);
-    else if (d.type === 'swipe' && p.panel && vizFull.el === p.el && Number.isFinite(d.dx)) vizFull.swipe(d.dx);
-    else if (d.type === 'escape' && p.panel && vizFull.el === p.el) vizFull.exit();
+    else if (d.type === 'swipe' && p.panel && vizFull.el === p.el && (d.down || Number.isFinite(d.dx))) vizFull.swipe(d.dx, !!d.down);
+    else if (d.type === 'escape' && p.el && vizFullOf(p.el).el === p.el) vizFullOf(p.el).exit();
     else if (d.type === 'error') {
       console.warn(`plugin ${p.id}: ${d.message}`);
-      if (p.demo) vizDemo.failed(p);
+      if (p.demo) vizFullOf(p.el).demo.failed(p);
     }
   },
 
@@ -1596,13 +1638,14 @@ const extPlugins = {
 
   closed(p, keepOn = false) {
     if (this.wins[p.key] !== p) return;
+    if (p.winFull) p.winFull.gone();
     this.untap(p);
     this.videoDrop(p);
     if (p.voices) {
       p.voices = false;
       setTimeout(() => this.syncVoices());
     }
-    if (p.listener) window.removeEventListener('message', p.listener);
+    if (p.listener) (p.from || window).removeEventListener('message', p.listener);
     const { [p.key]: _gone, ...rest } = this.wins;
     this.wins = rest;
     if (p.bg) return extTicker.drop(p.id);
@@ -1647,7 +1690,7 @@ const extPlugins = {
   },
 
   async keepBounds(p) {
-    if (!p.w || p.w.closed) return;
+    if (!p.w || p.w.closed || (p.winFull && p.winFull.el)) return;
     const b = api.viewBounds ? await api.viewBounds(p.title) : [p.w.screenX, p.w.screenY, p.w.innerWidth, p.w.innerHeight];
     if (!b || b.some((n) => !Number.isFinite(n)) || b[2] < 100 || b[3] < 60) return;
     const old = this.savedBounds(p.key);
