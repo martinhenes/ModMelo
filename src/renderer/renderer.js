@@ -9213,6 +9213,16 @@ const vizFull = {
   }
 };
 
+// A shortcut pressed where the player does not see it (a plugin's page, a window of its own with a
+// visualization): only those of the playback, the volume and the views, nothing that deletes or opens
+function playerKey(k) {
+  const mod = !!(k.ctrl || k.meta);
+  if (typeof k.key !== 'string' || !/^( |Arrow(Left|Right|Up|Down)|[1-8,.msrl])$/i.test(k.key)) return false;
+  if (mod && !/^Arrow(Left|Right)$/.test(k.key)) return false;
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k.key, ctrlKey: !!k.ctrl, metaKey: !!k.meta, shiftKey: !!k.shift, bubbles: true, cancelable: true }));
+  return true;
+}
+
 // A double click on a visualization: its full screen, or back from it, as with its button (over a
 // plugin's page: extPlugins, 'full'). A single click on the spectrum and the oscilloscope shows
 // their next type, so it waits a moment for the second one.
@@ -10176,7 +10186,13 @@ function vizWin(o) {
     if (f.el && !e.composedPath().some((n) => n.classList && n.classList.contains('ext-overlay'))) f.closeSettings();
   });
   doc.addEventListener('keydown', (e) => {
-    if (!f.el || e.key !== 'Escape') return;
+    if (e.key !== 'Escape') {
+      // the player's shortcuts work in this window too
+      const typed = e.target.closest && e.target.closest('input, select, textarea');
+      if (!e.defaultPrevented && !e.altKey && !f.menu.open && !typed && playerKey({ key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey })) e.preventDefault();
+      return;
+    }
+    if (!f.el) return;
     e.preventDefault();
     if (f.menu.open) f.menu.close();
     else if (!f.closeSettings()) f.exit();

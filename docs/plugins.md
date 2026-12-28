@@ -224,6 +224,12 @@ A double click into a visualizer's page is the button of the full screen: the ru
 (`ext-boot.js`) takes the event before the plugin and the player shows or ends its own full screen.
 A plugin gets no `dblclick` in its view (but on a button, a field or a link of its own).
 
+### Keys
+
+After a click into a visualizer's page the keys go to that page. The runtime passes the player's
+shortcuts on (space, the arrows, `1`–`8`, `,` `.` and `M` `S` `R` `L`), so play and pause work as
+before. A key typed into a field of the plugin, or one it took with `preventDefault()`, stays there.
+
 A plugin's page is sandboxed without `allow-forms`: a `<form>` there is never sent and gets no
 `submit` event, so a plugin listens to its button and the Enter key instead.
 
