@@ -50,6 +50,7 @@ const simpleMode = {
     // the same screen where both have it (of the archives only a search)
     showView(on && state.view === 'archives' && !archivesView.cur.query ? 'home' : state.view);
     scheduleSave();
+    if (!saveBlocked) api.saveState(stateSnapshot()); // at once: remembered even when the player is closed right away
   },
 
   // from applySettings
