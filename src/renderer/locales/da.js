@@ -292,6 +292,7 @@ I18N.add('da', {
   'full.look': "Udseende",
   'full.modern': "Moderne",
   'full.classic': "Klassisk",
+  'full.orbit': "Orbit",
   'full.none': "Intet",
   'full.demo': "Demotilstand",
   'full.demoOff': "Fra",

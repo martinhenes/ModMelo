@@ -289,6 +289,7 @@ I18N.add('el', {
   'full.look': "Εμφάνιση",
   'full.modern': "Μοντέρνο",
   'full.classic': "Κλασικό",
+  'full.orbit': "Τροχιά",
   'full.none': "Τίποτα",
   'full.demo': "Λειτουργία demo",
   'full.demoOff': "Ανενεργή",

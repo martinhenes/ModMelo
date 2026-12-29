@@ -658,6 +658,10 @@ window.api = {
   // no mini player window: its layout never applies (MINI_MQ in renderer.js)
   noMini: true,
   fetchText: (url) => radioCtx.fetchText(url),
+  fetchBytes: async (url) => {
+    const d = await httpGet(url, 'arraybuffer');
+    return typeof d === 'string' ? b64ToBytes(d) : new Uint8Array(d);
+  },
   setPluginFormats: (map, names) => formats.setPluginFormats(map, names),
   appInfo: async () => {
     const i = await Sampl.info().catch(() => ({}));

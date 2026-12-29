@@ -289,6 +289,7 @@ I18N.add('pl', {
   'full.look': "Wygląd",
   'full.modern': "Nowoczesny",
   'full.classic': "Klasyczny",
+  'full.orbit': "Orbita",
   'full.none': "Nic",
   'full.demo': "Tryb demo",
   'full.demoOff': "Wyłączony",

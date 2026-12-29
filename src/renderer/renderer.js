@@ -70,7 +70,7 @@ const state = {
     stChart: true, // Statistics: the chart is shown (the button next to the bin hides it)
     miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
     miniVizOn: true, // the mini player shows that visualization
-    vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | none
+    vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | orbit (orbit.js) | none | ext:<id> (a plugin for the full screen instead of it)
     vizTicker: true, // a plugin's headlines (RSS) run over a full-screen visualization
     vizDemo: 'off', // the demo mode of the full screen: off | variants (of the visualization shown) | random (visualizers, each with a random variant)
     vizDemoSec: 20, // seconds after which the demo mode changes it
@@ -5387,8 +5387,10 @@ function setCover(url) {
   const t = url || currentStation ? null : currentTrack();
   const shown = url || (t ? tileArt(carTiles.forTrack(t)) : '');
   for (const el of [$('#cover'), $('#npCover'), ...vizInfos().map((i) => i.el().querySelector('.vi-cover'))]) setBg(el, shown || null);
+  orbit.cover(shown);
   if ((url || '') === coverNow) return;
   coverNow = url || '';
+  extPlugins.syncTrack();
   syncMediaSession();
   // the system's media controls (macOS, Windows, Linux, the web): a cover found later
   // (a file's own) replaces the tile
@@ -5792,12 +5794,14 @@ function updatePlayButton() {
   $('#iconPlay').classList.toggle('hidden', playing);
   $('#iconPause').classList.toggle('hidden', !playing);
   document.body.classList.toggle('paused', !playing);
+  orbit.play();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   extPlugins.syncTrack();
   if (!playing) updater.whenIdle();
 }
 
 function updateMuteIcon() {
+  orbit.volume();
   const muted = state.muted || state.volume === 0;
   $('#iconVol').classList.toggle('hidden', muted);
   $('#iconMuted').classList.toggle('hidden', !muted);
@@ -5876,6 +5880,7 @@ function updateNowPlaying() {
   $('#nowTitle').textContent = info.title;
   $('#nowArtist').textContent = [info.artist, info.album].filter(Boolean).join(' · ');
   for (const i of vizInfos()) i.song(info.title, info.artist || info.album || '');
+  orbit.song(info.title, info.artist || info.album || '');
   extPlugins.syncTrack();
   $('#nowTech').innerHTML = info.tech ? `<span class="dot"></span>${esc(info.tech)}` : '';
   const rinf = playingRadioInfo();
@@ -6593,6 +6598,8 @@ function updateTime() {
     }
   }
   for (const i of vizInfos()) i.time(cur, dur, live);
+  orbit.time(cur, dur, live);
+  extPlugins.syncPos();
 }
 
 // The size of a song's file for Now playing: asked for once, then kept on the track
@@ -6855,6 +6862,7 @@ function changeSubsong(delta) {
 
 let upNextIds = [];
 function renderUpNext() {
+  orbit.queue();
   const list = $('#upNext');
   upNextIds = upcomingIds().slice(0, 12);
   if (!upNextIds.length) {
@@ -8617,7 +8625,7 @@ function vizFrame(now) {
     // and in the mini player when that shows a spectrum
     const miniSpec = miniViz.cur() === 'spec' && isShown($('#miniVizCanvas'));
     const nowSpec = nowViz.cur() === 'spec' && isShown($('#scopeSmall'));
-    if (onAnalyzer || miniSpec || nowSpec || pops.some((p) => p.kind === 'spec')) viz.an.getFloatFrequencyData(viz.freq);
+    if (onAnalyzer || miniSpec || nowSpec || orbit.on || pops.some((p) => p.kind === 'spec')) viz.an.getFloatFrequencyData(viz.freq);
     if (!playing) {
       viz.tdL.fill(0);
       viz.tdR.fill(0);
@@ -8674,6 +8682,7 @@ function vizFrame(now) {
   if (isShown(small) && nowK === 'scope') drawScope(small, ready ? viz.tdL : null, ready ? tdR : null, false);
   if (state.settings.barVu && isShown(barVu)) drawVu(barVu, true);
   if (state.view === 'analyzer') updateStats(now);
+  orbit.frame(now);
 
   if (active) scheduleViz(full);
 }
@@ -8745,14 +8754,14 @@ const vizPanels = {
     return (r && r.name) || k.slice(4);
   },
   el(k) {
-    return vizIsExt(k) ? [...$$('.ext-panel')].find((e) => e.dataset.ext === k.slice(4)) : $(VIZ_PANEL_EL[k]);
+    return vizIsExt(k) ? [...$$('.an-grid .ext-panel')].find((e) => e.dataset.ext === k.slice(4)) : $(VIZ_PANEL_EL[k]);
   },
 
   // A panel for each visualizer plugin imported (its page comes in extPlugins.syncPanels)
   ensureExt() {
     const grid = $('.an-grid');
     const vis = extPlugins.visualizers();
-    for (const e of $$('.ext-panel')) if (!vis.some((v) => v.id === e.dataset.ext)) e.remove();
+    for (const e of $$('.an-grid .ext-panel')) if (!vis.some((v) => v.id === e.dataset.ext)) e.remove();
     vis.forEach((v, i) => {
       let e = this.el(`ext:${v.id}`);
       if (!e) {
@@ -9102,8 +9111,29 @@ const vizFull = {
     el.addEventListener('touchcancel', () => (start = null));
   },
 
+  // the plugin only for the full screen that is chosen as its look, '' when none is (or it went)
+  look() {
+    const v = String(state.settings.vizOverlay || '');
+    return v.startsWith('ext:') && extPlugins.fullOnly(v.slice(4)) ? v.slice(4) : '';
+  },
+
+  // another look chosen in the menu, while in the full screen: to that plugin, or from it back to
+  // the visualization it came over
+  relook() {
+    const el = this.el;
+    if (!el) return;
+    const id = this.look();
+    const base = this.only(el) ? el.vizFrom : el;
+    if (id) {
+      if (!this.only(el) || el.dataset.ext !== id) extPlugins.openFull(id, base);
+    } else if (this.only(el) && base && base.isConnected) this.enter(base);
+  },
+
   async enter(el) {
-    if (this.el) await this.exit();
+    if (!this.only(el) && this.look()) return extPlugins.openFull(this.look(), el);
+    // from one to another: the window stays in the full screen
+    const kept = !!this.el && this.native;
+    if (this.el) this.exit(true);
     this.bindSwipe(el);
     this.el = el;
     this.settled = false;
@@ -9113,7 +9143,7 @@ const vizFull = {
     vizTools.poke(el);
     vizStart(); // drawn again at its new size, also with nothing playing
     vizDemo.start();
-    this.native = false;
+    this.native = kept;
     try {
       if (api.setFullscreen) {
         if (!(await api.isFullscreen())) {
@@ -9134,7 +9164,7 @@ const vizFull = {
     }, 1200);
   },
 
-  async exit() {
+  async exit(stay = false) {
     const el = this.el;
     if (!el) return;
     this.el = null;
@@ -9146,7 +9176,8 @@ const vizFull = {
     this.label(el);
     vizTools.poke(el);
     vizStart();
-    if (!this.native) return;
+    if (this.only(el)) extPlugins.fullGone(el.dataset.ext);
+    if (stay || !this.native) return;
     this.native = false;
     try {
       if (api.setFullscreen) await api.setFullscreen(false);
@@ -9160,13 +9191,20 @@ const vizFull = {
     return this.el === el ? this.exit() : this.enter(el);
   },
 
+  // a plugin made only for the full screen, a picture of its own: nothing goes over it, and it
+  // takes no part in the demo mode (extPlugins.openFull)
+  only: (el) => !!el && el.classList.contains('ext-full-only'),
+
   // what goes over the full-screen panel (settings.vizOverlay): modern, classic or none
   overlay() {
-    const v = this.el ? state.settings.vizOverlay || 'modern' : '';
+    const set = state.settings.vizOverlay || 'modern';
+    const v = this.only(this.el) ? 'none' : !this.el ? '' : set.startsWith('ext:') ? 'modern' : set;
     document.body.classList.toggle('viz-full-on', !!this.el);
     extTicker.place();
     document.body.classList.toggle('viz-full-modern', v === 'modern');
     document.body.classList.toggle('viz-full-classic', v === 'classic');
+    document.body.classList.toggle('viz-full-orbit', v === 'orbit');
+    orbit.set(v === 'orbit');
     vizInfo.on = v === 'modern';
     $('#vizInfo').classList.toggle('hidden', !vizInfo.on);
     if (vizInfo.on) {
@@ -9337,6 +9375,7 @@ const vizName = {
 
   sync(panel) {
     if (!panel) return;
+    if (panel === vizFull.el) orbit.name();
     let el = panel.querySelector(':scope > .viz-name');
     if (!el) {
       el = document.createElement('div');
@@ -9691,7 +9730,7 @@ const vizDemo = {
   // the full screen begins, or the mode or the time changed; now: the first change at once
   start(now = false) {
     clearTimeout(this.t);
-    if (this.mode() === 'off') return this.stop();
+    if (this.mode() === 'off' || vizFull.only(this.full.el)) return this.stop();
     if (!this.full.el) return;
     if (now) this.step();
     this.wait();
@@ -9747,7 +9786,7 @@ const vizDemo = {
     return this.bag.length ? this.bag.splice(Math.floor(Math.random() * this.bag.length), 1)[0] : '';
   },
 
-  load(id) {
+  load(id, hand = false) {
     const box = this.full.doc.createElement('div');
     box.className = 'ext-box demo-box';
     this.full.el.appendChild(box);
@@ -9756,13 +9795,26 @@ const vizDemo = {
     const p = extPlugins.wins[`${kind}:${id}`];
     if (!p) return box.remove();
     p.box = box;
+    p.hand = hand;
     this.next = p;
     p.late = setTimeout(() => this.failed(p), 15000);
   },
 
+  // the one chosen by hand (orbit.step), as its settings have it; '': the panel's own again
+  byHand(id) {
+    if (this.next) {
+      this.drop(this.next);
+      this.next = null;
+    }
+    if (!id) this.uncover();
+    else if (!this.page || this.page.id !== id) this.load(id, true);
+    vizName.sync(this.full.el);
+    this.wait();
+  },
+
   // what a page says of its variants
   told(p, d) {
-    if (p.demo && !(d.n > 1)) this.failed(p);
+    if (p.demo && !p.hand && !(d.n > 1)) this.failed(p);
   },
 
   // its code runs: a moment to draw, then over the one before
@@ -9867,7 +9919,10 @@ const vizFullMenu = {
     // a window of its own has no player bar for the classic look
     const own = this.full !== vizFull;
     const set = state.settings.vizOverlay || 'modern';
-    const cur = own && set === 'classic' ? 'modern' : set;
+    const only = vizFull.only(this.full.el);
+    // the plugins only for the full screen are looks too, over the player's own window
+    const plugs = own ? [] : extPlugins.fullscreens();
+    const cur = only ? `ext:${this.full.el.dataset.ext}` : set.startsWith('ext:') || (own && ['classic', 'orbit'].includes(set)) ? 'modern' : set;
     const item = (v, label) =>
       `<button type="button" role="menuitemradio" aria-checked="${v === cur}" data-ov="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
     const demo = this.full.demo.mode();
@@ -9875,15 +9930,18 @@ const vizFullMenu = {
       `<button type="button" role="menuitemradio" aria-checked="${v === demo}" data-demo="${v}"><span class="nvm-dot"></span><span>${esc(T(label))}</span></button>`;
     const [lo, hi, by] = vizDemo.SECS;
     const id = this.pluginOf(this.full.el);
-    this.box().innerHTML =
-      `<div class="nvm-head">${esc(T('full.look'))}</div>` +
-      item('modern', 'full.modern') + (own ? '' : item('classic', 'full.classic')) + item('none', 'full.none') +
-      `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.demo'))}</div>` +
+    // opened by its switch, a plugin has no visualization to go back to
+    const look = only && !this.full.el.vizFrom ? '' : `<div class="nvm-head">${esc(T('full.look'))}</div>` +
+      item('modern', 'full.modern') + (own ? '' : item('classic', 'full.classic') + item('orbit', 'full.orbit')) + item('none', 'full.none') +
+      plugs.map((p) => `<button type="button" role="menuitemradio" aria-checked="${cur === `ext:${p.id}`}" data-ov="ext:${esc(p.id)}"><span class="nvm-dot"></span><span>${esc(p.name)}</span></button>`).join('');
+    const auto = only ? '' : `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.demo'))}</div>` +
       dm('off', 'full.demoOff') + dm('variants', 'full.demoVariants') + dm('random', 'full.demoRandom') +
-      (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: this.full.demo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${this.full.demo.secs()}" data-demosec></label>`) +
+      (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: this.full.demo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${this.full.demo.secs()}" data-demosec></label>`);
+    const rest =
       this.screens.map((s, i, all) => (s.here ? '' : `<div class="nvm-sep"></div><button type="button" role="menuitem" data-screen="${i}"><svg class="nvm-ico"><use href="#i-popout"/></svg><span>${esc(T('full.monitor'))}${all.length > 2 ? ` · ${s.w} × ${s.h}` : ''}</span></button>`)).join('') +
       (extTicker.on() ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-ticker><svg class="nvm-ico"><use href="#i-list"/></svg><span>${esc(T(state.settings.vizTicker === false ? 'full.tickerShow' : 'full.tickerHide'))}</span></button>${state.settings.vizTicker === false ? '' : `<button type="button" role="menuitem" data-plugset="${esc(extTicker.plugin())}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.tickerSettings'))}</span></button>`}` : '') +
       (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
+    this.box().innerHTML = look ? look + auto + rest : rest.replace('<div class="nvm-sep"></div>', '');
   },
 
   show(btn) {
@@ -9947,6 +10005,7 @@ const vizFullMenu = {
         // where the menu was
         this.close();
         setSetting('vizOverlay', ov.dataset.ov);
+        if (this.full === vizFull) vizFull.relook();
         return;
       }
       const dm = e.target.closest('[data-demo]');
@@ -15517,6 +15576,7 @@ function applyLanguage() {
   vizPop.relabel();
   for (const h of vizHosts) h.apply(); // their buttons' titles and menus in the new language
   if (vizFullMenu.open) vizFullMenu.render();
+  if (orbit.on) orbit.words();
   updater.render();
   $('#setLang').value = I18N.lang;
   $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);

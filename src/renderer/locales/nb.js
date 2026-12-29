@@ -292,6 +292,7 @@ I18N.add('nb', {
   'full.look': "Utseende",
   'full.modern': "Moderne",
   'full.classic': "Klassisk",
+  'full.orbit': "Orbit",
   'full.none': "Ingenting",
   'full.demo': "Demomodus",
   'full.demoOff': "Av",

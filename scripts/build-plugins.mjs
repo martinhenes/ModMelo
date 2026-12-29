@@ -36,7 +36,7 @@ fs.mkdirSync(out, { recursive: true });
 const SECTIONS = [
   ['input', 'Input plugins', 'New players: more formats ModMelo can play.'],
   ['output', 'Output plugins', 'Sound processing and outputs.'],
-  ['visualizer', 'Visualizers', 'Views of the music, each in a window of its own.'],
+  ['visualizer', 'Visualizers', 'Views of the music, each in a window of its own or over the whole screen.'],
   ['theme', 'Themes', 'The look of the whole player, one at a time.'],
   ['other', 'Other', 'Everything else.']
 ];
@@ -82,6 +82,9 @@ for (const id of fs.readdirSync(dir).sort()) {
   for (const x of meta.permissions || []) if (!PERMISSIONS.includes(x)) throw new Error(`${id}: unknown permission "${x}" (${PERMISSIONS.join(', ')})`);
   for (const h of meta.network || []) if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) throw new Error(`${id}: "network" takes host names such as sampl.cz, not "${h}"`);
   if ((meta.permissions || meta.network) && meta.api < 6) throw new Error(`${id}: permissions need "api": 6`);
+  const layouts = { theme: ['amiga', 'hifi'], visualizer: ['fullscreen'] }[meta.type] || [];
+  if (meta.layout && !layouts.includes(meta.layout)) throw new Error(`${id}: unknown layout "${meta.layout}" for a ${meta.type}`);
+  if (meta.layout === 'fullscreen' && meta.api < 7) throw new Error(`${id}: "layout": "fullscreen" needs "api": 7`);
   fs.mkdirSync(path.join(out, id), { recursive: true });
   let code = '';
   if (meta.vendor) {

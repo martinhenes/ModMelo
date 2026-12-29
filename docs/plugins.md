@@ -147,6 +147,7 @@ are `EXT_API_SINCE` in `src/renderer/extplugins.js`:
 | 4 | 1.7.7 | plugins on Windows (the runtime was blocked there before) |
 | 5 | 1.7.8 | the voices of tracker modules too (`kind: 'mod'`) |
 | 6 | 1.8.2 | the song that plays (`host.onTrack`), a YouTube video over the view (`host.video`), plugins of the type other in the background (`run`, `host.fetch`, `host.ticker`) |
+| 7 | 1.9.1 | the picture of the song and the time in it (`track.cover`, `track.position`), visualizers only for the full screen (`"layout": "fullscreen"`) |
 
 A player imports only plugins of its own level or lower; one of a higher level stays on the
 list with "Needs ModMelo 1.7.7 or newer" (the build adds that version to the list as `modmelo`,
@@ -158,16 +159,37 @@ When a release changes something a plugin relies on (a new host function, a fix 
 needs), add a level to `EXT_API_SINCE`, raise `EXT_API` and `apiVersion` in `ext-boot.js`, and
 give the plugins that need it the new level.
 
+### Only for the full screen (API 7)
+
+A visualizer with `"layout": "fullscreen"` in its `plugin.json` shows only over the whole screen:
+its switch in Plugins opens it there (`extPlugins.openFull`), and Escape, a double click or the
+button of the full screen closes it and turns the switch off. It is offered neither as a panel (the
+Visualizer, Now Playing, the mini player) nor as a window, the demo mode leaves it alone, and the
+player lays neither the song's title nor its bar over it (`vizFull.only`). It does not open by itself
+when the player starts. In the menu of the full screen it is one of the looks, by its name
+(`settings.vizOverlay` = `ext:<id>`): chosen there, it comes instead of any visualization that goes
+full screen in the player's window, until another look is chosen (`vizFull.look`, `relook`). Its page is the same as any visualizer's (`view(host)`).
+
+The player's own look Orbit (`src/renderer/orbit.js`, `settings.vizOverlay` `orbit`) shows any
+visualizer in a round window: its box is a square then and the corners are cut off
+(`clip-path`), the page is not loaded again. Keep what matters away from the corners.
+
 ### The song that plays, and a video (API 6)
 
 `host.onTrack(fn)` calls `fn(track)` at once and whenever the song changes or starts or stops
 playing (`track` is `null` when nothing plays); it returns a function that stops it, and
 `host.track` is the last one. A track is `{ title, artist, album, info, kind, format, archive,
-url, file, folder, station, duration, sub, subs, playing }`: the title, artist and album as the player shows
+url, file, folder, station, duration, position, cover, sub, subs, playing }`: the title, artist and album as the player shows
 them, `kind` the player's type (`module`, `chip`, `local`, `stream`…), `archive` and `url` the
 archive and address a song from an archive comes from (a stream's address), and of a file of the
 user's own only its name (`file`) and its folder's name (`folder`), never the path on the disk;
-`sub` is the subsong of chip music that plays (from 0), `subs` how many it has.
+`position` (API 7) is
+where in the song it is at that moment, in seconds: count on from it while `playing`, as the track comes
+again only when the player is elsewhere (a seek, a repeat, a stop to load), not with every second.
+`sub` is the subsong of chip music that plays (from 0), `subs` how many it has. `cover` (API
+7; `undefined` in an older ModMelo) is the picture the player shows for the song, the cover, a
+radio's logo or the tile with the file type, as a 512 × 512 `data:` URL: `null` while it loads (the
+track comes again with it), `''` when there is none.
 The settings window gets it too (`extPlugins.trackInfo`, sent by `syncTrack` to the pages that
 asked).
 
@@ -327,6 +349,9 @@ Output plugins need a part of the API of their own.
   sequence entry are measured in the background (seeking jumps to an entry, then renders the rest).
   `upgradeXml` turns older songs (Renoise 1.5–2.6) into the 2.7 form, but the player still fails
   on many of them, so it is off (`UPGRADE_OLD`).
+- `automotive-fullscreen` (Automotive Fullscreen): the display of a car, only for the full screen
+  (API 7), by UseNameXpired, MIT; its first versions were called Horizon Drive. Its buttons send the
+  player's shortcuts.
 - `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
   into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
   font exception (TOPAZ-LICENSE.txt).

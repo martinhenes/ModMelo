@@ -289,6 +289,7 @@ I18N.add('es', {
   'full.look': "Aspecto",
   'full.modern': "Moderno",
   'full.classic': "Clásico",
+  'full.orbit': "Órbita",
   'full.none': "Nada",
   'full.demo': "Modo demo",
   'full.demoOff': "Desactivado",

@@ -289,6 +289,7 @@ I18N.add('pt', {
   'full.look': "Aspeto",
   'full.modern': "Moderno",
   'full.classic': "Clássico",
+  'full.orbit': "Órbita",
   'full.none': "Nada",
   'full.demo': "Modo demo",
   'full.demoOff': "Desligado",

@@ -279,6 +279,7 @@ I18N.add('cs', {
   'full.look': "Vzhled",
   'full.modern': "Moderní",
   'full.classic': "Klasický",
+  'full.orbit': "Orbita",
   'full.none': "Nic",
   'full.demo': "Demo režim",
   'full.demoOff': "Vypnuto",

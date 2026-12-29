@@ -289,6 +289,7 @@ I18N.add('hu', {
   'full.look': "Megjelenés",
   'full.modern': "Modern",
   'full.classic': "Klasszikus",
+  'full.orbit': "Orbit",
   'full.none': "Semmi",
   'full.demo': "Demó mód",
   'full.demoOff': "Ki",

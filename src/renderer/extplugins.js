@@ -53,14 +53,15 @@ const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // modVoices in renderer.js); 6: the song that plays (host.onTrack, syncTrack), a video from
 // YouTube over the plugin's view (host.video, the page of sampl.cz/modmelo/yt), and plugins of
 // the type "other" running in the background (run(host)) with host.fetch (a text from the web,
-// fetched by the player) and host.ticker (headlines running in the top bar, extTicker). A release that
+// fetched by the player) and host.ticker (headlines running in the top bar, extTicker); 7: the song's
+// picture and the time in it (track.cover, track.position), and visualizers only for the full screen ("layout": "fullscreen"). A release that
 // changes something a plugin relies on,
 // a fix included, adds a level here. A plugin of a newer API stays on the list but is not
 // imported (ext.needs). scripts/build-plugins.mjs reads this table: the plugin page shows the
 // version, and the list gives it with each plugin ("modmelo"), for a player that does not know
 // that API level yet.
-const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8', 6: '1.8.2' };
-const EXT_API = 6;
+const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8', 6: '1.8.2', 7: '1.9.1' };
+const EXT_API = 7;
 // The keys a plugin's entry on the list is signed with (ECDSA P-256, SHA-256; the public half,
 // raw): ModMelo's own, whose private half stays on the developer's computer
 // (scripts/plugins.key, used by scripts/build-plugins.mjs), and the community key of the shared
@@ -77,6 +78,9 @@ const EXT_KEYS = {
 const EXT_PERMISSIONS = ['track', 'video', 'fetch', 'ticker'];
 const extHosts = (v) => (Array.isArray(v) ? v.map((h) => String(h).toLowerCase()).filter((h) => /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) : []).sort();
 const extPerms = (v) => (Array.isArray(v) ? v.map(String).filter((x) => EXT_PERMISSIONS.includes(x)) : []).sort();
+// A layout of its own: of a theme, built into the player (amiga.js, hifi.js); of a visualizer,
+// "fullscreen": it shows only over the whole screen (openFull)
+const extLayout = (p) => ((p.type === 'visualizer' ? ['fullscreen'] : ['amiga', 'hifi']).includes(p.layout) ? p.layout : '');
 function extSignedText(p) {
   return [
     'modmelo-plugin/1',
@@ -206,6 +210,7 @@ const extTicker = {
     }
     this.scroll(el, full && show);
     this.measure();
+    if (typeof orbit !== 'undefined') orbit.layout();
     if (typeof vizWins !== 'undefined') for (const f of vizWins) if (f.el) this.window(f.doc);
   },
   // the same over the full screen of a window of its own (vizWin): a copy of it
@@ -344,8 +349,7 @@ const extPlugins = {
         // an input plugin's file types (extensions) and the name of its format
         formats: Array.isArray(p.formats) ? p.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
         formatName: p.formatName ? String(p.formatName) : '',
-        // a theme with a layout of its own, built into the player (amiga.js)
-        layout: ['amiga', 'hifi'].includes(p.layout) ? p.layout : '',
+        layout: extLayout(p),
         // shared on sampl.cz by its author (and looked at there), not one of ModMelo's own
         shared: p.shared === true,
         permissions: extPerms(p.permissions),
@@ -539,7 +543,8 @@ const extPlugins = {
     // the visualizers that were on: their windows again
     setTimeout(() => {
       for (const [id, r] of Object.entries(this.installed())) {
-        if (r.enabled && r.type === 'visualizer') this.openView(id, true);
+        // (one only for the full screen does not take the screen by itself)
+        if (r.enabled && r.type === 'visualizer') this.fullOnly(id) ? this.off(id) : this.openView(id, true);
         if (r.enabled && r.type === 'other') this.startBg(id);
       }
     }, 1500);
@@ -760,7 +765,7 @@ const extPlugins = {
       author: meta.author ? String(meta.author) : '',
       formats: Array.isArray(meta.formats) ? meta.formats.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9]{1,10}$/.test(x)) : [],
       formatName: meta.formatName ? String(meta.formatName) : '',
-      layout: ['amiga', 'hifi'].includes(meta.layout) ? meta.layout : '',
+      layout: extLayout(meta),
       api,
       permissions: own.permissions,
       network: own.network,
@@ -778,6 +783,7 @@ const extPlugins = {
   },
 
   remove(id) {
+    if (this.fullOnly(id)) this.closeFull(id);
     for (const p of Object.values(this.wins)) if (p.id === id) this.close(p.key, true);
     localStorage.removeItem(extCodeKey(id));
     this.saveRec(id, null);
@@ -812,7 +818,8 @@ const extPlugins = {
       this.render();
     }
     if (r.type === 'visualizer') {
-      if (on) this.openView(id);
+      if (this.fullOnly(id)) on ? this.openFull(id) : this.closeFull(id);
+      else if (on) this.openView(id);
       else this.close(`view:${id}`, true);
     }
     if (r.type === 'other') {
@@ -1040,10 +1047,59 @@ const extPlugins = {
   },
 
   // ------------------------------------------------------------------ panels
+  // A visualizer only for the full screen ("layout": "fullscreen", API 7): no panel and no window,
+  // its switch opens it over the whole screen, and it goes off with the end of the full screen
+  // (vizFull.exit). The player lays nothing of its own over it (vizFull.overlay)
+  fullOnly(id) {
+    const r = this.rec(id);
+    return !!r && r.type === 'visualizer' && r.layout === 'fullscreen';
+  },
+
+  // these, for the looks of the full screen (vizFullMenu)
+  fullscreens() {
+    return Object.keys(this.installed())
+      .filter((id) => this.fullOnly(id))
+      .map((id) => ({ id, name: this.rec(id).name || id }));
+  },
+
+  // from: the panel whose full screen it takes, when it is chosen as the look (vizFull.look)
+  openFull(id, from = null) {
+    if (this.wins[`full:${id}`]) return;
+    const r = this.rec(id);
+    if (!r.enabled) this.saveRec(id, { ...r, enabled: true }); // its switch
+    vizEnsure();
+    const el = document.createElement('div');
+    el.className = 'an-panel ext-panel ext-full-only';
+    el.dataset.ext = id;
+    el.vizFrom = from;
+    el.innerHTML =
+      '<div class="ext-box"></div>' +
+      '<div class="viz-tools"><button type="button" class="icon-btn viz-set-btn" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-gear"/></svg></button>' +
+      '<button type="button" class="icon-btn viz-full-btn"><svg><use href="#i-fullscreen"/></svg></button></div>';
+    el.querySelector('.viz-full-btn').addEventListener('click', () => vizFull.exit());
+    document.body.appendChild(el);
+    this.mountPanel(el, id, 'full');
+    vizFull.enter(el);
+  },
+
+  closeFull(id) {
+    const p = this.wins[`full:${id}`];
+    if (p && vizFull.el === p.el) vizFull.exit();
+    else this.fullGone(id);
+  },
+
+  // its full screen ended
+  fullGone(id) {
+    const p = this.wins[`full:${id}`];
+    if (p) this.unmountPanel(p);
+    for (const el of $$('.ext-full-only')) if (el.dataset.ext === id) el.remove();
+    this.off(id);
+  },
+
   // The visualizer plugins imported, for the Visualizer screen's panels (vizPanels)
   visualizers() {
     return Object.entries(this.installed())
-      .filter(([, r]) => r && r.type === 'visualizer')
+      .filter(([id, r]) => r && r.type === 'visualizer' && !this.fullOnly(id))
       .map(([id, r]) => ({ id, name: r.name || id }));
   },
 
@@ -1055,7 +1111,7 @@ const extPlugins = {
     const grid = $('.an-grid');
     if (!grid) return;
     const seen = state.view === 'analyzer' && isShown(grid);
-    for (const el of $$('.ext-panel')) {
+    for (const el of $$('.an-grid .ext-panel')) {
       const id = el.dataset.ext;
       const popped = !!this.wins[`view:${id}`];
       el.classList.toggle('popped', popped);
@@ -1398,7 +1454,7 @@ const extPlugins = {
     const d = e.data;
     if (!d || d.mm !== 1) return;
     if (d.type === 'hello') {
-      p.frame.contentWindow.postMessage({ mm: 1, type: 'init', boot: { ...this.boot(p.id, p.mode), demo: !!p.demo }, code: p.code }, '*');
+      p.frame.contentWindow.postMessage({ mm: 1, type: 'init', boot: { ...this.boot(p.id, p.mode), demo: !!p.demo && !p.hand }, code: p.code }, '*');
     } else if (d.type === 'ready') {
       if (p.mode === 'view') this.tap(p);
       if (p.demo) vizFullOf(p.el).demo.ready(p);
@@ -1474,6 +1530,8 @@ const extPlugins = {
       folder: parts.length > 1 ? dec(parts[parts.length - 2]) : '',
       station: station ? String(station.name || '') : String(info.station || ''),
       duration: typeof media !== 'undefined' && isFinite(media.duration) ? media.duration : 0,
+      position: this.position(),
+      cover: this.cover(t, station),
       // the subsong of chip music (0 = the first) and how many there are
       sub: typeof chip !== 'undefined' && media === chip && chip.loaded && chip.meta ? chip.meta.sub || 0 : 0,
       subs: typeof chip !== 'undefined' && media === chip && chip.loaded && chip.meta ? chip.meta.subs || 1 : 1,
@@ -1481,15 +1539,93 @@ const extPlugins = {
     };
   },
 
+  // Where in the song it is, in seconds (of a radio: how long it has played), as updateTime shows it
+  position() {
+    if (typeof media === 'undefined') return 0;
+    const cur = media.currentTime || 0;
+    return Math.max(0, isLive() && isAudioEl(media) ? cur - (liveOffset || 0) : cur);
+  },
+
+  // A page counts the time on by itself from the position it got: the track comes again only when
+  // it is elsewhere than that (a seek, a repeat, a stop to load). Called by updateTime
+  syncPos() {
+    if (this.trackTimer) return; // on its way
+    const at = this.position();
+    const now = performance.now();
+    for (const p of Object.values(this.wins)) {
+      if (!p.track || !p.pos) continue;
+      if (Math.abs(p.pos.at + (p.pos.playing ? (now - p.pos.t) / 1000 : 0) - at) < 0.7) continue;
+      p.trackSent = undefined;
+      this.syncTrack();
+    }
+  },
+
+  // The picture of the song as the player shows it: its cover, a radio's logo, or the tile with the
+  // file type. A plugin's page may load no picture from the web, so it gets a small copy as a
+  // data: URL ('' = none, null = on its way: syncTrack comes again with it)
+  covers: new Map(),
+  cover(t, station) {
+    const src = typeof coverNow === 'string' ? coverNow : '';
+    const tile = () => (t && !station ? tileArt(carTiles.forTrack(t)) : '');
+    if (!src) return tile();
+    if (this.covers.has(src)) {
+      const got = this.covers.get(src);
+      return got === '' ? tile() : got;
+    }
+    if (this.covers.size > 12) this.covers.delete(this.covers.keys().next().value);
+    this.covers.set(src, null);
+    this.smallCover(src).catch(() => '').then((url) => {
+      this.covers.set(src, url);
+      this.syncTrack();
+    });
+    return null;
+  },
+
+  async smallCover(src) {
+    const href = new URL(src, location.href).href;
+    let blob;
+    try {
+      const res = await fetch(href, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      blob = await res.blob();
+    } catch (err) {
+      // a site that sends no CORS headers: through the app
+      if (!/^https?:/.test(href) || !api.fetchBytes) throw err;
+      blob = new Blob([await api.fetchBytes(href)]);
+    }
+    const head = await blob.slice(0, 200).text();
+    if (/^\s*<(\?xml|svg|!--|!DOCTYPE svg)/i.test(head)) blob = new Blob([blob], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const w = img.naturalWidth || 512, h = img.naturalHeight || 512, side = Math.min(w, h);
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 512;
+      const g = cv.getContext('2d');
+      g.fillStyle = '#14141c'; // under a logo with a transparent ground
+      g.fillRect(0, 0, 512, 512);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 512, 512);
+      return cv.toDataURL('image/jpeg', 0.88);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  },
+
   // To the pages that asked, when it changes (a moment later, so a few changes go as one)
   syncTrack(now = false) {
     clearTimeout(this.trackTimer);
     const go = () => {
+      this.trackTimer = 0;
+      if (!Object.values(this.wins).some((p) => p.track)) return;
       const track = this.trackInfo();
-      const key = JSON.stringify(track);
+      const key = JSON.stringify(track && { ...track, position: 0 });
       for (const p of Object.values(this.wins)) {
         if (!p.track || !p.frame || !p.frame.contentWindow || p.trackSent === key) continue;
         p.trackSent = key;
+        p.pos = track && { at: track.position, t: performance.now(), playing: track.playing };
         p.frame.contentWindow.postMessage({ mm: 1, type: 'track', track }, '*');
       }
     };
@@ -1670,6 +1806,7 @@ const extPlugins = {
       }
       this.check();
       this.rewire();
+      this.syncPos(); // moved while paused, when updateTime does not run
       for (const p of Object.values(this.wins)) this.keepBounds(p);
     }, 500);
   },

@@ -1189,6 +1189,8 @@ window.api = {
   // for tests on the other systems.
   // A page's text from the web without CORS limits (the external plugins' list: extplugins.js)
   fetchText: (url) => ctx.fetchText(url),
+  // a picture for a plugin (a cover, a radio's logo: extPlugins.smallCover)
+  fetchBytes: async (url) => new Uint8Array(await (await httpGet(url, 'image/*,*/*')).arrayBuffer()),
   // formats of the external input plugins that are on: { ext: 'plugin:<id>' }, { ext: name }
   setPluginFormats: (map, names) => formats.setPluginFormats(map, names),
   mseMp3: (() => {
