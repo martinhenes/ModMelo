@@ -221,6 +221,13 @@ function toTracks(files) {
     .map(makeTrack);
 }
 
+// Another format under the same extension (FamiTracker .ftm)
+async function isOther(f) {
+  if (!formats.mayBeOther(f.name)) return false;
+  const head = await readHead(f.uri, formats.OTHER_HEAD).catch(() => null);
+  return !!head && formats.otherFormat(f.name, head.bytes);
+}
+
 // Picked files -> tracks; a ZIP / LHA adds the music inside it (unpacked once into the app's
 // archive cache, local/<file key>), at its place in the list; fresh: unpacked again even when
 // part of it is cached (ensureFile)
@@ -234,7 +241,7 @@ async function tracksUnpacking(files, { fresh = false } = {}) {
   const sorted = [...(files || [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   for (const f of sorted) {
     if (!formats.isPackage(f.name) || formats.formatOf(f.name)) {
-      loose.push(f);
+      if (!(await isOther(f))) loose.push(f);
       continue;
     }
     flush();
@@ -376,7 +383,10 @@ async function archiveFetch(id, entry, { signal } = {}) {
     // kept for offline: files/offline (keep/…), which the system does not clear like its cache
     const dir = `${entry.keep ? 'keep/' : ''}${safeName(id)}/${urlKey(url)}`;
     const cached = entry.fresh ? { files: [] } : await Sampl.archiveCached({ dir }).catch(() => ({ files: [] }));
-    if (cached.files && cached.files.length) return { ok: true, tracks: toTracks(cached.files) };
+    if (cached.files && cached.files.length) {
+      if (await isOther(cached.files[0])) return { ok: false, error: 'unsupported' };
+      return { ok: true, tracks: toTracks(cached.files) };
+    }
     const ext = formats.extOf(name);
     // Packages, and a gzipped VGM (played as the .vgm inside, see unpack.js)
     if (['lha', 'lzh', 'zip', 'vgz'].includes(ext)) {
@@ -397,6 +407,7 @@ async function archiveFetch(id, entry, { signal } = {}) {
     const playName = formats.isAudioExt(ext) ? name : playableName(name);
     if (!playName) return { ok: false, error: 'unsupported' };
     const file = await Sampl.archiveDownload({ url, path: `${dir}/${safeName(playName)}` });
+    if (await isOther({ name: playName, uri: file.uri })) return { ok: false, error: 'unsupported' };
     const list = [file];
     // A two-file song (TFMX mdat + smpl): its sample file from the same folder
     const smpName = formats.sampleFileNames(playName)[0];

@@ -136,6 +136,8 @@ async function tracksOf(list) {
   };
   for (const f of [...list].sort(byName)) {
     if (!formats.isPackage(f.name) || formats.formatOf(f.name)) {
+      // Another format under the same extension (FamiTracker .ftm)
+      if (formats.mayBeOther(f.name) && formats.otherFormat(f.name, new Uint8Array(await f.slice(0, formats.OTHER_HEAD).arrayBuffer()))) continue;
       loose.push(f);
       continue;
     }
@@ -354,6 +356,7 @@ async function archiveGet(id, entry, { signal } = {}) {
       const playName = formats.isAudioExt(ext) ? name : playableName(name);
       if (!playName) return { ok: false, error: 'unsupported' };
       const bytes = await httpGet(url, 'bytes', signal);
+      if (formats.otherFormat(name, bytes)) return { ok: false, error: 'unsupported' };
       // A gzipped VGM is played as the .vgm inside (unpack.js)
       const vgm = ext === 'vgz' ? await unpackMusic(name, bytes, signal) : null;
       list = vgm && vgm.length ? [{ name: vgm[0].name, blob: new Blob([vgm[0].data]) }] : [{ name: playName, blob: new Blob([bytes]) }];

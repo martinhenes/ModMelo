@@ -149,7 +149,7 @@ function createArchives(ctx) {
         const fname = e.fileName || e.name;
         const ext = formats.extOf(fname);
         const pack = PACKAGES.has(ext);
-        return { ...e, ext, pack, playable: pack || !!playableName(fname) };
+        return { ...e, ext, pack, playable: pack || (!!playableName(fname) && !formats.otherByUrl(e.url)) };
       })
   });
 

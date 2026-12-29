@@ -3597,11 +3597,13 @@ const mixerView = {
 // in Settings). A file the chosen engine cannot open plays with libopenmpt.
 // ---------------------------------------------------------------------------
 // Formats only libxmp plays (its ProWizard loaders), not libopenmpt
-const TRK_ONLY_XMP = ['prorunner'];
+const TRK_ONLY_XMP = ['prorunner', 'musx', 'coco'];
+// Only libmikmod plays its own format
+const TRK_ONLY_MIKMOD = ['uni'];
 // BP SoundMon: only its own player knows it
 const TRK_ONLY_SOUNDMON = ['bp', 'bp1', 'bp2', 'bp3'];
-const TRK_FORMATS_XMP = ['mod', 'nst', 'xm', 's3m', 'it', '669', 'mtm', 'okt', 'stm', 'ult', 'far', 'mdl', 'ptm', 'dbm', 'gdm', 'umx', 'psm', 'imf', 'amf', 'stx', 'med', ...TRK_ONLY_XMP];
-const TRK_FORMATS_MIKMOD = 'mod nst xm s3m it 669 mtm okt stm ult far med umx amf dsm gdm imf stx'.split(' ');
+const TRK_FORMATS_XMP = ['mod', 'nst', 'xm', 's3m', 'it', '669', 'mtm', 'okt', 'stm', 'ult', 'far', 'mdl', 'ptm', 'dbm', 'gdm', 'umx', 'psm', 'imf', 'amf', 'stx', 'med', 'sfx', 'dsym', 'gmc', ...TRK_ONLY_XMP];
+const TRK_FORMATS_MIKMOD = [...'mod nst xm s3m it 669 mtm okt stm ult far med umx amf dsm gdm imf stx'.split(' '), ...TRK_ONLY_MIKMOD];
 const ONOFF = [[false, 'opt.off'], [true, 'opt.on']];
 // Option: key, label, kind ('select' | 'toggle' | 'range'), default; `reload`: applies by
 // opening the module again at the same spot; options can be limited to some formats (fmt);
@@ -3612,7 +3614,7 @@ const MOD_ENGINES = {
     lib: 'libopenmpt 0.8.11',
     desc: 'eng.openmpt',
     formats: null, // every module format…
-    skip: [...TRK_ONLY_XMP, ...TRK_ONLY_SOUNDMON], // …but these
+    skip: [...TRK_ONLY_XMP, ...TRK_ONLY_MIKMOD, ...TRK_ONLY_SOUNDMON], // …but these
     opts: [
       { key: 'resampler', label: 'ep.resampler', kind: 'select', def: 'amiga', options: [
         ['amiga', 'opt.amigaAuto'], ['a500', '=Amiga 500'], ['a1200', '=Amiga 1200'], ['unfiltered', 'opt.amigaRaw'],

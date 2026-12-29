@@ -315,6 +315,13 @@ async function expandSheet(sheetPath) {
   }
 }
 
+// Another format under the same extension (FamiTracker .ftm)
+async function isOther(path) {
+  if (!formats.mayBeOther(path)) return false;
+  const head = await readHead(path, formats.OTHER_HEAD).catch(() => null);
+  return !!head && formats.otherFormat(path, head);
+}
+
 // Files and folders (recursive) → playlist entries; audio covered by a sheet is not added twice
 async function scanPaths(paths) {
   // The scan also lets prefixed names through ("xm."); only music the app plays is kept
@@ -332,7 +339,7 @@ async function scanPaths(paths) {
   for (const f of files) {
     if (sheets.has(f)) out.push(...sheets.get(f));
     else if (formats.isPackage(f) && !formats.formatOf(f)) out.push(...(await unpackLocal(f)));
-    else if (!covered.has(f)) out.push(makeLocalTrack(f));
+    else if (!covered.has(f) && !(await isOther(f))) out.push(makeLocalTrack(f));
   }
   return out;
 }
@@ -568,6 +575,7 @@ async function archiveGet(id, entry, { signal } = {}) {
       await remove(file).catch(() => {});
       return { ok: true, tracks: await scanPaths([unpacked]) };
     }
+    if (formats.otherFormat(name, bytes)) return { ok: false, error: 'unsupported' };
     if (formats.isAudioExt(formats.extOf(name))) {
       await fetchSampleFile(url, dir, name, signal);
       return { ok: true, tracks: await scanPaths([file]) };

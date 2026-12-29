@@ -108,7 +108,7 @@ async function unpackMusic(name, bytes, signal) {
   const files = kind === 'zip' ? await extractZip(bytes, wanted, signal) : extractLha(bytes, wanted);
   if (signal && signal.aborted) throw cancelled();
   const used = new Set();
-  return files.map((f) => {
+  return files.filter((f) => !formats.otherFormat(f.name, f.data)).map((f) => {
     let out = playableName(f.name);
     for (let i = 2; used.has(out.toLowerCase()); i++) out = out.replace(/(\.[^.]+)$/, `-${i}$1`);
     used.add(out.toLowerCase());

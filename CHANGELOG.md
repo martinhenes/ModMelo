@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **17 more tracker formats**, about 1,900 songs on Modland: Oktalyzer (.okta), SoundFX (.sfx), Digital Symphony
+  (.dsym), DSMI and Asylum (.amf), MO3 (.mo3), Face The Music (.ftm), Graoumf Tracker 1 and 2 (.gtk, .gt2), Game
+  Music Creator (.gmc), Composer 670 (.c67), MultiMedia Sound (.mms), Pumatracker (.puma), TCB Tracker (.tcb),
+  Archimedes Tracker (.musx), Coconizer (.coco) and MikMod UNITRK (.uni). FamiTracker files, which are .ftm too, are
+  told apart by their content and are not offered.
+
 ## 1.9.0 – 28 December 2026
 
 ### New

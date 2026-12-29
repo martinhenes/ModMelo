@@ -47,9 +47,10 @@ compiled to WebAssembly (see [native/](native/)).
 
 | Family | Extensions | Player |
 | --- | --- | --- |
-| Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm digi symmod mt2 (+ XPK-packed) | libopenmpt 0.8.11 (pattern view) |
-| ProRunner | prorunner | libxmp 4.7.4 |
-| Tracker modules (optional) | mod xm s3m it 669 mtm okt stm ult far med umx dbm gdm imf amf stx … | libxmp 4.7.4 (Paula A500 mixer) or libmikmod 3.3.16 – chosen per format with the button next to the ♥ |
+| Tracker modules | mod nst xm s3m it mptm 669 mtm okt stm ult far ams dmf mdl ptm wow med umx dbm dsm psm gdm digi symmod mt2 okta sfx dsym amf mo3 ftm (Face The Music) gt2 gtk gmc c67 mms puma tcb (+ XPK-packed) | libopenmpt 0.8.11 (pattern view) |
+| ProRunner, Archimedes Tracker, Coconizer | prorunner · musx · coco | libxmp 4.7.4 |
+| MikMod UNITRK | uni | libmikmod 3.3.16 |
+| Tracker modules (optional) | mod xm s3m it 669 mtm okt stm ult far med umx dbm gdm imf amf stx sfx dsym gmc … | libxmp 4.7.4 (Paula A500 mixer) or libmikmod 3.3.16 – chosen per format with the button next to the ♥ |
 | ProTracker MOD (optional) | mod | pt2-clone 1.94 by 8bitbubsy: ProTracker 2.3D replay, Paula (BLEP) and Amiga 500/1200 filters |
 | Commodore 64 | sid psid rsid | libsidplayfp 3.1.2 with a choice of emulation: reSIDfp (libresidfp 1.3.0), reSID 1.0 (VICE) or SIDLite |
 | Consoles and 8-bit computers | nsf nsfe gbs gym hes kss spc vgm vgz ay | Game Music Emu 0.6.5 |

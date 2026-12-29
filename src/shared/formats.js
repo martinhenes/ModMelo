@@ -7,9 +7,10 @@
 // Formats played by WebAssembly engines in the renderer (list follows Open Cubic Player).
 // 'openmpt' = tracker modules with pattern view; the rest run in chip.worker.js.
 const ENGINE_FORMATS = {
-  // tracker modules (prorunner: libxmp only, see TRK_ONLY_XMP in the renderer; Brian Postma's
+  // tracker modules (prorunner musx coco: libxmp only, uni: libmikmod only, see TRK_ONLY_XMP and
+  // TRK_ONLY_MIKMOD in the renderer; ftm: Face The Music, see otherFormat; Brian Postma's
   // SoundMon 1.0, 2.0/2.1 "V.2" and 2.2 "V.3" (bp, also as a "bp." / "bp3." prefix): its own player)
-  openmpt: 'mod xm s3m it mptm 669 med mtm okt stm ult far ams dmf mdl nst ptm wow umx dbm dsm psm gdm digi symmod mt2 prorunner bp bp1 bp2 bp3',
+  openmpt: 'mod xm s3m it mptm 669 med mtm okt stm ult far ams dmf mdl nst ptm wow umx dbm dsm psm gdm digi symmod mt2 sfx dsym amf mo3 ftm gt2 gtk gmc c67 mms puma tcb musx coco uni prorunner bp bp1 bp2 bp3',
   gme: 'nsf nsfe gbs gym hes kss spc vgm vgz ay',
   // Atari 8-bit (ASAP is the reference SAP player, type D digimusic included; Atari "fc" is left to TFMX)
   asap: 'sap cmc cm3 cmr cms dmc dlt mpt mpd md1 md2 rmt tmc tm8 tm2',
@@ -69,6 +70,13 @@ function setPluginFormats(map, names = {}) {
 }
 const PLUGIN_EXTS_NAMES = new Map();
 
+// Tracker modules known by more than their extension
+const MODULE_NAMES = {
+  okt: 'Oktalyzer', sfx: 'SoundFX', dsym: 'Digital Symphony', mo3: 'MO3', ftm: 'Face The Music', gt2: 'Graoumf Tracker 2',
+  gtk: 'Graoumf Tracker', gmc: 'Game Music Creator', c67: 'Composer 670', mms: 'MultiMedia Sound', puma: 'Pumatracker',
+  tcb: 'TCB Tracker', musx: 'Archimedes Tracker', coco: 'Coconizer', uni: 'MikMod UNITRK'
+};
+
 const FORMAT_NAMES = {
   sid: 'Commodore 64 SID', psid: 'Commodore 64 SID', rsid: 'Commodore 64 RSID',
   nsf: 'Nintendo NSF', nsfe: 'Nintendo NSFe', gbs: 'Game Boy GBS', gym: 'Sega Genesis GYM',
@@ -95,10 +103,12 @@ function isAudioExt(ext) {
 // OctaMED (MMD0–3, SoundStudio), Oktalyzer, StarTrekker/FastTracker 1 MODs, AHX (formerly THX)
 const FORMAT_ALIASES = {
   mmd0: 'med', mmd1: 'med', mmd2: 'med', mmd3: 'med', oss: 'med', ocss: 'med', med6: 'med', med8: 'med',
-  ok: 'okt', fst: 'mod', thx: 'ahx', pru1: 'prorunner', pru2: 'prorunner'
+  ok: 'okt', okta: 'okt', dsyn: 'dsym', fst: 'mod', thx: 'ahx', pru1: 'prorunner', pru2: 'prorunner'
 };
 // Not music even when the name starts like a format ("it.txt", "mod.info")
 const NOT_MUSIC = new Set('txt nfo diz doc ini info md pdf htm html jpg jpeg png gif iff ilbm lha lzh zip exe samp smpl sam smp'.split(' '));
+// Extensions that are never an Amiga-style prefix ("uni.dat", "coco.names" are not music)
+const NO_PREFIX = new Set('dsym dsyn amf mo3 gt2 gtk c67 mms musx coco uni'.split(' '));
 const knownFormat = (s) => (isAudioExt(s) ? s : FORMAT_ALIASES[s] || '');
 
 /**
@@ -118,8 +128,20 @@ function formatOf(name) {
   if (byExt) return byExt;
   if (NOT_MUSIC.has(ext)) return '';
   const m = /^([a-z0-9]{2,6})\.(.+)$/i.exec(base);
-  return m ? knownFormat(m[1].toLowerCase()) : '';
+  const prefix = m ? m[1].toLowerCase() : '';
+  return prefix && !NO_PREFIX.has(prefix) ? knownFormat(prefix) : '';
 }
+
+/**
+ * A file whose name says a format the app plays, but which is another one: ".ftm" is Face The
+ * Music (Amiga, played) and FamiTracker (NES, not played). mayBeOther(name): its content has to
+ * be looked at; otherFormat(name, bytes): the first OTHER_HEAD bytes say it is the other one;
+ * otherByUrl(url): an archive's folder says so before anything is downloaded.
+ */
+const OTHER_HEAD = 32;
+const mayBeOther = (name) => formatOf(name) === 'ftm';
+const otherFormat = (name, bytes) => mayBeOther(name) && /^(Dn-)?FamiTracker /.test(latin1(bytes, 0, OTHER_HEAD));
+const otherByUrl = (url) => /\/FamiTracker\/.*\.ftm$/i.test(String(url || ''));
 
 /**
  * Possible names of the sample file that goes with a two-file song (Huelsbeck TFMX,
@@ -184,7 +206,7 @@ const u32 = (bytes, o) => (o + 4 <= bytes.length ? (bytes[o] | (bytes[o + 1] << 
 function moduleHeader(bytes, ext) {
   const EXT = ext.toUpperCase();
   let title = '';
-  let codec = `${EXT} module`;
+  let codec = MODULE_NAMES[ext.toLowerCase()] || `${EXT} module`;
   let channels = null;
   if (latin1(bytes, 0, 17) === 'Extended Module: ') {
     title = cstr(bytes, 17, 37);
@@ -266,6 +288,10 @@ module.exports = {
   extOf,
   isAudioExt,
   formatOf,
+  OTHER_HEAD,
+  mayBeOther,
+  otherFormat,
+  otherByUrl,
   scanPatterns,
   PACKAGE_EXTS,
   isPackage,
