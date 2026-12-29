@@ -3,7 +3,6 @@
   "name": "Automotive Fullscreen",
   "type": "visualizer",
   "version": "1.8.2",
-  "draft": true,
   "api": 7,
   "layout": "fullscreen",
   "author": "UseNameXpired",
