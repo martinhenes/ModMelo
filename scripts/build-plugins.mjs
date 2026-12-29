@@ -72,11 +72,17 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 const list = [];
 const dir = path.join(root, 'plugins');
+const drafts = [];
 for (const id of fs.readdirSync(dir).sort()) {
   const metaFile = path.join(dir, id, 'plugin.json');
   if (!fs.existsSync(metaFile)) continue;
   const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
   if (meta.id !== id) throw new Error(`${id}: id in plugin.json differs`);
+  // "draft": true: not meant to be out yet, so neither signed nor listed
+  if (meta.draft) {
+    drafts.push(id);
+    continue;
+  }
   if (!(Number(meta.api) >= MIN_API)) throw new Error(`${id}: plugin.json needs "api": ${MIN_API} or more`);
   if (!apiSince[meta.api]) throw new Error(`${id}: api ${meta.api} is not in EXT_API_SINCE (src/renderer/extplugins.js)`);
   for (const x of meta.permissions || []) if (!PERMISSIONS.includes(x)) throw new Error(`${id}: unknown permission "${x}" (${PERMISSIONS.join(', ')})`);
@@ -364,6 +370,7 @@ ${json}
 `;
 fs.writeFileSync(path.join(out, 'index.html'), html);
 console.log(`index.html: ${list.length} plugin(s)`);
+if (drafts.length) console.log(`left out, "draft": true: ${drafts.join(', ')}`);
 
 // The page for plugin developers (docs/plugin-dev/develop.html) and its examples: each example's
 // folder next to the page and as a .zip, and the text of its files in the page where an

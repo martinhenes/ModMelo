@@ -41,6 +41,25 @@ id="modmelo-plugins">`, with each file's sha256) for the player. Push the sampl.
 the page is live. A new version of a plugin: raise `version`, build, push; the player offers
 Update.
 
+**A plugin has to be signed before it is deployed.** The player refuses an entry of the list
+without a valid signature, so a `plugin.js` or an `index.html` changed by hand does not work:
+
+1. Read the code of a plugin that somebody else wrote, all of it, and try it in the native app. The
+   signature says that ModMelo vouches for it.
+2. The build signs, with `scripts/plugins.key`: run it on the computer that has the key (it stops
+   without it). The key never goes to git, to the server or to anybody else.
+3. The build signs and lists every folder in `plugins/` but those with `"draft": true` in their
+   `plugin.json`. Give it to a plugin that is committed and not meant to be out yet, and take it out
+   to publish. The build names the drafts it left out at its end; look at `git diff` in the sampl.cz
+   clone before the push.
+4. A plugin that needs a new API level goes out after the ModMelo that has it (`EXT_API_SINCE`), and
+   the shared plugins' service has to know that level too (`API_SINCE` in its `validate.js`).
+5. Any change of the code, the version, the permissions, the sites or the layout needs a new build:
+   all of that is in the signed text. After the push import the plugin from the list once.
+
+Plugins from other people are signed with the community key instead, when they are approved (see
+"Shared plugins"), or, taken into `plugins/`, with ModMelo's own as above.
+
 ## Shared plugins
 
 Developers share a plugin on https://sampl.cz/modmelo/plugins/share/ (the player links it from Your own
