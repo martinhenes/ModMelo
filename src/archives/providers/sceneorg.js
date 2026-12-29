@@ -4,11 +4,15 @@ const { searchIndex } = require('../textindex');
 const formats = require('../../shared/formats');
 const { playableName } = require('../unpack');
 
-const BASE = 'https://http.us.scene.org/pub/scene.org/music/';
+// files.scene.org itself has no plain listing; its mirrors do. Asked in this order.
+const MIRRORS = ['https://http.hu.scene.org/', 'https://http.us.scene.org/pub/scene.org/'];
+// A song's address is always the one on the US mirror, whichever mirror it comes from: saved
+// playlists, the download cache and older versions of the app (shared playlists) know it by that
+const BASE = `${MIRRORS[1]}music/`;
 // filelist.txt.gz lists the whole archive, one "./<path>" per line; only music/ is searched
 const INDEX = {
   key: 'sceneorg-filelist',
-  urls: ['https://http.us.scene.org/pub/scene.org/filelist.txt.gz'],
+  urls: MIRRORS.map((m) => `${m}filelist.txt.gz`),
   kind: 'gzip',
   encoding: 'windows-1252',
   maxAgeDays: 7
@@ -16,7 +20,6 @@ const INDEX = {
 const PREFIX = './music/';
 const PACKAGES = new Set(['zip', 'lha', 'lzh']);
 
-// files.scene.org itself has no plain listing; its US mirror does
 module.exports = {
   id: 'sceneorg',
   name: 'Scene.org',
@@ -24,8 +27,9 @@ module.exports = {
   homepage: 'https://files.scene.org/',
   mark: 'S',
   color: '#525252',
-  hosts: ['http.us.scene.org'],
-  ...dirIndex({ bases: [BASE] }),
+  hosts: ['http.hu.scene.org', 'http.us.scene.org'],
+  mirrors: MIRRORS,
+  ...dirIndex({ bases: MIRRORS.map((m) => `${m}music/`), fileBase: BASE }),
 
   canSearch: true,
   canComposer: true,

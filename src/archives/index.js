@@ -259,6 +259,25 @@ function createArchives(ctx) {
     allowed(id, url) {
       const p = byId(id);
       return !!p && typeof url === 'string' && allowedUrl(p, url);
+    },
+
+    // Download a file with get(url), from the archive's mirrors in their order (p.mirrors: the
+    // same tree under several addresses). Returns { url, data }: the address that had it and what
+    // get gave. When none has it, the error is the first mirror's.
+    async download(id, url, get, stopped = () => false) {
+      const mirrors = (byId(id) || {}).mirrors || [];
+      const own = mirrors.find((m) => url.startsWith(m));
+      const urls = own ? mirrors.map((m) => m + url.slice(own.length)) : [url];
+      let firstErr = null;
+      for (const u of urls) {
+        try {
+          return { url: u, data: await get(u) };
+        } catch (err) {
+          firstErr ||= err;
+          if (stopped() || /cancelled|too-large/.test(String((err && err.message) || err))) throw err;
+        }
+      }
+      throw firstErr;
     }
   };
 }

@@ -279,7 +279,7 @@ async function readMeta(path, withCover) {
 // requests to exactly these hosts: keep this list and the server's in step.
 const NO_CORS = new Set([
   // archives
-  'aminet.net', 'amp.dascene.net', 'modarchive.org', 'api.modarchive.org', 'http.us.scene.org', 'files.scene.org',
+  'aminet.net', 'amp.dascene.net', 'modarchive.org', 'api.modarchive.org', 'http.hu.scene.org', 'http.us.scene.org', 'files.scene.org',
   'hvsc.brona.dk', 'www.prg.dtu.dk', 'opl.wafflenet.com', 'remix.kwed.org',
   // radios: now playing, queues, history
   'scenesat.com', 'ssl.radio-paralax.de:8443', 'www.rpgamers.net', 'relay.rainwave.cc', 'www.cvgm.net',
@@ -346,22 +346,23 @@ async function archiveGet(id, entry, { signal } = {}) {
     }
     const name = String(entry.fileName || urlName || entry.name || 'file');
     const ext = formats.extOf(name);
+    const fetchFile = () => archives.download(id, url, (u) => httpGet(u, 'bytes', signal), () => signal && signal.aborted);
     let list;
     if (['lha', 'lzh', 'zip'].includes(ext)) {
-      const music = await unpackMusic(name, await httpGet(url, 'bytes', signal), signal);
+      const music = await unpackMusic(name, (await fetchFile()).data, signal);
       if (!music) return { ok: false, error: 'unsupported' };
       if (!music.length) return { ok: false, error: 'no-music' };
       list = music.map((f) => ({ name: f.name, blob: new Blob([f.data]) }));
     } else {
       const playName = formats.isAudioExt(ext) ? name : playableName(name);
       if (!playName) return { ok: false, error: 'unsupported' };
-      const bytes = await httpGet(url, 'bytes', signal);
+      const { url: from, data: bytes } = await fetchFile();
       if (formats.otherFormat(name, bytes)) return { ok: false, error: 'unsupported' };
       // A gzipped VGM is played as the .vgm inside (unpack.js)
       const vgm = ext === 'vgz' ? await unpackMusic(name, bytes, signal) : null;
       list = vgm && vgm.length ? [{ name: vgm[0].name, blob: new Blob([vgm[0].data]) }] : [{ name: playName, blob: new Blob([bytes]) }];
       // A two-file song (TFMX mdat + smpl): its sample file from the same folder
-      for (const u of formats.sampleFileUrls(url)) {
+      for (const u of formats.sampleFileUrls(from)) {
         try {
           list[0].samples = new Blob([await httpGet(u, 'bytes', signal)]);
           break;

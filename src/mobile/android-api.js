@@ -390,8 +390,11 @@ async function archiveFetch(id, entry, { signal } = {}) {
     const ext = formats.extOf(name);
     // Packages, and a gzipped VGM (played as the .vgm inside, see unpack.js)
     if (['lha', 'lzh', 'zip', 'vgz'].includes(ext)) {
-      const res = await CapacitorHttp.get({ url, headers: { 'User-Agent': UA }, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 60000 });
-      if (res.status < 200 || res.status >= 300) return { ok: false, error: `HTTP ${res.status}` };
+      const { data: res } = await archives.download(id, url, async (u) => {
+        const r = await CapacitorHttp.get({ url: u, headers: { 'User-Agent': UA }, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 60000 });
+        if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+        return r;
+      }, stopped);
       const bytes = typeof res.data === 'string' ? b64ToBytes(res.data) : new Uint8Array(res.data);
       if (stopped()) return { ok: false, error: 'cancelled' };
       const music = await unpackMusic(name, bytes, signal);
@@ -406,12 +409,12 @@ async function archiveFetch(id, entry, { signal } = {}) {
     }
     const playName = formats.isAudioExt(ext) ? name : playableName(name);
     if (!playName) return { ok: false, error: 'unsupported' };
-    const file = await Sampl.archiveDownload({ url, path: `${dir}/${safeName(playName)}` });
+    const { url: from, data: file } = await archives.download(id, url, (u) => Sampl.archiveDownload({ url: u, path: `${dir}/${safeName(playName)}` }), stopped);
     if (await isOther({ name: playName, uri: file.uri })) return { ok: false, error: 'unsupported' };
     const list = [file];
     // A two-file song (TFMX mdat + smpl): its sample file from the same folder
     const smpName = formats.sampleFileNames(playName)[0];
-    for (const u of smpName ? formats.sampleFileUrls(url) : []) {
+    for (const u of smpName ? formats.sampleFileUrls(from) : []) {
       if (stopped()) return { ok: false, error: 'cancelled' };
       try {
         list.push(await Sampl.archiveDownload({ url: u, path: `${dir}/${safeName(smpName)}` }));

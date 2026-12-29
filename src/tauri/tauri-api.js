@@ -536,6 +536,7 @@ async function archiveGet(id, entry, { signal } = {}) {
     }
     const name = safeName(entry.fileName || urlName || entry.name);
     const dir = join(await userDir(), 'archive-cache', safeName(id), urlKey(url));
+    let from = url; // the mirror that had the file: its sample file is asked for there
     const file = join(dir, name);
     const unpacked = join(dir, 'files');
     if (await exists(unpacked).catch(() => false)) return { ok: true, tracks: await scanPaths([unpacked]) };
@@ -551,7 +552,7 @@ async function archiveGet(id, entry, { signal } = {}) {
       const onAbort = () => invoke('cancel_download', { id: dl }).catch(() => {});
       if (signal) signal.addEventListener('abort', onAbort, { once: true });
       try {
-        await invoke('download_file', { id: dl, url, path: file, max: ARCHIVE_MAX_BYTES });
+        ({ url: from } = await archives.download(id, url, (u) => invoke('download_file', { id: dl, url: u, path: file, max: ARCHIVE_MAX_BYTES }), stopped));
       } finally {
         if (signal) signal.removeEventListener('abort', onAbort);
       }
@@ -577,7 +578,7 @@ async function archiveGet(id, entry, { signal } = {}) {
     }
     if (formats.otherFormat(name, bytes)) return { ok: false, error: 'unsupported' };
     if (formats.isAudioExt(formats.extOf(name))) {
-      await fetchSampleFile(url, dir, name, signal);
+      await fetchSampleFile(from, dir, name, signal);
       return { ok: true, tracks: await scanPaths([file]) };
     }
     // Amiga style "mod.Title": store it under a name the player recognises
@@ -585,7 +586,7 @@ async function archiveGet(id, entry, { signal } = {}) {
     if (!playName) return { ok: false, error: 'unsupported' };
     const renamed = join(dir, safeName(playName));
     await rename(file, renamed);
-    await fetchSampleFile(url, dir, playName, signal);
+    await fetchSampleFile(from, dir, playName, signal);
     return { ok: true, tracks: await scanPaths([renamed]) };
   } catch (err) {
     if (stopped()) return { ok: false, error: 'cancelled' };
