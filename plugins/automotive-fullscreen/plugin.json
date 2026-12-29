@@ -1,0 +1,28 @@
+{
+  "id": "automotive-fullscreen",
+  "name": "Automotive Fullscreen",
+  "type": "visualizer",
+  "version": "1.8.2",
+  "api": 7,
+  "layout": "fullscreen",
+  "author": "UseNameXpired",
+  "license": "MIT",
+  "main": "main.js",
+  "permissions": ["track"],
+  "summary": {
+    "en": "A modern car display over the whole screen, with the cover that moves to the music.",
+    "cs": "Moderní displej auta přes celou obrazovku s obalem, který se hýbe podle hudby."
+  },
+  "description": {
+    "en": "Only for the full screen: the song on the wide display of a car: its title, its cover, the spectrum, the time line and buttons for the previous song, pause and the next one. Below them the car's own controls, with temperatures, heated seats, a fan and a clock, only for the look. Four colours or one of your own, the brightness of the background to set; it fits a wide screen and a phone held upright. Escape or a double click closes it.",
+    "cs": "Jen pro celou obrazovku: skladba na širokém displeji auta: její název, obal, spektrum, časová osa a tlačítka pro předchozí skladbu, pauzu a další skladbu. Pod nimi ovládání auta s teplotami, vyhřívanými sedadly, větrákem a hodinami, jen na ozdobu. Čtyři barvy nebo vlastní, nastavit lze i jas pozadí; přizpůsobí se široké obrazovce i telefonu na výšku. Zavře ho Esc nebo dvojklik."
+  },
+  "screenshots": [
+    {"src": "shots/1.jpg", "full": "shots/full/1.jpg", "alt": "Ice blue"},
+    {"src": "shots/2.jpg", "full": "shots/full/2.jpg", "alt": "Amber"},
+    {"src": "shots/3.jpg", "full": "shots/full/3.jpg", "alt": "Green, with the display options"},
+    {"src": "shots/4.jpg", "full": "shots/full/4.jpg", "alt": "Pink, without the car controls"},
+    {"src": "shots/5.jpg", "full": "shots/full/5.jpg", "alt": "On a phone held upright"},
+    {"src": "shots/6.jpg", "full": "shots/full/6.jpg", "alt": "Settings"}
+  ]
+}
