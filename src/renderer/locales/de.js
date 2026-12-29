@@ -1195,5 +1195,21 @@ I18N.add('de', {
   "ext.type.theme": "Designs",
   "ext.type.themeHint": "Das Aussehen des ganzen Players, jeweils eines",
   "xmas.greeting": "Frohe Weihnachten!",
-  "xmas.dismiss": "Bis nächste Weihnachten wegräumen"
+  "xmas.dismiss": "Bis nächste Weihnachten wegräumen",
+  'nav.home': "Start",
+  'ui.mode': "Ansicht",
+  'ui.modeHint': "Einfach zeigt nur, was man zum Musikhören braucht, Erweitert alles, was ModMelo kann",
+  'ui.simple': "Einfach",
+  'ui.advanced': "Erweitert",
+  'ui.switchTip': "Alle Funktionen anzeigen",
+  'home.title': "Was möchten Sie hören?",
+  'home.searchPh': "Ein Spiel, ein Titel oder ein Künstler",
+  'home.search': "Suchen",
+  'home.try': "Zum Beispiel:",
+  'home.random': "Überrasch mich",
+  'home.randomText': "Zufällige Titel aus Spielen und der Demoszene, aus Online-Archiven ausgewählt.",
+  'home.randomBtn': "Zufällige Titel abspielen",
+  'home.mine': "Meine Musik",
+  'home.mineText': "Musik abspielen, die auf diesem Gerät liegt.",
+  'home.results': "Suchergebnisse"
 });

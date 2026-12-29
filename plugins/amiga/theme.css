@@ -282,3 +282,6 @@ html.ext-theme body.has-winbar .win-bar .wb-btn {
 html.ext-theme body.has-winbar .win-bar .wb-btn:hover { background: var(--wb-blue); color: var(--wb-light); }
 html.ext-theme body.has-winbar .win-bar .wb-btn.on { background: var(--wb-dark); color: var(--wb-light); }
 html.ext-theme body.has-winbar .win-bar .wb-sep { background: var(--wb-dark); }
+
+/* listeners' ratings in the archives: the usual yellow is not legible on grey */
+html.ext-theme body .ar-score { background: var(--wb-field); color: var(--wb-dark); }

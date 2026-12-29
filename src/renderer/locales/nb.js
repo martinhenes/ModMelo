@@ -1216,5 +1216,21 @@ I18N.add('nb', {
   "ext.type.theme": "Temaer",
   "ext.type.themeHint": "Utseendet til hele spilleren, ett om gangen",
   "xmas.greeting": "God jul!",
-  "xmas.dismiss": "Legg bort til neste jul"
+  "xmas.dismiss": "Legg bort til neste jul",
+  'nav.home': "Hjem",
+  'ui.mode': "Visning",
+  'ui.modeHint': "Enkel viser bare det du trenger for å høre på musikk, Avansert alt ModMelo kan",
+  'ui.simple': "Enkel",
+  'ui.advanced': "Avansert",
+  'ui.switchTip': "Vis alle funksjoner",
+  'home.title': "Hva vil du høre?",
+  'home.searchPh': "Et spill, en låt eller en artist",
+  'home.search': "Søk",
+  'home.try': "Prøv:",
+  'home.random': "Overrask meg",
+  'home.randomText': "Tilfeldige låter fra spill og demoscenen, hentet fra arkiver på nettet.",
+  'home.randomBtn': "Spill tilfeldige låter",
+  'home.mine': "Min musikk",
+  'home.mineText': "Spill musikk du har på denne enheten.",
+  'home.results': "Søkeresultater"
 });

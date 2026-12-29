@@ -1198,5 +1198,21 @@ I18N.add('cs', {
   "ext.type.theme": "Témata",
   "ext.type.themeHint": "Vzhled celého přehrávače, vždy jedno",
   "xmas.greeting": "Veselé Vánoce!",
-  "xmas.dismiss": "Schovat do příštích Vánoc"
+  "xmas.dismiss": "Schovat do příštích Vánoc",
+  'nav.home': "Domů",
+  'ui.mode': "Zobrazení",
+  'ui.modeHint': "Jednoduché ukazuje jen to, co je potřeba k poslechu, pokročilé všechno, co ModMelo umí",
+  'ui.simple': "Jednoduché",
+  'ui.advanced': "Pokročilé",
+  'ui.switchTip': "Zobrazit všechny funkce",
+  'home.title': "Co si chcete poslechnout?",
+  'home.searchPh': "Hra, skladba nebo autor",
+  'home.search': "Hledat",
+  'home.try': "Zkuste:",
+  'home.random': "Překvap mě",
+  'home.randomText': "Náhodné skladby z her a demoscény, vybrané z online archivů.",
+  'home.randomBtn': "Pustit náhodné skladby",
+  'home.mine': "Moje hudba",
+  'home.mineText': "Přehrajte si hudbu, kterou máte v tomto zařízení.",
+  'home.results': "Výsledky hledání"
 });

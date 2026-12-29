@@ -1213,5 +1213,21 @@ I18N.add('hu', {
   "ext.type.theme": "Témák",
   "ext.type.themeHint": "Az egész lejátszó kinézete, egyszerre egy",
   "xmas.greeting": "Boldog karácsonyt!",
-  "xmas.dismiss": "Elrakás jövő karácsonyig"
+  "xmas.dismiss": "Elrakás jövő karácsonyig",
+  'nav.home': "Kezdőlap",
+  'ui.mode': "Nézet",
+  'ui.modeHint': "Az egyszerű csak a zenehallgatáshoz szükségeset mutatja, a haladó mindent, amit a ModMelo tud",
+  'ui.simple': "Egyszerű",
+  'ui.advanced': "Haladó",
+  'ui.switchTip': "Minden funkció megjelenítése",
+  'home.title': "Mit szeretnél hallgatni?",
+  'home.searchPh': "Játék, szám vagy előadó",
+  'home.search': "Keresés",
+  'home.try': "Próbáld ki:",
+  'home.random': "Lepj meg",
+  'home.randomText': "Véletlenszerű számok játékokból és a demoscene-ből, online archívumokból válogatva.",
+  'home.randomBtn': "Véletlenszerű számok lejátszása",
+  'home.mine': "Saját zene",
+  'home.mineText': "Játszd le az ezen az eszközön lévő zenéidet.",
+  'home.results': "Keresési találatok"
 });

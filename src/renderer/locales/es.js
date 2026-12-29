@@ -1213,5 +1213,21 @@ I18N.add('es', {
   "ext.type.theme": "Temas",
   "ext.type.themeHint": "El aspecto de todo el reproductor, uno cada vez",
   "xmas.greeting": "¡Feliz Navidad!",
-  "xmas.dismiss": "Guardar hasta la próxima Navidad"
+  "xmas.dismiss": "Guardar hasta la próxima Navidad",
+  'nav.home': "Inicio",
+  'ui.mode': "Vista",
+  'ui.modeHint': "Sencilla muestra solo lo necesario para escuchar música; Avanzada, todo lo que ModMelo puede hacer",
+  'ui.simple': "Sencilla",
+  'ui.advanced': "Avanzada",
+  'ui.switchTip': "Mostrar todas las funciones",
+  'home.title': "¿Qué quieres escuchar?",
+  'home.searchPh': "Un juego, una canción o un artista",
+  'home.search': "Buscar",
+  'home.try': "Prueba:",
+  'home.random': "Sorpréndeme",
+  'home.randomText': "Canciones al azar de juegos y de la demoscene, elegidas de archivos en línea.",
+  'home.randomBtn': "Reproducir al azar",
+  'home.mine': "Mi música",
+  'home.mineText': "Reproduce la música que tienes en este dispositivo.",
+  'home.results': "Resultados de la búsqueda"
 });

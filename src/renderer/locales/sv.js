@@ -1216,5 +1216,21 @@ I18N.add('sv', {
   "ext.type.theme": "Teman",
   "ext.type.themeHint": "Hela spelarens utseende, ett i taget",
   "xmas.greeting": "God jul!",
-  "xmas.dismiss": "Lägg undan till nästa jul"
+  "xmas.dismiss": "Lägg undan till nästa jul",
+  'nav.home': "Hem",
+  'ui.mode': "Vy",
+  'ui.modeHint': "Enkel visar bara det du behöver för att lyssna på musik, Avancerad allt som ModMelo kan",
+  'ui.simple': "Enkel",
+  'ui.advanced': "Avancerad",
+  'ui.switchTip': "Visa alla funktioner",
+  'home.title': "Vad vill du höra?",
+  'home.searchPh': "Ett spel, en låt eller en artist",
+  'home.search': "Sök",
+  'home.try': "Prova:",
+  'home.random': "Överraska mig",
+  'home.randomText': "Slumpvalda låtar från spel och demoscenen, hämtade från arkiv på nätet.",
+  'home.randomBtn': "Spela slumpvalda låtar",
+  'home.mine': "Min musik",
+  'home.mineText': "Spela musik som du har på den här enheten.",
+  'home.results': "Sökresultat"
 });

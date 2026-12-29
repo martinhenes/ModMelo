@@ -1217,5 +1217,21 @@ I18N.add('en', {
   "ext.type.theme": "Themes",
   "ext.type.themeHint": "The look of the whole player, one at a time",
   "xmas.greeting": "Merry Christmas!",
-  "xmas.dismiss": "Put away until next Christmas"
+  "xmas.dismiss": "Put away until next Christmas",
+  'nav.home': "Home",
+  'ui.mode': "View",
+  'ui.modeHint': "Simple shows only what you need to play music, Advanced everything ModMelo can do",
+  'ui.simple': "Simple",
+  'ui.advanced': "Advanced",
+  'ui.switchTip': "Show all features",
+  'home.title': "What would you like to hear?",
+  'home.searchPh': "A game, a song or an artist",
+  'home.search': "Search",
+  'home.try': "Try:",
+  'home.random': "Surprise me",
+  'home.randomText': "Random songs from games and the demoscene, picked from online archives.",
+  'home.randomBtn': "Play random songs",
+  'home.mine': "My music",
+  'home.mineText': "Play music you have on this device.",
+  'home.results': "Search results"
 });

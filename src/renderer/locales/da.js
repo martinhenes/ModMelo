@@ -1216,5 +1216,21 @@ I18N.add('da', {
   "ext.type.theme": "Temaer",
   "ext.type.themeHint": "Hele afspillerens udseende, ét ad gangen",
   "xmas.greeting": "Glædelig jul!",
-  "xmas.dismiss": "Gem til næste jul"
+  "xmas.dismiss": "Gem til næste jul",
+  'nav.home': "Hjem",
+  'ui.mode': "Visning",
+  'ui.modeHint': "Enkel viser kun det, du skal bruge for at høre musik, Avanceret alt, hvad ModMelo kan",
+  'ui.simple': "Enkel",
+  'ui.advanced': "Avanceret",
+  'ui.switchTip': "Vis alle funktioner",
+  'home.title': "Hvad vil du høre?",
+  'home.searchPh': "Et spil, et nummer eller en kunstner",
+  'home.search': "Søg",
+  'home.try': "Prøv:",
+  'home.random': "Overrask mig",
+  'home.randomText': "Tilfældige numre fra spil og demoscenen, hentet fra arkiver på nettet.",
+  'home.randomBtn': "Afspil tilfældige numre",
+  'home.mine': "Min musik",
+  'home.mineText': "Afspil musik, du har på denne enhed.",
+  'home.results': "Søgeresultater"
 });

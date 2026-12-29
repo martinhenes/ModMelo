@@ -129,15 +129,17 @@ const amigaMode = {
     const el = document.createElement('div');
     el.id = 'amiga';
     el.className = 'amiga';
+    // the third: only in the simple or in the advanced view (simple.css)
     const icons = [
-      ['archives', T('nav.archives')],
+      ['home', T('nav.home'), 'simple-only'],
+      ['archives', T('nav.archives'), 'adv'],
       ['radio', T('nav.radio')],
       ['playlist', T('nav.playlist')],
-      ['plugins', T('nav.plugins')],
+      ['plugins', T('nav.plugins'), 'adv'],
       ['settings', T('nav.settings')]
     ];
     el.innerHTML = `<div class="am-screen-title"><span>ModMelo ${esc((typeof appInfo !== 'undefined' && appInfo && appInfo.version) || '')} · Amiga Workbench</span><span class="am-gadget am-depth"></span></div>
-      <div class="am-icons">${icons.map(([v, l]) => `<button type="button" class="am-icon" data-view="${v}">${AMIGA_DISK}<span>${esc(l)}</span></button>`).join('')}</div>`;
+      <div class="am-icons">${icons.map(([v, l, cls = '']) => `<button type="button" class="am-icon ${cls}" data-view="${v}">${AMIGA_DISK}<span>${esc(l)}</span></button>`).join('')}</div>`;
     document.body.appendChild(el);
     this.el = el;
     el.addEventListener('dblclick', (e) => {

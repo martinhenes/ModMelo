@@ -22,7 +22,7 @@ const state = {
   repeat: 'off', // off | all | one
   volume: 0.8,
   muted: false,
-  view: 'now',
+  view: 'home',
   filter: '',
   history: [],
   shuffleDone: new Set(), // shuffle: the songs of the playlist played in this round (each once)
@@ -105,11 +105,13 @@ const state = {
     customPal: null, // the custom profile: { dir: 'v' | 'h', stops: [{ p: 0..1, c: '#rrggbb' }] } (null: the default one)
     autoSubsong: true,
     sidebar: 'auto', // auto | rail | full
+    uiMode: 'simple', // simple | advanced (simple.js); state saved before it came: advanced (loadState). This device only, not synced
     lang: 'en'
   }
 };
 
 const VIEW_TITLES = {
+  home: 'nav.home',
   now: 'nav.now',
   playlist: 'nav.playlist',
   pattern: 'nav.pattern',
@@ -120,7 +122,7 @@ const VIEW_TITLES = {
   plugins: 'nav.plugins',
   settings: 'nav.settings'
 };
-const VIEW_ORDER = ['now', 'radio', 'archives', 'playlist', 'pattern', 'analyzer', 'settings', 'stats', 'plugins'];
+const VIEW_ORDER = ['now', 'radio', 'archives', 'playlist', 'pattern', 'analyzer', 'settings', 'stats', 'plugins', 'home'];
 
 const audio = new Audio();
 audio.preload = 'auto';
@@ -1126,6 +1128,8 @@ async function loadState() {
   state.muted = !!s.muted;
   if (VIEW_ORDER.includes(s.view)) state.view = s.view;
   if (s.settings && typeof s.settings === 'object') Object.assign(state.settings, s.settings);
+  // who had ModMelo before the simple view keeps the one they know
+  if (!s.settings || !s.settings.uiMode) state.settings.uiMode = 'advanced';
   // Re-read technical info for tracks saved by older versions
   for (const t of state.playlist) {
     if (isFileTrack(t) && t.metaLoaded && t.metaVersion !== META_VERSION) t.metaLoaded = false;
@@ -7412,6 +7416,7 @@ function renderRadioDetail() {
 
 function renderRadioView() {
   renderRadioList();
+  simpleMode.renderRadios();
   renderRadioDetail();
 }
 
@@ -7450,9 +7455,9 @@ async function refreshRadios() {
   const keys = new Map();
   const pr = playingRadio();
   if (pr) keys.set(rkey(pr.radioId, pr.channelId), pr);
-  if (state.view === 'radio') {
-    const sel = selectedRadio();
-    for (const r of radios) {
+  if (state.view === 'radio' || state.view === 'home') {
+    const sel = state.view === 'radio' ? selectedRadio() : null;
+    for (const r of state.view === 'radio' ? radios : radios.slice(0, SIMPLE_RADIOS)) {
       const ch = sel && sel.radio.id === r.id ? sel.ch : r.channels[0];
       keys.set(rkey(r.id, ch.id), { radioId: r.id, channelId: ch.id });
     }
@@ -7465,7 +7470,7 @@ async function refreshRadios() {
       if (r && (r.ok || !old || !old.ok)) radioInfo.set(rkey(radioId, channelId), r);
     })
   );
-  if (state.view === 'radio') renderRadioView();
+  if (state.view === 'radio' || state.view === 'home') renderRadioView();
   if (pr) updateNowPlaying();
   // Next poll: 15 s, or right after the current song of the playing radio ends
   let delay = 15000;
@@ -13850,8 +13855,8 @@ const archivesView = {
     if (!q) return;
     showView('archives');
     if (!this.list) await this.show();
-    const year = parseYears(state.settings.arYear);
-    const ticked = new Set(state.settings.arScope || []);
+    const year = this.years();
+    const ticked = new Set(simpleMode.on ? [] : state.settings.arScope || []);
     const can = (this.list || []).filter((a) => a.canSearch && (!composer || a.canComposer) && (!year || a.canYear));
     const mine = can.filter((a) => ticked.has(a.id));
     const ids = (mine.length ? mine : can).map((a) => a.id);
@@ -13979,11 +13984,16 @@ const archivesView = {
     return this.list && this.list.find((a) => a.id === id);
   },
 
-  // Archives a search goes to: the ones ticked in the scope menu, or the open one
+  // Archives a search goes to: the ones ticked in the scope menu, or the open one; in the simple
+  // view, which has no such menu, all of them (and no year or composer: years, byComposer)
   scope() {
+    if (simpleMode.on) return (this.list || []).filter((a) => a.canSearch).map((a) => a.id);
     const ids = (state.settings.arScope || []).filter((id) => { const a = this.archive(id); return a && a.canSearch; });
     return ids.length ? ids : this.sel ? [this.sel] : [];
   },
+
+  years: () => (simpleMode.on ? null : parseYears(state.settings.arYear)),
+  byComposer: () => !simpleMode.on && !!state.settings.arComposer,
 
   // With a year: those of scope() that know dates, or else every archive that does
   yearScope() {
@@ -14008,7 +14018,7 @@ const archivesView = {
     $('#arScopeN').textContent = String(n);
     $('#arScopeN').classList.toggle('hidden', n < 2);
     $('#arScopeBtn').classList.toggle('on', n > 1 || !!state.settings.arComposer || !!year);
-    $('#arQuery').placeholder = year
+    $('#arQuery').placeholder = simpleMode.on ? T('home.searchPh') : year
       ? T('ar.searchYear', { years: yearsText(year) })
       : n > 1 ? T('ar.searchN', { n }) : state.settings.arComposer ? T('ar.searchComposer') : T('ar.searchPh');
   },
@@ -14121,6 +14131,8 @@ const archivesView = {
 
   back() {
     if (!this.stack.length) return;
+    // the simple view has no archive to go back to under the results
+    if (simpleMode.on && this.stack.length === 1) return showView('home');
     this.cur = this.stack.pop();
     this.keepQuery(this.cur.query);
     this.load();
@@ -14156,6 +14168,7 @@ const archivesView = {
   // One search in several archives at once: each archive's first page, in groups that
   // fill in as the answers come (archives with a file index may first download it)
   async loadMulti() {
+    if (simpleMode.on) return this.loadFlat();
     const token = ++this.loadToken;
     const { query, composer, multi, year } = this.cur;
     $('#arStatus').textContent = '';
@@ -14201,6 +14214,48 @@ const archivesView = {
     if (token === this.loadToken) this.restoreScroll();
   },
 
+  // The same search in the simple view: one list of songs that can be played, the archives taken in
+  // turns, folders after them. It waits a moment for the archives, so that the list does not move
+  // under the finger; what comes later goes to its end.
+  async loadFlat() {
+    const token = ++this.loadToken;
+    const { query, multi } = this.cur;
+    $('#arStatus').textContent = T('ar.loading');
+    $('#arPager').classList.add('hidden');
+    $('#arAddAll').classList.add('hidden');
+    this.restoring = true;
+    $('#arEntries').innerHTML = '';
+    this.data = null;
+    this.renderBar();
+    const entries = [];
+    let came = [];
+    let left = multi.length;
+    let waited = false;
+    const publish = () => {
+      if (token !== this.loadToken || (left && !waited)) return;
+      for (const kind of [(e) => e.kind === 'file' && e.playable, (e) => e.kind === 'dir']) {
+        const lists = came.map((l) => l.filter(kind));
+        for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (l[i]) entries.push(l[i]);
+      }
+      came = [];
+      this.data = { ok: true, multi: true, flat: true, groups: [], entries, page: 1, pages: 1 };
+      this.renderEntries();
+      $('#arStatus').textContent = left ? T('ar.loading') : entries.length ? '' : T('ar.empty');
+      if (!left) this.restoreScroll();
+    };
+    setTimeout(() => {
+      waited = true;
+      if (came.some((l) => l.length)) publish();
+    }, 3500);
+    await Promise.all(multi.map(async (id) => {
+      const fetchPage = (p) => api.archiveSearch(id, query, p, { composer: false, year: null });
+      const res = await pagedArchive(fetchPage, 1, state.settings.arPerPage || 0).catch(() => null);
+      left--;
+      if (res && res.ok) came.push(res.entries.map((e) => ({ ...e, archiveId: id })));
+      publish();
+    }));
+  },
+
   // Breadcrumb: every level above the current one is a link back to it (stack index);
   // the archive's name stands for the top level.
   renderBar() {
@@ -14215,7 +14270,7 @@ const archivesView = {
     const levels = [
       { label: a ? a.name : '', at: 0 },
       ...this.stack.slice(1).map((s, i) => ({ label: name(s), at: i + 1 }))
-    ];
+    ].slice(simpleMode.on ? 1 : 0);
     const parts = this.stack.length ? levels.filter((l) => l.label) : [];
     const here = this.stack.length ? name(this.cur) : a ? a.name : '';
     $('#arCrumb').innerHTML = [
@@ -14280,6 +14335,12 @@ const archivesView = {
     let i = 0;
     const box = $('#arEntries');
     const keep = box.scrollTop;
+    if (res.flat) {
+      box.innerHTML = res.entries.map((e, n) => this.rowHtml(e, n)).join('');
+      box.scrollTop = keep;
+      this.rateWatch();
+      return;
+    }
     // An archive that found nothing is left out; when none found anything, one line says so
     const html = res.groups
       .map((g) => {
@@ -14484,7 +14545,7 @@ const archivesView = {
       ev.preventDefault();
       this.toggleScopeMenu(false);
       const q = $('#arQuery').value.trim();
-      const year = parseYears(state.settings.arYear);
+      const year = this.years();
       // With a year the text may be empty: everything of those years
       if (!q && !year) return;
       // the suggestions of earlier searches go away: WebKit keeps them open after Enter, and
@@ -14498,7 +14559,7 @@ const archivesView = {
       setTimeout(() => qEl.setAttribute('list', 'arQueryHist'), 150);
       if (q) this.remember(q);
       const ids = year ? this.yearScope() : this.scope();
-      const composer = !!q && !!state.settings.arComposer;
+      const composer = !!q && this.byComposer();
       if (ids.length > 1) this.go({ query: q, label: q, composer, year, multi: ids });
       else if (ids.length) this.go({ query: q, label: q, composer, year, archiveId: ids[0] });
     });
@@ -15173,7 +15234,7 @@ function goHome() {
   for (let i = 0; i < 5 && backByEscape(); i++);
   backNav.going = true;
   try {
-    showView('now');
+    showView(simpleMode.on ? 'home' : 'now');
   } finally {
     backNav.going = false;
   }
@@ -15229,15 +15290,17 @@ window.modmeloBack = () => {
 
 function showView(view) {
   if (!VIEW_TITLES[view]) return;
+  view = simpleMode.view(view);
   if (!backNav.going && state.view !== view) {
     backNav.stack.push(state.view);
     if (backNav.stack.length > 30) backNav.stack.shift();
   }
   state.view = view;
   tracker.post('posRate', { val: trackerPosRate() });
-  $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === simpleMode.navOf(view)));
+  document.body.dataset.screen = view;
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-  $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
+  $('#viewTitle').textContent = T(simpleMode.title(state.view));
   $('#btnVizPanels').classList.toggle('hidden', view !== 'analyzer');
   if (vizFull.el && !vizFull.el.closest(`#view-${view}`)) vizFull.exit(); // its screen went
   extPlugins.syncPanels(); // a plugin's page in a panel runs only while the panel is seen
@@ -15248,6 +15311,10 @@ function showView(view) {
   if (view === 'radio') {
     sortRadios();
     renderRadioView();
+    refreshRadios();
+  }
+  if (view === 'home') {
+    simpleMode.renderRadios();
     refreshRadios();
   }
   if (view === 'now') renderNow();
@@ -15267,7 +15334,7 @@ function applyLayout() {
   const w = window.innerWidth;
   const pref = state.settings.sidebar;
   const drawer = w < 520;
-  const rail = !drawer && (pref === 'rail' || (pref === 'auto' && w < 900));
+  const rail = !drawer && (pref === 'rail' || (pref === 'auto' && w < (simpleMode.on ? 680 : 900)));
   app.classList.toggle('drawer', drawer);
   app.classList.toggle('rail', rail);
   if (!drawer) app.classList.remove('drawer-open');
@@ -15292,6 +15359,7 @@ function applySettings() {
   if (s.accent !== 'blue') body.classList.add(`accent-${s.accent}`);
   body.classList.add(`density-${s.density}`);
   body.classList.toggle('no-bar-vu', !s.barVu);
+  simpleMode.apply();
   $('#npTech').classList.toggle('hidden', !s.techOpen);
   $('#npTechMore').classList.toggle('open', !!s.techOpen);
   $('#npTechMore').setAttribute('aria-expanded', String(!!s.techOpen));
@@ -15581,7 +15649,7 @@ function applyLanguage() {
   if (orbit.on) orbit.words();
   updater.render();
   $('#setLang').value = I18N.lang;
-  $('#viewTitle').textContent = T(VIEW_TITLES[state.view]);
+  $('#viewTitle').textContent = T(simpleMode.title(state.view));
   $('#seekBar').setAttribute('aria-label', T('player.position'));
   $('#volumeBar').setAttribute('aria-label', T('sp.volume'));
   renderVisTypes();
@@ -15661,6 +15729,7 @@ function bindEvents() {
     $('#app').classList.remove('drawer-open');
     runAction(b.dataset.action);
   }));
+  simpleMode.bind();
   $('#btnSidebar').addEventListener('click', toggleSidebar);
   $('#btnVizPanels').addEventListener('click', () => vizPanels.open());
   vizPanels.bindResize();
@@ -15777,7 +15846,7 @@ function bindEvents() {
     updatePlayButton();
     refreshPlayingRow();
     $('#radioLiveDot').classList.toggle('hidden', !playingRadio() || media.paused);
-    if (state.view === 'radio') renderRadioView();
+    if (state.view === 'radio' || state.view === 'home') renderRadioView();
     if (!media.paused) {
       vizAttach();
       if (viz.ctx && viz.ctx.state === 'suspended') viz.ctx.resume();
@@ -16298,7 +16367,7 @@ function bindEvents() {
     } else if (!mod && (e.key === ',' || e.key === '.')) {
       changeSubsong(e.key === '.' ? 1 : -1);
     } else if (!mod && /^[1-8]$/.test(e.key)) {
-      showView(VIEW_ORDER[Number(e.key) - 1]);
+      showView((simpleMode.on ? SIMPLE_VIEWS : VIEW_ORDER)[Number(e.key) - 1]);
     } else if (!mod && !e.altKey && !(e.shiftKey && 'msrl'.includes(key)) && typeJump.key(e)) {
       e.preventDefault();
     } else if (!mod && key === 'm') toggleMute();
@@ -16383,7 +16452,7 @@ async function init() {
   updatePlayButton();
   renderPlaylist();
   loadRadios();
-  showView(state.view);
+  showView(simpleMode.on && state.view === 'archives' ? 'home' : state.view); // its search is not kept
   updateNowPlaying();
   updateTime();
   loadCover(currentTrack());

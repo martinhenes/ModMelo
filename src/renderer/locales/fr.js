@@ -1195,5 +1195,21 @@ I18N.add('fr', {
   "ext.type.theme": "Thèmes",
   "ext.type.themeHint": "L’apparence de tout le lecteur, un à la fois",
   "xmas.greeting": "Joyeux Noël !",
-  "xmas.dismiss": "Ranger jusqu’au prochain Noël"
+  "xmas.dismiss": "Ranger jusqu’au prochain Noël",
+  'nav.home': "Accueil",
+  'ui.mode': "Affichage",
+  'ui.modeHint': "Simple ne montre que l’essentiel pour écouter de la musique, Avancé tout ce que ModMelo sait faire",
+  'ui.simple': "Simple",
+  'ui.advanced': "Avancé",
+  'ui.switchTip': "Afficher toutes les fonctions",
+  'home.title': "Que voulez-vous écouter ?",
+  'home.searchPh': "Un jeu, un morceau ou un artiste",
+  'home.search': "Rechercher",
+  'home.try': "Essayez :",
+  'home.random': "Surprenez-moi",
+  'home.randomText': "Des morceaux au hasard, issus de jeux et de la demoscene, choisis dans les archives en ligne.",
+  'home.randomBtn': "Lire des morceaux au hasard",
+  'home.mine': "Ma musique",
+  'home.mineText': "Écoutez la musique présente sur cet appareil.",
+  'home.results': "Résultats de la recherche"
 });
