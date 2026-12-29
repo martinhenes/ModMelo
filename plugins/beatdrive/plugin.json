@@ -3,6 +3,7 @@
   "name": "Beat Drive",
   "type": "visualizer",
   "version": "1.0.0",
+  "draft": true,
   "api": 4,
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",

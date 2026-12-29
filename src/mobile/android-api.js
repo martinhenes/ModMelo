@@ -18,7 +18,7 @@ import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 const Sampl = registerPlugin('Sampl');
 const IOS = Capacitor.getPlatform() === 'ios';
 let iosFull = false; // the full screen of a visualization (setFullscreen)
-const UA = IOS ? 'ModMelo/1.9.0 (iOS)' : 'ModMelo/1.9.0 (Android)';
+const UA = IOS ? 'ModMelo/1.9.1 (iOS)' : 'ModMelo/1.9.1 (Android)';
 // iOS: WebKit plays Web Audio (the modules, chip music, and the radio through the analyser) as
 // "ambient" sound by default, which the iPhone's silent switch mutes and the background stops;
 // "playback" makes it the app's music (WebKit's Audio Session API, iOS 16.4+)

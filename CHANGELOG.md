@@ -1,14 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.9.1 – 29 December 2026
 
 ### New
 
+- **Orbit, a new look of the full screen.** The visualization plays in a round window. The ring around it shows the
+  spectrum and the time, and dragging it moves the song. Around it are glass buttons, the cover, the next songs, the
+  volume and the choice of the visualization, all in the colours of the cover. It fits an upright screen too. Choose
+  it in Settings, Look or in the full-screen menu.
+- **Visualizers made for the full screen.** A plugin can now be a look of the whole screen, with the song, its cover
+  and its time (plugin API 7).
 - **17 more tracker formats**, about 1,900 songs on Modland: Oktalyzer (.okta), SoundFX (.sfx), Digital Symphony
   (.dsym), DSMI and Asylum (.amf), MO3 (.mo3), Face The Music (.ftm), Graoumf Tracker 1 and 2 (.gtk, .gt2), Game
   Music Creator (.gmc), Composer 670 (.c67), MultiMedia Sound (.mms), Pumatracker (.puma), TCB Tracker (.tcb),
   Archimedes Tracker (.musx), Coconizer (.coco) and MikMod UNITRK (.uni). FamiTracker files, which are .ftm too, are
   told apart by their content and are not offered.
+
+### Fixed
+
+- **Shortcuts work after a click into a visualization**, and in a visualization's own window.
+- **The visualizations and the equalizer get the sound of a radio** also when its first connection fails.
 
 ## 1.9.0 – 28 December 2026
 
