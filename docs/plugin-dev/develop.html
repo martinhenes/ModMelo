@@ -4,12 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ModMelo plugin development: visualizers and themes</title>
-<meta name="description" content="How to make a plugin for the ModMelo music player in plain JavaScript or CSS: a visualizer, a theme or a player for a new format, with two examples to download." />
+<meta name="description" content="How to make a plugin for the ModMelo music player in plain JavaScript or CSS: a visualizer, a theme or a player for a new format, with three examples to download." />
 <link rel="canonical" href="https://sampl.cz/modmelo/plugins/develop.html" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="ModMelo" />
 <meta property="og:title" content="ModMelo plugin development: visualizers and themes" />
-<meta property="og:description" content="How to make a plugin for the ModMelo music player in plain JavaScript or CSS: a visualizer, a theme or a player for a new format, with two examples to download." />
+<meta property="og:description" content="How to make a plugin for the ModMelo music player in plain JavaScript or CSS: a visualizer, a theme or a player for a new format, with three examples to download." />
 <meta property="og:url" content="https://sampl.cz/modmelo/plugins/develop.html" />
 <meta property="og:image" content="https://sampl.cz/modmelo/assets/screens/og.jpg" />
 <meta property="og:image:width" content="1200" />
@@ -62,7 +62,8 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 4px; }
   th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; }
-  td code { white-space: nowrap; }
+  td:first-child code { white-space: nowrap; }
+  td:not(:first-child) code { overflow-wrap: anywhere; }
   .steps { padding-left: 22px; }
   .steps li { margin: 6px 0; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 14px 0; }
@@ -81,7 +82,7 @@
 <h1>Plugin development</h1>
 <p class="lead">A plugin adds to <a href="../">ModMelo</a>: a visualizer of the music, a theme for the whole
 player, or a player for a new format. It is plain JavaScript (a theme is plain CSS), no build step, no
-libraries needed. Start from one of the two examples below, try it in the player straight from your files,
+libraries needed. Start from one of the three examples below, try it in the player straight from your files,
 and send it in when it is ready.</p>
 <ul class="toc">
   <li><a href="#start">Quick start</a></li>
@@ -91,6 +92,7 @@ and send it in when it is ready.</p>
   <li><a href="#theme">A theme</a></li>
   <li><a href="#input">An input plugin</a></li>
   <li><a href="#api">API levels</a></li>
+  <li><a href="#rules">Rules</a></li>
   <li><a href="#publish">Publishing</a></li>
 </ul>
 
@@ -266,6 +268,118 @@ html.ext-theme body .play-btn {
 html.ext-theme body .topbar { background: linear-gradient(90deg, #2a1730, #3a1d36 60%, #4a2235); }<!--/include--></code></pre></details>
 </div>
 
+<div class="card">
+  <h3>Hello Song – a visualizer with a permission and variants</h3>
+  <p>The title and the artist in a ring that moves with the bass. It asks for the permission <code>track</code>
+  and has three variants, which the demo mode of the full screen shows in turn. It needs ModMelo 1.8.2 or newer.</p>
+  <div class="dl"><a class="btn" href="examples/hello-song.zip" download>Download hello-song.zip</a>
+    <a href="examples/hello-song/plugin.json">plugin.json</a> <a href="examples/hello-song/main.js">main.js</a></div>
+  <details><summary>plugin.json</summary><pre><code><!--include:examples/hello-song/plugin.json-->{
+  &quot;id&quot;: &quot;hello-song&quot;,
+  &quot;name&quot;: &quot;Hello Song&quot;,
+  &quot;type&quot;: &quot;visualizer&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;api&quot;: 6,
+  &quot;author&quot;: &quot;Your name&quot;,
+  &quot;license&quot;: &quot;MIT&quot;,
+  &quot;main&quot;: &quot;main.js&quot;,
+  &quot;permissions&quot;: [&quot;track&quot;],
+  &quot;summary&quot;: { &quot;en&quot;: &quot;The song that plays, in a pulsing ring.&quot;, &quot;cs&quot;: &quot;Skladba, která hraje, v pulzujícím kruhu.&quot; },
+  &quot;description&quot;: {
+    &quot;en&quot;: &quot;An example visualizer with a permission and variants: the title and the artist of the song in a ring that moves with the bass.&quot;,
+    &quot;cs&quot;: &quot;Ukázkový vizualizér s oprávněním a variantami: název a interpret skladby v kruhu, který se hýbe s basy.&quot;
+  }
+}<!--/include--></code></pre></details>
+  <details><summary>main.js</summary><pre><code><!--include:examples/hello-song/main.js-->/* Hello Song – an example visualizer for ModMelo (MIT licence: use it as you like).
+   It asks for a permission (&quot;track&quot; in plugin.json) and has variants, so it takes part in the
+   demo mode of the full screen. */
+
+// the colours of each variant; &quot;player&quot; is not here: it takes the player's
+const LOOKS = {
+  night: { bg: '#0b1026', ring: '#7aa2ff', text: '#eef2ff' },
+  ember: { bg: '#1c0b08', ring: '#ff7a3d', text: '#fff1e8' }
+};
+
+ModMelo.register({
+  defaults: { variant: 'player' },
+
+  view(host) {
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+    host.root.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+
+    const { context, source } = host.audio;
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+
+    let s = host.settings;
+    host.onSettings((next) =&gt; (s = next));
+
+    // the song now, and whenever it changes, starts or stops; null when nothing plays
+    let song = null;
+    host.onTrack((track) =&gt; (song = track));
+
+    const fit = () =&gt; {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(host.root.clientWidth * dpr));
+      canvas.height = Math.max(1, Math.round(host.root.clientHeight * dpr));
+    };
+    new ResizeObserver(fit).observe(host.root);
+    fit();
+
+    // a line of text in the middle, smaller when it would not fit
+    const line = (text, y, size, width) =&gt; {
+      ctx.font = `600 ${size}px ${host.theme.font}`;
+      const w = ctx.measureText(text).width;
+      if (w &gt; width) ctx.font = `600 ${(size * width) / w}px ${host.theme.font}`;
+      ctx.fillText(text, canvas.width / 2, y);
+    };
+
+    let bass = 0;
+    function draw() {
+      const look = LOOKS[s.variant] || { bg: host.theme.bg, ring: host.theme.accent, text: host.theme.text };
+      const w = canvas.width;
+      const h = canvas.height;
+      analyser.getByteFrequencyData(bins);
+      const now = (bins[1] + bins[2] + bins[3]) / 3 / 255;
+      bass += (now - bass) * 0.25; // smooth, so it does not flicker
+
+      ctx.fillStyle = look.bg;
+      ctx.fillRect(0, 0, w, h);
+      const r = Math.min(w, h) * (0.34 + 0.08 * bass);
+      ctx.strokeStyle = look.ring;
+      ctx.lineWidth = Math.max(2, r * (0.03 + 0.06 * bass));
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, r, 0, 2 * Math.PI);
+      ctx.stroke();
+
+      ctx.fillStyle = look.text;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      line(song ? song.title || song.file || '' : host.t({ en: 'Nothing plays', cs: 'Nic nehraje' }), h / 2 - r * 0.1, r * 0.2, r * 1.6);
+      if (song &amp;&amp; song.artist) line(song.artist, h / 2 + r * 0.16, r * 0.12, r * 1.5);
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  },
+
+  settings: [
+    // a select with the key &quot;variant&quot;: the demo mode shows its options one after another
+    {
+      key: 'variant', type: 'select', label: { en: 'Look', cs: 'Vzhled' },
+      options: [
+        { value: 'player', label: { en: &quot;The player's colours&quot;, cs: 'Barvy přehrávače' } },
+        { value: 'night', label: { en: 'Night', cs: 'Noc' } },
+        { value: 'ember', label: { en: 'Ember', cs: 'Žár' } }
+      ]
+    }
+  ]
+});<!--/include--></code></pre></details>
+</div>
+
 <h2 id="manifest">plugin.json</h2>
 <table>
   <tr><th>Field</th><th>What it is</th></tr>
@@ -289,7 +403,7 @@ html.ext-theme body .topbar { background: linear-gradient(90deg, #2a1730, #3a1d3
 <p>Every plugin on the list is <b>signed</b>: the player imports and updates only a plugin whose entry it can verify with
 the key built into it (ModMelo's own plugins with ModMelo's key, which is never on the server, shared ones with the
 community key and marked <b>shared</b>). What is signed is the plugin's code (its SHA-256) together with its version, type,
-API level and permissions, so neither the code nor what it may do can be changed on the server.</p>
+API level, layout, permissions and sites, so neither the code nor what it may do can be changed on the server.</p>
 <p>Each plugin's page has a <b>content security policy</b> of its own: it loads no other scripts and no frames, and connects
 only to the sites of its <code>network</code>. The player shows the permissions on the list and asks before a plugin that has
 any comes in; an update that asks for more is asked again. Plugins imported from your own files are yours: they are marked so,
@@ -317,12 +431,47 @@ panel is on the screen, so <code>view</code> must fit any size and start from no
   <tr><td><code>settings</code>, <code>onSettings(fn)</code>, <code>set(patch)</code></td><td>Its settings now, a function called when they change (returns a function that stops it), and a way to change them.</td></tr>
   <tr><td><code>theme</code></td><td>The player's colours: <code>accent</code>, <code>bg</code>, <code>panel</code>, <code>line</code>, <code>text</code>, <code>text2</code>, <code>text3</code>, <code>font</code>…</td></tr>
   <tr><td><code>lang</code>, <code>t({ en, cs })</code></td><td>The player's language, and the text in it from such an object.</td></tr>
-  <tr><td><code>onVoices(fn)</code></td><td>The notes of the voices of chip music (SID, AY) and of tracker modules, about 30 times a second (see <a href="https://github.com/martinhenes/ModMelo/blob/main/docs/plugins.md">docs/plugins.md</a>).</td></tr>
+  <tr><td><code>onVoices(fn)</code></td><td>The notes of the voices of chip music (SID, AY) and of tracker modules, about 30 times a second (see <a href="#voices">below</a> and <a href="https://github.com/martinhenes/ModMelo/blob/main/docs/plugins.md">docs/plugins.md</a>).</td></tr>
   <tr><td><code>openSettings()</code>, <code>appVersion</code>, <code>id</code>, <code>mode</code></td><td>Its settings window, the player's version, its id, and <code>view</code>, <code>settings</code> or <code>background</code>.</td></tr>
   <tr><td><code>onTrack(fn)</code>, <code>track</code></td><td>API 6, permission <code>track</code>: the song that plays, now and when it changes: <code>{ title, artist, album, kind, format, archive, url, file, folder, sub, subs, duration, position, cover, playing }</code> (from API 7 <code>cover</code>, its picture as a <code>data:</code> URL, and <code>position</code>, the seconds into it at that moment: count on from it, the track comes again after a seek) (of your own files only the file's and the folder's name), or null.</td></tr>
   <tr><td><code>video</code></td><td>API 6, permission <code>video</code>: <code>load(id, { start })</code>, <code>play()</code>, <code>pause()</code>, <code>seek(at)</code>, <code>hide()</code>, <code>on(fn)</code>: a YouTube video over the view, muted; the player shows it, as YouTube does not play inside a sandboxed page. Nothing can be drawn over it.</td></tr>
   <tr><td><code>fetch(url)</code></td><td>API 6, permission <code>fetch</code>: a promise of a text from the web, fetched by the player, so sites without CORS headers can be read too (http(s) only, never addresses of the computer or its network, up to 2 MB).</td></tr>
 </table>
+<h3 id="variants">Variants, and the demo mode</h3>
+<p>Give the settings a <code>select</code> with the key <code>variant</code> (or <code>preset</code>) and the plugin
+takes part in the demo mode of the full screen: every 5 to 120 seconds the player shows another of its options, or
+another plugin with one of its options. It comes as any change of the settings, through <code>onSettings</code>, and
+nothing of it is saved. An option <code>custom</code> is left out; the field's <code>apply(value)</code> gives the settings
+that go with an option. The name of the option shown stands under the name of the plugin.</p>
+
+<h3 id="full">Over the whole screen</h3>
+<p>Any visualizer can go full screen, nothing is needed for it. One made only for that has
+<code>"layout": "fullscreen"</code> and <code>"api": 7</code>: it is offered neither as a panel nor as a window, and the
+player lays neither the title nor its bar over it, so show the song yourself (<code>onTrack</code>).
+<code>track.position</code> comes only when the player is elsewhere than you would count, so count on from it:</p>
+<pre><code>let song = null, at = 0;
+host.onTrack((track) =&gt; { song = track; at = performance.now(); });
+const seconds = () =&gt; !song ? 0 : song.position + (song.playing ? (performance.now() - at) / 1000 : 0);</code></pre>
+<p class="note"><code>track.cover</code> is a <code>data:</code> URL of 512 × 512, <code>null</code> while it loads (the track comes
+again with it) and <code>''</code> when there is none.</p>
+
+<h3 id="input-events">Mouse and keys</h3>
+<p>A double click is the button of the full screen, so a view gets no <code>dblclick</code> (only on a button, a field or
+a link of its own). The player's shortcuts work over the plugin too: space, the arrows, <code>1</code>–<code>8</code>,
+<code>,</code> <code>.</code> and <code>M</code> <code>S</code> <code>R</code> <code>L</code>. A key typed into a field, or one you
+took with <code>preventDefault()</code>, stays with you.</p>
+
+<h3 id="voices">The voices of chip music and modules</h3>
+<p><code>host.onVoices(fn)</code> calls <code>fn(frame)</code> about 30 times a second (once a second in a pause);
+<code>frame</code> is <code>null</code> when the song has no voices to show, such as an MP3. No permission is needed.</p>
+<pre><code>{ kind: 'sid',            // sid | ay | mod (a tracker module, API 5)
+  chips: 1, models: ['6581'], gen, paused,   // gen changes with each song
+  voices: [{ chip: 0, ch: 0,
+    note: 64.02,          // a MIDI number with its fraction, null without a pitch
+    level: 0.8,           // 0 to 1
+    gate: true, noise: false, muted: false,
+    wave: 'pulse' }] }    // of a module: the name of the instrument</code></pre>
+
 <h3>In the background</h3>
 <p>A plugin of the type <code>other</code> gives <code>run(host)</code> instead of <code>view</code> (API 6): it runs, hidden, while it is on.
 With the permission <code>ticker</code>, <code>host.ticker.set([{ text, source, url }], { speed })</code> runs headlines in the player's top
@@ -362,9 +511,29 @@ it with that file picked too).</p>
 
 <h2 id="input">An input plugin</h2>
 <p>An input plugin plays file types of its own: the player gives it the file, it gives back the sound in blocks,
-and seeking, pausing, the length and the Visualizer work as with every other format. See
-<a href="https://github.com/martinhenes/ModMelo/blob/main/docs/plugins.md#input-plugins">docs/plugins.md</a> and the Art of
-Noise plugin in <a href="https://github.com/martinhenes/ModMelo/tree/main/plugins/artofnoise">plugins/artofnoise</a>.</p>
+and seeking, pausing, the length and the Visualizer work as with every other format. In <code>plugin.json</code> it has
+<code>"type": "input"</code>, <code>formats</code> (the extensions, without the dot) and <code>formatName</code>. Formats that
+ModMelo plays itself stay with it.</p>
+<pre><code>ModMelo.register({
+  defaults: { separation: 0.7 },
+  input: {
+    open(bytes, { ext, sampleRate, filename, settings }) {  // may return a promise
+      return {
+        subs: 1,                       // how many subsongs
+        duration: 123.4,               // seconds; 0 when it is not known
+        info: { title, artist, album, format, channels },
+        start(sub) {},                 // from the beginning of that subsong
+        render(left, right, frames) {  // fill two Float32Arrays
+          return frames;               // how many were made, 0 at the end of the song
+        },
+        seek(t) {},                    // optional; without it the player skips through the sound
+        settings(s) {}                 // optional: the settings changed while it plays
+      };
+    }
+  },
+  settings: [ /* fields, as of a visualizer */ ]
+});</code></pre>
+<p class="note">A working one: Art of Noise, <a href="https://github.com/martinhenes/ModMelo/tree/main/plugins/artofnoise">plugins/artofnoise</a>.</p>
 
 <h2 id="api">API levels</h2>
 <p>A plugin's <code>api</code> is the oldest ModMelo it works in; an older player does not import it and says which version
@@ -374,10 +543,55 @@ to update to.</p>
   <tr><td>4</td><td>1.7.7</td><td>plugins on Windows; the oldest level a plugin on the list can have</td></tr>
   <tr><td>5</td><td>1.7.8</td><td><code>host.onVoices</code> for tracker modules too</td></tr>
   <tr><td>6</td><td>1.8.2</td><td><code>permissions</code> and <code>network</code>, <code>host.onTrack</code>, <code>host.video</code>, <code>host.fetch</code>, plugins of the type <code>other</code> in the background with <code>host.ticker</code></td></tr>
+  <tr><td>7</td><td>1.9.1</td><td>visualizers only for the full screen (<code>"layout": "fullscreen"</code>), <code>track.cover</code> and <code>track.position</code></td></tr>
 </table>
 <p class="note">Use the lowest level that has what your plugin needs. Import from files works from ModMelo 1.7.9.</p>
 
+<h2 id="rules">Rules</h2>
+<p>For a plugin on the list. What you import from your own files is up to you.</p>
+<h3>What it must not do</h3>
+<ul>
+  <li><b>Hide what it does.</b> The code must be readable: no minified, packed or obfuscated code of yours, and no code
+    loaded from elsewhere or built from text (<code>eval</code>). A known library may be minified as its authors publish
+    it, in <code>vendor</code>, with its version and licence.</li>
+  <li><b>Follow people.</b> No analytics, no identifiers, nothing about the listener or their music sent anywhere, unless
+    the plugin is for exactly that and its description says so in its first sentences.</li>
+  <li><b>Ask for more than it needs.</b> Only the permissions and the sites it uses, and the description says what for.</li>
+  <li><b>Pretend.</b> No name, icon or look that passes for ModMelo itself, another plugin or a company; no window that
+    asks for a password or a payment.</li>
+  <li><b>Advertise or mine.</b> No ads, no paid parts, no computing for anybody else.</li>
+  <li><b>Harm.</b> Nothing hateful, sexual or illegal. Fast flashing over the whole screen (more than three times a
+    second) must be off at first, with a warning at its switch.</li>
+</ul>
+<h3>Rights</h3>
+<ul>
+  <li>Your code comes under an open licence, named in <code>license</code> (MIT, BSD, Apache 2.0, GPL…).</li>
+  <li>Pictures, fonts, sounds and code of others only when their licence allows it, with their author and licence named in
+    the description or in a <code>LICENSE</code> file. Say so when your plugin is made after somebody else's work.</li>
+  <li>The pictures you send show the plugin itself, without covers or photos you have no rights to.</li>
+  <li>You stay the author and are named on the list. By sending it you let ModMelo host the plugin and hand it out.</li>
+</ul>
+<h3>How it should work</h3>
+<ul>
+  <li>Smooth on an ordinary computer and quiet in the background: draw with <code>requestAnimationFrame</code>, create no new
+    objects in each frame, look at it in the full screen of a large monitor too.</li>
+  <li>In any size: a small panel, a wide window, a phone held upright. Texts do not run over each other.</li>
+  <li>In every state: nothing plays, a pause, a song without a title or a cover, a live radio without a length.</li>
+  <li>Without errors in the console, and without the web too, unless the plugin is about the web.</li>
+  <li>Small: the player keeps the code of all plugins in one storage of a few megabytes. Stay well under 1 MB.</li>
+  <li><code>summary</code> and <code>description</code> in good English, and true.</li>
+</ul>
+<h3>How it is decided</h3>
+<p>A person reads the code and tries the plugin, each version again, so it takes some time and there is no fixed date.
+A plugin that breaks a rule is not put on the list; repair it and send it again. A plugin already there can be taken off
+when it turns out to break a rule, stops working or its rights are disputed. Whether a plugin gets on the list is up to
+the author of ModMelo.</p>
+<p><b>Before you send it:</b> its own <code>id</code> and your name in <code>plugin.json</code> · the lowest <code>api</code> that
+is enough · no permission left over · tried in a panel, in a window and in the full screen · tried in a pause and with
+nothing playing · licences of what is not yours · 1 to 6 pictures of it at work.</p>
+
 <h2 id="publish">Publishing</h2>
+<p>Read the <a href="#rules">rules</a> first.</p>
 <p><b><a href="share/">Share it</a></b>: send the same files you import (the plugin's <code>.zip</code>, or <code>plugin.json</code> with its
 code) and 1 to 6 pictures of it at work. The package is checked and put together as the player does it, the pictures are cut
 down to the sizes the list shows (up to 800 × 600 on the card, 1920 × 1200 when opened), and once it has been looked at the

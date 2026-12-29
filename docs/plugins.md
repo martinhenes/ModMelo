@@ -7,8 +7,8 @@ page is `src/renderer/ext-boot.js`.
 
 ## For plugin developers
 
-The page https://sampl.cz/modmelo/plugins/develop.html tells how to make a plugin, with two
-examples to start from (a visualizer and a theme). Its source is `docs/plugin-dev/develop.html`
+The page https://sampl.cz/modmelo/plugins/develop.html tells how to make a plugin, with three
+examples to start from (two visualizers and a theme) and the rules for a plugin on the list. Its source is `docs/plugin-dev/develop.html`
 and `docs/plugin-dev/examples/<id>/`; `build-plugins.mjs` copies them next to the list, makes a
 .zip of each example and puts the text of their files into the page (`<!--include:file-->`).
 

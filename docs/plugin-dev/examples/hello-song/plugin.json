@@ -1,0 +1,16 @@
+{
+  "id": "hello-song",
+  "name": "Hello Song",
+  "type": "visualizer",
+  "version": "1.0.0",
+  "api": 6,
+  "author": "Your name",
+  "license": "MIT",
+  "main": "main.js",
+  "permissions": ["track"],
+  "summary": { "en": "The song that plays, in a pulsing ring.", "cs": "Skladba, která hraje, v pulzujícím kruhu." },
+  "description": {
+    "en": "An example visualizer with a permission and variants: the title and the artist of the song in a ring that moves with the bass.",
+    "cs": "Ukázkový vizualizér s oprávněním a variantami: název a interpret skladby v kruhu, který se hýbe s basy."
+  }
+}
