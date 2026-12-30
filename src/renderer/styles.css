@@ -2134,7 +2134,8 @@ kbd {
 .player {
   grid-area: player;
   display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(280px, 520px) minmax(150px, 1fr);
+  /* the middle gets narrower with the window, so the room goes to the song's title */
+  grid-template-columns: minmax(150px, 1fr) clamp(280px, 38vw, 520px) minmax(150px, 1fr);
   grid-template-areas: "now center right";
   align-items: center;
   gap: 16px;

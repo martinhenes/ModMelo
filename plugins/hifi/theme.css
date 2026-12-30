@@ -372,7 +372,7 @@ html.ext-theme body .app.drawer:not(.drawer-open) .sidebar { box-shadow: none; b
    room (seven with a song of subsongs) instead of running over the icons at the right */
 @media (min-width: 701px) {
   html.hifi body { --pl-h: 100px; }
-  html.ext-theme body .player { grid-template-columns: minmax(150px, 1fr) minmax(300px, 600px) minmax(170px, 1fr); }
+  html.ext-theme body .player { grid-template-columns: minmax(150px, 1fr) clamp(300px, 38vw, 600px) minmax(170px, 1fr); }
 }
 html.ext-theme body .player .pl-center { gap: 8px; width: 100%; }
 html.ext-theme body .player .pl-controls { gap: 6px; width: 100%; justify-content: center; min-width: 0; }
