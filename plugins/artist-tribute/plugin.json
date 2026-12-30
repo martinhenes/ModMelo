@@ -3,7 +3,6 @@
   "name": "Artist Tribute",
   "type": "visualizer",
   "version": "1.1.0",
-  "draft": true,
   "api": 4,
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
@@ -16,5 +15,13 @@
   "description": {
     "en": "Six famous paintings, each moved by the music in its own way. In silence they are the paintings as they were made. Hokusai, The Great Wave: the basses raise the wave, beats throw its spray, the boats ride. Van Gogh, The Starry Night: the strokes of the sky run, its whirls wind, stars beat, the cypress sways and windows light up. Mondrian, Composition: the lines slide and carry blocks of colour, fields flash with the beat. Klimt, The Tree of Life: the spirals wind, gold runs along the branches, the robes glitter. Kandinsky, Composition VIII: circles beat, lines are plucked like strings, arches and chequered wings show the spectrum. Munch, The Scream: the sky heaves and the scream runs through the land in rings.",
     "cs": "Šest slavných obrazů a každý hudba rozhýbe jinak. V tichu jsou to obrazy tak, jak byly namalovány. Hokusai, Velká vlna: basy zvedají vlnu, údery vymršťují kapky, lodě se houpou. Van Gogh, Hvězdná noc: tahy štětce na obloze plynou, víry se stáčejí, hvězdy tepou, cypřiš se vlní a okna se rozsvěcují. Mondrian, Kompozice: čáry se posouvají a běží po nich barevné kostky, plochy blikají do rytmu. Klimt, Strom života: spirály se navíjejí, po větvích běží zlato, roucha se třpytí. Kandinsky, Kompozice VIII: kruhy tepou, čáry se chvějí jako struny, oblouky a šachovnice ukazují spektrum. Munch, Výkřik: obloha se vzdouvá a výkřik se krajinou šíří v kruzích."
-  }
+  },
+  "screenshots": [
+    {"src": "shots/1.jpg", "full": "shots/full/1.jpg", "alt": "Hokusai: The Great Wave"},
+    {"src": "shots/2.jpg", "full": "shots/full/2.jpg", "alt": "Van Gogh: The Starry Night"},
+    {"src": "shots/3.jpg", "full": "shots/full/3.jpg", "alt": "Mondrian: Composition"},
+    {"src": "shots/4.jpg", "full": "shots/full/4.jpg", "alt": "Klimt: The Tree of Life"},
+    {"src": "shots/5.jpg", "full": "shots/full/5.jpg", "alt": "Kandinsky: Composition VIII"},
+    {"src": "shots/settings.jpg", "full": "shots/full/settings.jpg", "alt": "The settings window"}
+  ]
 }
