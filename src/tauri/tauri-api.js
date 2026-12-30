@@ -20,6 +20,7 @@ import { allTags } from '../shared/tags.js';
 import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 import createRegistry from '../radio/index.js';
 import createArchives from '../archives/index.js';
+import createServices from '../services/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
 import { createWebIndexStore } from '../mobile/indexstore-web.js';
 
@@ -161,6 +162,11 @@ const ctx = {
     if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
     return res.json();
   },
+  // Service APIs (src/services): the status and Retry-After too, not only the data
+  fetchApi: async (url, headers) => {
+    const res = await tfetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(15000) });
+    return { status: res.status, retryAfter: Number(res.headers.get('retry-after')) || 0, data: res.ok ? await res.json() : null };
+  },
   indexText: (spec) => indexStore.indexText(spec)
 };
 
@@ -191,6 +197,8 @@ const indexStore = createWebIndexStore({
   caches: fileCaches,
   download: async (url) => new Uint8Array(await (await httpGet(url, '*/*', 120000)).arrayBuffer())
 });
+ctx.caches = fileCaches;
+ctx.services = createServices(ctx);
 const radios = createRegistry(ctx);
 const archives = createArchives(ctx);
 
@@ -1280,6 +1288,7 @@ window.api = {
   archiveRating: (id, url, opts) => archives.rating(id, url, opts),
   archiveRandom: (id, n) => archives.random(id, n),
   archiveRatable: (id, url) => archives.ratable(id, url),
+  archiveDetails: (id, url) => archives.details(id, url),
   archiveBrowse: (id, path, page) => archives.browse(id, path || '', Number(page) || 1),
   archiveSearch: (id, query, page, opts) => archives.search(id, query || '', Number(page) || 1, opts || {}),
   archiveGet,

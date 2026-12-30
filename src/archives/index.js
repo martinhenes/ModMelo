@@ -12,6 +12,7 @@ const PROVIDERS = [
   () => require('./providers/modland.js'),
   () => require('./providers/aminet.js'),
   () => require('./providers/sceneorg.js'),
+  () => require('./providers/scenesat.js'),
   () => require('./providers/amigaremix.js'),
   () => require('./providers/kwed.js'),
   () => require('./providers/remix64.js'),
@@ -52,7 +53,7 @@ function tidyQuery(q) {
     .trim();
 }
 
-// ctx = { fetchText(url), fetchJson(url) }
+// ctx = { fetchText(url), fetchJson(url), services } (services: src/services)
 function createArchives(ctx) {
   const providers = [];
   for (const load of PROVIDERS) {
@@ -145,6 +146,8 @@ function createArchives(ctx) {
       .filter((e) => e.kind === 'dir' || !e.archiveId || e.archiveId === p.id || (byId(e.archiveId) && allowedUrl(byId(e.archiveId), e.url)))
       .map((e) => {
         if (e.kind === 'dir') return e;
+        // A whole show played from its site (SceneSat), only from the hosts the archive declares
+        if (e.stream) return { ...e, ext: '', pack: false, playable: allowedUrl(p, e.url) };
         // What the player can do with the file: play it, or unpack the music inside
         const fname = e.fileName || e.name;
         const ext = formats.extOf(fname);
@@ -163,6 +166,7 @@ function createArchives(ctx) {
         homepage: p.homepage || '',
         mark: p.mark || p.name.slice(0, 2),
         color: p.color || '#334155',
+        streams: !!p.streams, // its entries are streamed, not downloaded
         canSearch: typeof p.search === 'function' && !!p.canSearch,
         canComposer: typeof p.search === 'function' && !!p.canComposer,
         canYear: typeof p.search === 'function' && !!p.canYear
@@ -217,6 +221,14 @@ function createArchives(ctx) {
     },
     ratable: (id, url) => !!ratingFor(id, url),
 
+    // More about a song of an archive that has it (SceneSat): { description, cues: [{ start, end,
+    // title, artist }], timed }, or null
+    async details(id, url) {
+      const p = byId(id);
+      if (!p || typeof p.details !== 'function' || !allowedUrl(p, url)) return null;
+      return cached(`${id}|details|${url}`, () => p.details(ctx, url));
+    },
+
     async browse(id, path = '', page = 1) {
       const p = byId(id);
       if (!p) return { ok: false, error: 'unknown archive' };
@@ -258,7 +270,7 @@ function createArchives(ctx) {
     // Downloads are only allowed from the hosts an archive declares
     allowed(id, url) {
       const p = byId(id);
-      return !!p && typeof url === 'string' && allowedUrl(p, url);
+      return !!p && !p.streams && typeof url === 'string' && allowedUrl(p, url);
     },
 
     // Download a file with get(url), from the archive's mirrors in their order (p.mirrors: the

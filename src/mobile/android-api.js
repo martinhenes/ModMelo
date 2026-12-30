@@ -12,6 +12,7 @@ import { allTags } from '../shared/tags.js';
 import createRegistry from '../radio/index.js';
 import { createWebIndexStore } from './indexstore-web.js';
 import createArchives from '../archives/index.js';
+import createServices from '../services/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
 import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
 
@@ -139,6 +140,14 @@ const radioCtx = {
     if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status} for ${url}`);
     return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
   },
+  // Service APIs (src/services): the status and Retry-After too, not only the data
+  fetchApi: async (url, headers) => {
+    const res = await CapacitorHttp.get({ url, headers: { 'User-Agent': UA, Accept: 'application/json', ...headers }, responseType: 'json', connectTimeout: 15000, readTimeout: 15000 });
+    const retry = Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === 'retry-after');
+    const ok = res.status >= 200 && res.status < 300;
+    return { status: res.status, retryAfter: Number(retry && retry[1]) || 0, data: !ok ? null : typeof res.data === 'string' ? JSON.parse(res.data) : res.data };
+  },
+  caches: window.caches,
   // Full file lists of the online archives, for searching (kept compressed in Cache Storage)
   indexText: (spec) => indexStore.indexText(spec)
 };
@@ -150,6 +159,7 @@ const indexStore = createWebIndexStore({
     return typeof res.data === 'string' ? b64ToBytes(res.data) : new Uint8Array(res.data);
   }
 });
+radioCtx.services = createServices(radioCtx);
 const radios = createRegistry(radioCtx);
 const archives = createArchives(radioCtx);
 
@@ -626,6 +636,7 @@ window.api = {
   archiveRating: (id, url, opts) => archives.rating(id, url, opts),
   archiveRandom: (id, n) => archives.random(id, n),
   archiveRatable: (id, url) => archives.ratable(id, url),
+  archiveDetails: (id, url) => archives.details(id, url),
   archiveBrowse: (id, path, page) => archives.browse(id, path, page),
   archiveSearch: (id, query, page, opts) => archives.search(id, query, page, opts || {}),
   archiveGet,

@@ -254,6 +254,7 @@
             <div class="np-title-row"><h1 class="np-title" id="npTitle">—</h1><button type="button" class="icon-btn copy-btn adv" id="npCopy" title="Copy song info" data-i18n-title="song.copy" aria-label="Copy song info"><svg><use href="#i-copy"/></svg></button></div>
             <div class="np-artist" id="npArtist"></div>
             <div class="np-album" id="npAlbum"></div>
+            <p class="np-about hidden" id="npAbout"></p>
             <div class="np-format adv">
               <span class="fmt-badge" id="npBadge">—</span>
               <span class="mono muted" id="npFmtLine"></span>
@@ -266,6 +267,16 @@
               <button class="icon-btn" id="npSubNext" title="Next subsong (.)" data-i18n-title="tip.nextSub"><svg><use href="#i-next"/></svg></button>
             </div>
             <dl class="tech hidden adv" id="npTech"></dl>
+
+            <div class="signal showbox hidden" id="showBox">
+              <button class="signal-head" id="showToggle">
+                <svg class="chev"><use href="#i-chev"/></svg>
+                <span><span data-i18n="show.tracklist">Tracklist</span></span>
+                <span class="pill tag-pill" id="showPill"></span>
+              </button>
+              <div class="show-note hidden" id="showNote" data-i18n="show.untimed">This tracklist has no times.</div>
+              <ol class="show-list" id="showList"></ol>
+            </div>
 
             <div class="signal ratebox hidden adv" id="rateBox">
               <button class="signal-head" id="rateToggle">

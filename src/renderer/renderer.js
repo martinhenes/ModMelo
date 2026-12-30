@@ -79,6 +79,7 @@ const state = {
     stTab: 'top', // Statistics tab: top (most played) | history (every play, newest first) | radio (time per channel)
     colWidths: {}, // side columns dragged to a width of the user's own: radio | archives | pvSamples -> px
     tagsCollapsed: false, // Now Playing: the All tags list is folded away (open by default)
+    tracklistCollapsed: false, // Now Playing: the tracklist of a recorded show is folded away
     ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
     upNextCollapsed: false, // Now Playing: the Up next list is folded away
     autoUpdate: true, // new versions download and install by themselves (updater)
@@ -1259,7 +1260,7 @@ const offline = {
 
   // is it on the device?
   has(t) {
-    if (!t || t.type === 'stream') return false;
+    if (!t || t.type === 'stream' || t.type === 'recording') return false;
     return this.needs(t) ? !!this.file(t) : isFileTrack(t);
   },
 
@@ -1270,7 +1271,7 @@ const offline = {
     for (const id of Object.keys(state.offline.lists)) {
       const l = this.listOf(id);
       for (const t of (l && l.tracks) || []) {
-        if (t.type === 'stream') continue;
+        if (t.type === 'stream' || t.type === 'recording') continue;
         const k = trackKey(t);
         if (seen.has(k)) continue;
         seen.add(k);
@@ -1427,8 +1428,9 @@ const randomMix = {
 
   async make(id) {
     if (this.busy) return;
-    const list = archivesView.list || [];
     const all = id === 'all';
+    // whole shows (SceneSat) are not mixed with songs; their own dice picks them
+    const list = (archivesView.list || []).filter((a) => !all || !a.streams);
     const one = all ? null : list.find((a) => a.id === id);
     if (!all && !one) return;
     // a list of the user's own that is not saved is not thrown away unasked (a random one is)
@@ -4457,7 +4459,26 @@ async function playTrack(id, { fromHistory = false } = {}) {
 // ---------------------------------------------------------------------------
 const remoteJobs = new Map(); // track id -> promise
 
+// A recorded show of an archive (SceneSat): hours long, so it plays from its site instead of
+// being downloaded. Unlike a stream it has a length and an end: it seeks like a file.
+function recordingTrack(e) {
+  return {
+    id: uid(),
+    type: 'recording',
+    arc: e.archiveId,
+    src: e.url,
+    title: e.title || e.name,
+    artist: e.artist || '',
+    album: e.album || '',
+    duration: e.duration || 0,
+    info: e.info || '',
+    ...(e.art ? { art: e.art } : {}),
+    metaLoaded: true
+  };
+}
+
 function remoteTrack(e, extra = {}) {
+  if (e.stream) return recordingTrack(e);
   return {
     id: uid(),
     type: 'remote',
@@ -5838,6 +5859,7 @@ function codecName(t) {
 function trackTechShort(t) {
   if (!t) return '';
   if (t.type === 'stream') return [streamFormat(t.src, t.codec), t.bitrate ? `${t.bitrate} kbps` : ''].filter(Boolean).join(' ');
+  if (t.type === 'recording') return ''; // its info line says it
   if (t.type === 'module') return [codecName(t), t.channels ? `${t.channels}ch` : ''].filter(Boolean).join(' ');
   if (t.type === 'chip') return [codecName(t), t.subsongs > 1 ? T('info.subsongs', { n: t.subsongs }) : ''].filter(Boolean).join(' · ');
   const fmt = t.codec || t.container ? codecName(t) : '';
@@ -5872,6 +5894,13 @@ function nowInfo() {
     if (ri.now.artwork) info.art = ri.now.artwork;
     if (isFluke73(ri.now.artist, ri.now.title)) info.art = fluke73Art();
   }
+  // A recorded show: the song on the air at this moment, the show above it (as with a radio)
+  const cue = recView.song();
+  if (cue) {
+    info.title = cue.title || cue.artist;
+    info.artist = cue.title ? cue.artist : '';
+    info.album = info.station = t.title;
+  }
   return info;
 }
 
@@ -5880,6 +5909,7 @@ function updateNowPlaying() {
   updateFavButton();
   tagView.update();
   rateView.update();
+  recView.update();
   syncMediaSession();
   const t = currentTrack();
   const info = nowInfo();
@@ -6425,6 +6455,105 @@ const searchSitesView = {
 };
 
 // ---------------------------------------------------------------------------
+// A recorded show (Now Playing): what the station wrote about it and its tracklist, from the
+// archive it comes from (api.archiveDetails; SceneSat). The song on the air now is shown as the
+// song playing (nowInfo), and a click on a song goes to it. Nothing is shown between songs
+// with a known end (talk), nor for a list without times.
+// ---------------------------------------------------------------------------
+const recView = {
+  key: null, // address of the show the box is for
+  data: null, // { description, cues, timed }, null while loading or when there is none
+  at: -1, // index of the song on the air
+
+  track() {
+    const t = currentStation ? null : currentTrack();
+    return t && t.type === 'recording' ? t : null;
+  },
+
+  song() {
+    const t = this.track();
+    if (!t || !this.data || t.src !== this.key) return null;
+    const c = this.data.cues[this.at];
+    return c && c.title !== t.title ? c : null; // the station's own name for the whole show is no song
+  },
+
+  update() {
+    const t = this.track();
+    const key = t ? t.src : null;
+    if (key === this.key) return;
+    this.key = key;
+    this.data = null;
+    this.at = -1;
+    this.render();
+    if (!t || !api.archiveDetails) return;
+    api.archiveDetails(t.arc, t.src).then((d) => {
+      if (this.key !== key) return; // something else plays by now
+      this.data = d;
+      this.render();
+      this.tick();
+    }).catch((err) => {
+      console.warn('show details', err);
+      if (this.key === key) this.key = null; // asked for again when it is played or shown next
+    });
+  },
+
+  // The play position moved
+  tick() {
+    const d = this.data;
+    if (!d || !d.timed || !this.track()) return;
+    const now = media.currentTime || 0;
+    let at = -1;
+    for (let i = 0; i < d.cues.length && d.cues[i].start <= now; i++) at = i;
+    if (at >= 0 && d.cues[at].end != null && now >= d.cues[at].end) at = -1;
+    if (at === this.at) return;
+    this.at = at;
+    this.mark();
+    updateNowPlaying();
+  },
+
+  mark() {
+    const list = $('#showList');
+    list.querySelectorAll('.on').forEach((li) => li.classList.remove('on'));
+    const li = list.children[this.at];
+    if (!li) return;
+    li.classList.add('on');
+    if (!list.matches(':hover')) list.scrollTop = li.offsetTop - list.clientHeight / 3;
+  },
+
+  render() {
+    const d = this.data;
+    const cues = (d && d.cues) || [];
+    $('#npAbout').textContent = (d && d.description) || '';
+    $('#npAbout').classList.toggle('hidden', !(d && d.description));
+    $('#showBox').classList.toggle('hidden', !cues.length);
+    $('#showNote').classList.toggle('hidden', !d || d.timed);
+    $('#showPill').textContent = String(cues.length);
+    const text = (c) => `<span><span class="un-title">${esc(c.title || c.artist)}</span>${c.title && c.artist ? `<br /><span class="un-artist">${esc(c.artist)}</span>` : ''}</span>`;
+    $('#showList').innerHTML = cues
+      .map((c, i) => d.timed
+        ? `<li><button type="button" data-cue="${i}" title="${esc(T('show.seek'))}"><span class="un-dur">${fmtTime(c.start)}</span>${text(c)}</button></li>`
+        : `<li><span class="show-row"><span class="un-dur">${i + 1}</span>${text(c)}</span></li>`)
+      .join('');
+  },
+
+  bind() {
+    $('#showToggle').addEventListener('click', () => {
+      const fold = !$('#showBox').classList.contains('collapsed');
+      $('#showBox').classList.toggle('collapsed', fold);
+      setSetting('tracklistCollapsed', fold);
+      if (!fold) this.mark();
+    });
+    $('#showList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cue]');
+      const c = b && this.data && this.data.cues[Number(b.dataset.cue)];
+      if (!c || !isFinite(media.duration)) return;
+      media.currentTime = Math.min(c.start, media.duration);
+      updateTime();
+    });
+  }
+};
+
+// ---------------------------------------------------------------------------
 // Rating and reviews (Now Playing): what listeners think of a song from an archive that has
 // votes (Remix64 for Remix.Kwed.Org and Amiga Remix, The Mod Archive, ZX-Art; see
 // src/archives/ratings.js), with links to vote and write a review on the site itself
@@ -6590,6 +6719,7 @@ function updateTime() {
   const hasSrc = hasSource();
   keepVolume();
   prefetchLoose();
+  recView.tick();
   countPlay();
   countRadio();
   setText($('#timeCur'), fmtTime(cur));
@@ -6665,8 +6795,8 @@ function renderNow() {
   const kicker = info.station ? [info.station, info.live].filter(Boolean).join(' · ') : '';
   $('#npKicker').classList.toggle('hidden', !kicker);
   $('#npKickerText').textContent = kicker;
-  $('#npKickerDot').classList.toggle('hidden', media.paused);
-  $('#npAlbum').textContent = info.station ? '' : [info.album, t && t.year].filter(Boolean).join(' · ');
+  $('#npKickerDot').classList.toggle('hidden', media.paused || !!(t && t.type === 'recording')); // a recording is not live
+  $('#npAlbum').textContent = t && t.type === 'recording' ? t.info : info.station ? '' : [info.album, t && t.year].filter(Boolean).join(' · ');
 
   const badge = $('#npBadge');
   const stream = isStreamSource();
@@ -6731,6 +6861,12 @@ function renderNow() {
         [T('tech.output'), viz.ctx ? fmtRate(viz.ctx.sampleRate) : '—'],
         [T('tech.analysis'), T(corsFallback ? 'tech.unavailable' : 'tech.active')]
       ]
+    : t.type === 'recording'
+    ? [
+        [T('tech.length'), t.duration ? fmtTime(t.duration) : '—'],
+        [T('tech.source'), (() => { try { return new URL(t.src).hostname; } catch { return '—'; } })()],
+        [T('tech.output'), viz.ctx ? fmtRate(viz.ctx.sampleRate) : '—']
+      ]
     : [
         [T('tech.sampleRate'), t.sampleRate ? fmtRate(t.sampleRate) : '—'],
         [T('tech.bitDepth'), t.bits ? `${t.bits}-bit` : '—'],
@@ -6786,7 +6922,7 @@ function renderSignalPath() {
   const steps = [];
   steps.push({
     name: T('sp.source'),
-    desc: stream
+    desc: stream || t.type === 'recording'
       ? `${fmt} · ${T('sp.internetStream')}`
       : `${fmt} · ${T(t.channels === 1 ? 'ch.mono' : 'ch.stereo')}`,
     sub: stream ? (currentStation ? currentStation.name : 'HTTP') : [srcRate ? fmtRate(srcRate) : '', t.bits ? `${t.bits}-bit` : ''].filter(Boolean).join(' · ')
@@ -6903,6 +7039,8 @@ function rowHtml(t, i) {
   const dur = t.type === 'stream' ? '<span class="tag live">LIVE</span>' : t.duration ? fmtTime(t.duration) : '–';
   const sub = t.type === 'stream'
     ? t.artist || T('pill.stream')
+    : t.type === 'recording'
+    ? t.info || t.artist
     : t.type === 'remote'
     ? [t.artist, t.info].filter(Boolean).join(' · ')
     : t.type === 'module' || t.type === 'chip'
@@ -14409,6 +14547,7 @@ const archivesView = {
   download(e, signal) {
     const a = this.archive(e.archiveId || this.cur.archiveId || this.sel);
     if (!a) return Promise.resolve({ ok: false, error: '?' });
+    if (e.stream) return Promise.resolve({ ok: true, tracks: [recordingTrack({ ...e, archiveId: a.id })] });
     return api.archiveGet(a.id, { url: e.url, name: e.name, fileName: e.fileName || '' }, signal ? { signal } : undefined);
   },
 
@@ -14448,7 +14587,7 @@ const archivesView = {
       for (const t of tracks) {
         // where it came from: the statistics' source, and how to download it again
         t.arc = archiveId;
-        if (tracks.length === 1) t.remote = { archiveId, url: e.url, fileName: e.fileName || '' };
+        if (tracks.length === 1 && !e.stream) t.remote = { archiveId, url: e.url, fileName: e.fileName || '' };
         // Remix sites know title and artist better than the file name
         if (e.title && tracks.length === 1) t.title = e.title;
         if (e.artist && tracks.length === 1) t.artist = e.artist;
@@ -16148,6 +16287,8 @@ function bindEvents() {
     const s = songNow();
     if (s && s.title) copyText(songText(s));
   });
+  recView.bind();
+  $('#showBox').classList.toggle('collapsed', !!state.settings.tracklistCollapsed);
   $('#rateBox').classList.toggle('collapsed', !!state.settings.ratingCollapsed);
   applyUpNextFold();
   $('#tagBox').classList.toggle('collapsed', !!state.settings.tagsCollapsed);

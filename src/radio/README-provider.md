@@ -37,5 +37,7 @@ module.exports = {
 * `started` / `eta` are unix seconds; `duration` seconds; unknown → `null`. Strings trimmed, HTML entities decoded.
 * `ctx` provides `ctx.fetchJson(url)`, `ctx.fetchText(url)` and `ctx.postJson(url, body)` for APIs that take
   read-only queries as a JSON POST body (UA + 8 s timeout, throw on HTTP error).
+* A documented API with a request limit has a module in `src/services` (`ctx.services.get(id)`), shared with the
+  archive of the same service.
 * Read-only: never call endpoints that vote, request songs, log in or need an API key/account.
 * Prefer HTTPS stream URLs that Chromium plays directly (MP3/AAC/OGG Vorbis/Opus); list the best first.

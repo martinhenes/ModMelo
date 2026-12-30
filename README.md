@@ -29,7 +29,8 @@ small contribution – thank you to everyone who supports the project! ♥
 - **Online playlists**: curated playlists published at [sampl.cz/modmelo/playlist](https://sampl.cz/modmelo/playlist/)
   (Archives → ModMelo playlists). *Open as playlist* loads one at once; each song is downloaded from its archive
   when it plays, and the next one ahead of time
-- **Online archives**: browse and play Modarchive, Modland, Aminet, Scene.org, Amiga Remix, KWED Remix and HVSC.
+- **Online archives**: browse and play Modarchive, Modland, Aminet, Scene.org, Amiga Remix, KWED Remix and HVSC,
+  and the recorded shows of SceneSat and its guest stations (streamed, with seeking).
   Search one archive or several at once (tick them in the search options), optionally **by composer only**:
   music the artist wrote (artist folders and credits), and on the remix sites remixes *of* the artist's tunes,
   not the remixes the artist made of others

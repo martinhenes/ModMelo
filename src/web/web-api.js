@@ -14,6 +14,7 @@ import { allTags } from '../shared/tags.js';
 import createRegistry from '../radio/index.js';
 import { createWebIndexStore } from '../mobile/indexstore-web.js';
 import createArchives from '../archives/index.js';
+import createServices from '../services/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
 
 /* global __MODMELO_VERSION__ */
@@ -325,8 +326,15 @@ const ctx = {
     if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
     return res.json();
   },
+  // Service APIs (src/services): the status and Retry-After too, not only the data
+  fetchApi: async (url, headers) => {
+    const res = await fetch(viaProxy(url), { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(15000) });
+    return { status: res.status, retryAfter: Number(res.headers.get('retry-after')) || 0, data: res.ok ? await res.json() : null };
+  },
+  caches: window.caches,
   indexText: (spec) => indexStore.indexText(spec)
 };
+ctx.services = createServices(ctx);
 const radios = createRegistry(ctx);
 const archives = createArchives(ctx);
 
@@ -436,6 +444,7 @@ window.api = {
   archiveRating: (id, url, opts) => archives.rating(id, url, opts),
   archiveRandom: (id, n) => archives.random(id, n),
   archiveRatable: (id, url) => archives.ratable(id, url),
+  archiveDetails: (id, url) => archives.details(id, url),
   archiveBrowse: (id, path, page) => archives.browse(id, path, page),
   archiveSearch: (id, query, page, opts) => archives.search(id, query, page, opts || {}),
   archiveGet,
