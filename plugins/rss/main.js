@@ -326,7 +326,6 @@
   const toggles = (group) => FEEDS.filter((f) => f.group === group).map((f) => ({ key: `f_${f.id}`, type: 'toggle', label: f.label }));
   const FEED_FIELDS = [{ type: 'heading', label: L('SLAY Radio', 'SLAY Radio') }, ...toggles('slay'), { type: 'heading', label: L('CSDb – the C64 scene', 'CSDb – scéna C64') }, ...toggles('csdb')];
   const TICKER_FIELDS = [
-    { type: 'heading', label: L('The ticker', 'Ticker') },
     { key: 'speed', type: 'range', label: L('Speed', 'Rychlost'), min: 20, max: 160, step: 5, format: (v) => `${v} px/s` },
     { key: 'perFeed', type: 'range', label: L('Items from each feed', 'Položek z každého kanálu'), min: 1, max: 20, step: 1, format: (v) => `${v}` },
     { key: 'days', type: 'range', label: L('No older than', 'Ne starší než'), min: 1, max: 90, step: 1, format: (v) => `${v} d`, hint: L('Items of feeds without dates always show', 'Položky kanálů bez data se ukazují vždy') },
@@ -360,6 +359,11 @@
     const th = host.theme || {};
     const css = document.createElement('style');
     css.textContent = `
+      .rs-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; margin: -14px -16px 12px; padding: 8px 16px 0; background: ${th.bg || '#0d0e12'}; border-bottom: 1px solid ${th.line || '#24272f'}; }
+      .rs-tabs button { flex: 1; padding: 8px 6px 9px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: ${th.text2 || '#a3a8b4'}; font: 600 13px ${th.font || 'system-ui'}; cursor: pointer; }
+      .rs-tabs button[aria-selected=true] { color: ${th.text || '#eceef2'}; border-bottom-color: ${th.accent || '#2f7bff'}; }
+      .rs-box > .rs-h:first-child { margin-top: 0; }
+      .rs-more summary { padding: 8px 0; cursor: pointer; color: ${th.text2 || '#a3a8b4'}; font: 600 13px ${th.font || 'system-ui'}; }
       .rs-box { padding: 4px 0 14px; font: 13px/1.35 ${th.font || 'system-ui'}; color: ${th.text || '#eceef2'}; }
       .rs-h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: ${th.text3 || '#6b7080'}; margin: 14px 0 8px; }
       .rs-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid ${th.line || '#24272f'}; }
@@ -468,22 +472,65 @@
       style(host);
       const T = (en, cs) => host.t(L(en, cs));
       const root = host.root;
-      // (a player that draws them: ModMelo 1.9); first when opened from the full screen
-      const looks = document.createElement('div');
-      looks.style.margin = host.fullscreen ? '0 0 18px' : '18px 0 0';
-      if (host.ticker.fonts) host.ui.form(looks, FULL_FIELDS);
-      if (host.fullscreen) root.appendChild(looks);
+      // three tabs: the feeds, how they look over the full screen (a player that draws that: ModMelo
+      // 1.9; shown first when opened from there), the ticker itself
+      const bar = document.createElement('div');
+      bar.className = 'rs-tabs';
+      bar.setAttribute('role', 'tablist');
+      root.appendChild(bar);
+      const tabs = [];
+      function tab(label) {
+        const page = document.createElement('div');
+        page.setAttribute('role', 'tabpanel');
+        page.setAttribute('aria-label', label);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        b.textContent = label;
+        const t = { b, page };
+        b.onclick = () => openTab(t);
+        b.onkeydown = (e) => {
+          const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+          if (!by) return;
+          e.preventDefault();
+          const to = tabs[(tabs.indexOf(t) + by + tabs.length) % tabs.length];
+          openTab(to);
+          to.b.focus();
+        };
+        bar.appendChild(b);
+        root.appendChild(page);
+        tabs.push(t);
+        return t;
+      }
+      function openTab(t) {
+        for (const x of tabs) {
+          x.page.style.display = x === t ? '' : 'none'; // (a form's own display would win over hidden)
+          x.b.setAttribute('aria-selected', String(x === t));
+          x.b.tabIndex = x === t ? 0 : -1;
+        }
+        window.scrollTo(0, 0);
+      }
+      const sources = tab(T('Sources', 'Zdroje'));
+      const look = host.ticker.fonts ? tab(T('Look', 'Vzhled')) : null;
+      const ticker = tab(T('Ticker', 'Ticker'));
+      if (look) host.ui.form(look.page, FULL_FIELDS);
+      host.ui.form(ticker.page, TICKER_FIELDS);
+      openTab(look && host.fullscreen ? look : sources);
+
       const picker = document.createElement('div');
       picker.className = 'rs-box';
-      root.appendChild(picker);
-      const top = document.createElement('div');
-      root.appendChild(top);
-      host.ui.form(top, FEED_FIELDS);
-
       // your own feeds
       const box = document.createElement('div');
       box.className = 'rs-box';
-      root.appendChild(box);
+      // SLAY Radio's and CSDb's all together, folded: they are among the feeds to pick too
+      const folded = document.createElement('details');
+      folded.className = 'rs-more';
+      const sum = document.createElement('summary');
+      sum.textContent = T('All of SLAY Radio and CSDb', 'Všechny kanály SLAY Radia a CSDb');
+      const top = document.createElement('div');
+      folded.append(sum, top);
+      sources.page.append(picker, box, folded);
+      host.ui.form(top, FEED_FIELDS);
       const h = document.createElement('div');
       h.className = 'rs-h';
       h.textContent = T('Feeds of your own', 'Vlastní kanály');
@@ -689,7 +736,7 @@
           const fresh = items.filter((x) => !x.date || x.date >= Date.now() - days * 86400e3).length;
           if (fresh) return tell(T(`${f.name}: added, new items: ${fresh}.`, `${f.name}: přidáno, nových položek: ${fresh}.`));
           const newest = new Date(Math.max(...items.map((x) => x.date))).toLocaleDateString(host.lang);
-          tell(T(`${f.name}: added, but its newest item is of ${newest}. The ticker shows items no older than ${days} days (set below).`, `${f.name}: přidáno, ale nejnovější položka je z ${newest}. Ticker ukazuje položky ne starší než ${days} dní (nastavení níž).`));
+          tell(T(`${f.name}: added, but its newest item is of ${newest}. The ticker shows items no older than ${days} days (set in the tab Ticker).`, `${f.name}: přidáno, ale nejnovější položka je z ${newest}. Ticker ukazuje položky ne starší než ${days} dní (nastavíš na kartě Ticker).`));
         } catch (err) {
           tell(T(`${f.name}: it could not be read: `, `${f.name}: nedá se načíst: `) + err.message, true);
         }
@@ -702,11 +749,6 @@
       });
       host.onSettings(marks);
       paintPick();
-
-      const bottom = document.createElement('div');
-      root.appendChild(bottom);
-      host.ui.form(bottom, TICKER_FIELDS);
-      if (!host.fullscreen) root.appendChild(looks);
     },
 
     _test: { parse, plain, chosen, fullLook, FEEDS, CATALOG, choices, byUse, search, feedKey }
