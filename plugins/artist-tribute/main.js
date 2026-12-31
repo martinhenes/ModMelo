@@ -583,7 +583,7 @@
       // gusts: each beat sends one from the left, it lifts the strokes and lights them
       for (int i = 0; i < 5; i++) {
         float age = u_e[14 + i];
-        if (age < 3.0) { float x = (p.x + 70.0 * sin(p.y * 0.011 + float(i) * 1.7) + 90.0 - age * 520.0) / 75.0, g = exp(-x * x) * smoothstep(3.0, 1.2, age); wind += g; d += vec2(-7.0, 11.0) * g; }
+        if (age < 3.0) { float x = (p.x + 70.0 * sin(p.y * 0.011 + float(i) * 1.7) + 90.0 - age * 520.0) / 75.0, g = exp(-x * x) * smoothstep(3.0, 1.2, age) * min(1.0, u_alive * 1.4); wind += g; d += vec2(-7.0, 11.0) * g; }
       }
       d *= m.r * smoothstep(-10.0, 70.0, p.x) * smoothstep(1085.0, 1040.0, p.x);
       // the flame of the cypress: still at its foot, wild at the top
@@ -955,7 +955,7 @@
       now.bass += (music.bass - now.bass) * near(music.bass > now.bass ? 30 : 8);
       now.mid += (music.mid - now.mid) * near(music.mid > now.mid ? 25 : 8);
       now.warm += (music.level - now.warm) * near(6);
-      pan += dt * 0.11 * (1 - still * 0.8);
+      pan += dt * 0.11 * (1 - still * 0.8) * Math.min(1, now.R * 1.5); // with no reaction the painting hangs still
       if (old && (fade += dt / 1.1) >= 1) { fade = 1; old = null; }
       cur.step(dt, now);
       if (old) old.step(dt, now);
