@@ -1220,11 +1220,13 @@ I18N.add('sv', {
   'home.title': "Vad vill du höra?",
   'home.searchPh': "Ett spel, en låt eller en artist",
   'home.search': "Sök",
-  'home.try': "Prova:",
   'home.random': "Överraska mig",
-  'home.randomText': "Slumpvalda låtar från spel och demoscenen, hämtade från arkiv på nätet.",
-  'home.randomBtn': "Spela slumpvalda låtar",
+  'home.randomText': "Slumpvalda låtar från spel och demoscenen",
   'home.mine': "Min musik",
-  'home.mineText': "Spela musik som du har på den här enheten.",
-  'home.results': "Sökresultat"
+  'home.mineText': "Filer eller en mapp från den här enheten",
+  'home.results': "Sökresultat",
+  'offer.title': "Vill du prova den enkla vyn?",
+  'offer.text': "Större text och bara det du behöver för att lyssna. Din musik finns kvar och du kan när som helst byta tillbaka längst ner i menyn.",
+  'offer.yes': "Prova",
+  'offer.no': "Behåll den nuvarande"
 });

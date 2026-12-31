@@ -184,25 +184,20 @@
           <div>
             <h1><span data-i18n="home.title">What would you like to hear?</span></h1>
             <form class="home-search" id="homeSearch">
-              <input type="search" id="homeQuery" autocomplete="off" spellcheck="false" placeholder="A game, a song or an artist" data-i18n-placeholder="home.searchPh" />
-              <button type="submit" class="btn primary"><svg><use href="#i-search"/></svg><span data-i18n="home.search">Search</span></button>
+              <input type="search" id="homeQuery" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="A game, a song or an artist" data-i18n-placeholder="home.searchPh" />
+              <button type="submit" class="icon-btn" title="Search" data-i18n-title="home.search"><svg><use href="#i-search"/></svg></button>
             </form>
-            <div class="home-try"><span data-i18n="home.try">Try:</span><div id="homeTry"></div></div>
+            <div class="home-try" id="homeTry"></div>
           </div>
           <div class="home-cards">
-            <div class="card home-card">
-              <h2><span data-i18n="home.random">Surprise me</span></h2>
-              <p><span data-i18n="home.randomText">Random songs from games and the demoscene, picked from online archives.</span></p>
-              <div class="btn-row"><button type="button" class="btn primary ar-dice-all" id="homeRandom" data-dice="all"><svg><use href="#i-dice"/></svg><span data-i18n="home.randomBtn">Play random songs</span></button></div>
-            </div>
-            <div class="card home-card">
-              <h2><span data-i18n="home.mine">My music</span></h2>
-              <p><span data-i18n="home.mineText">Play music you have on this device.</span></p>
-              <div class="btn-row">
-                <button type="button" class="btn" id="homeFiles"><svg><use href="#i-file"/></svg><span data-i18n="btn.files">Files</span></button>
-                <button type="button" class="btn" id="homeFolder"><svg><use href="#i-folder"/></svg><span data-i18n="btn.folder">Folder</span></button>
-              </div>
-            </div>
+            <button type="button" class="home-card primary ar-dice-all" id="homeRandom" data-dice="all">
+              <svg><use href="#i-dice"/></svg>
+              <span><b data-i18n="home.random">Surprise me</b><small data-i18n="home.randomText">Random songs from games and the demoscene</small></span>
+            </button>
+            <button type="button" class="home-card" id="homeMine" aria-haspopup="menu">
+              <svg><use href="#i-folder"/></svg>
+              <span><b data-i18n="home.mine">My music</b><small data-i18n="home.mineText">Files or a folder from this device</small></span>
+            </button>
           </div>
           <div>
             <div class="home-head"><h2><span data-i18n="nav.radio">Radio</span></h2><button type="button" class="link-btn" data-view-link="radio"><span data-i18n="btn.all">All</span></button></div>
@@ -1025,6 +1020,16 @@
     <div class="acc-list" id="accessList"></div>
     <div class="dialog-actions">
       <button type="button" class="btn primary" id="accessDone"><span data-i18n="acc.done">Done</span></button>
+    </div>
+  </dialog>
+
+  <!-- Phones, once after an update from a version without the simple view (offer in simple.js) -->
+  <dialog id="simpleDialog" aria-labelledby="simpleDialogTitle">
+    <h2 id="simpleDialogTitle"><span data-i18n="offer.title">Try the simple view?</span></h2>
+    <p><span data-i18n="offer.text">Larger text and only what you need to listen. Your music stays, and you can switch back any time at the bottom of the menu.</span></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="simpleNo"><span data-i18n="offer.no">Keep this one</span></button>
+      <button type="button" class="btn primary" id="simpleYes" autofocus><span data-i18n="offer.yes">Try it</span></button>
     </div>
   </dialog>
 

@@ -1217,11 +1217,13 @@ I18N.add('pt', {
   'home.title': "O que quer ouvir?",
   'home.searchPh': "Um jogo, uma música ou um artista",
   'home.search': "Procurar",
-  'home.try': "Experimente:",
   'home.random': "Surpreenda-me",
-  'home.randomText': "Músicas ao acaso de jogos e da demoscene, escolhidas em arquivos online.",
-  'home.randomBtn': "Tocar músicas ao acaso",
+  'home.randomText': "Músicas ao acaso de jogos e da demoscene",
   'home.mine': "A minha música",
-  'home.mineText': "Ouça a música que tem neste dispositivo.",
-  'home.results': "Resultados da pesquisa"
+  'home.mineText': "Ficheiros ou uma pasta deste dispositivo",
+  'home.results': "Resultados da pesquisa",
+  'offer.title': "Quer experimentar a vista simples?",
+  'offer.text': "Texto maior e apenas o necessário para ouvir. A sua música mantém-se e pode voltar atrás quando quiser, no fundo do menu.",
+  'offer.yes': "Experimentar",
+  'offer.no': "Manter a atual"
 });

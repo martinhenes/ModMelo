@@ -1199,11 +1199,13 @@ I18N.add('fr', {
   'home.title': "Que voulez-vous écouter ?",
   'home.searchPh': "Un jeu, un morceau ou un artiste",
   'home.search': "Rechercher",
-  'home.try': "Essayez :",
   'home.random': "Surprenez-moi",
-  'home.randomText': "Des morceaux au hasard, issus de jeux et de la demoscene, choisis dans les archives en ligne.",
-  'home.randomBtn': "Lire des morceaux au hasard",
+  'home.randomText': "Des morceaux de jeux et de la demoscene, au hasard",
   'home.mine': "Ma musique",
-  'home.mineText': "Écoutez la musique présente sur cet appareil.",
-  'home.results': "Résultats de la recherche"
+  'home.mineText': "Des fichiers ou un dossier de cet appareil",
+  'home.results': "Résultats de la recherche",
+  'offer.title': "Essayer l’affichage simple ?",
+  'offer.text': "Un texte plus grand et seulement l’essentiel pour écouter. Votre musique est conservée et vous pouvez revenir en arrière à tout moment, en bas du menu.",
+  'offer.yes': "Essayer",
+  'offer.no': "Garder l’actuel"
 });

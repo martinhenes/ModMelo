@@ -14,12 +14,17 @@
 
 const SIMPLE_VIEWS = ['home', 'now', 'radio', 'playlist', 'settings'];
 // Searches to start with: well-known names every larger archive has something of
-const SIMPLE_TRY = ['Turrican', 'Commando', 'Lotus', 'Monkey Island', 'Axel F'];
+const SIMPLE_TRY = ['Turrican', 'Commando', 'Monkey Island'];
 const SIMPLE_RADIOS = 6;
 
 const simpleMode = {
   get on() {
     return state.settings.uiMode === 'simple';
+  },
+
+  // fingers: the phone apps, and the web player on a touch screen
+  get touch() {
+    return !!api.mobile || matchMedia('(pointer: coarse)').matches;
   },
 
   // the screen a view is shown as: one the other mode does not have becomes the nearest it has
@@ -40,6 +45,7 @@ const simpleMode = {
   set(on) {
     if (on === this.on) return;
     state.settings.uiMode = on ? 'simple' : 'advanced';
+    state.settings.simpleOffer = false; // found it without being asked
     // a tab of Settings the simple view does not have
     if (on && $('#settingsTabs .tab.active.adv')) $('#settingsTabs .tab[data-tab="general"]').click();
     applySettings();
@@ -49,14 +55,27 @@ const simpleMode = {
     if (enginePop.open) enginePop.close();
     // the same screen where both have it (of the archives only a search)
     showView(on && state.view === 'archives' && !archivesView.cur.query ? 'home' : state.view);
+    this.save();
+  },
+
+  // at once: remembered even when the player is closed right away
+  save() {
     scheduleSave();
-    if (!saveBlocked) api.saveState(stateSnapshot()); // at once: remembered even when the player is closed right away
+    if (!saveBlocked) api.saveState(stateSnapshot());
+  },
+
+  // once, for who had ModMelo before the simple view came; closing it in any way is an answer
+  offer() {
+    if (!state.settings.simpleOffer || this.on || !this.touch) return;
+    $('#simpleDialog').showModal();
   },
 
   // from applySettings
   apply() {
     const on = this.on;
     document.body.classList.toggle('simple', on);
+    // larger text and buttons for fingers (the end of simple.css)
+    document.body.classList.toggle('touch', on && this.touch);
     $('#btnUiMode').setAttribute('aria-checked', String(!on));
     $$('#uiModeSeg button').forEach((b) => {
       const mine = (b.dataset.mode === 'simple') === on;
@@ -69,6 +88,18 @@ const simpleMode = {
     $('#btnUiMode').addEventListener('click', () => this.set(!this.on));
     $$('#uiModeSeg button').forEach((b) => b.addEventListener('click', () => this.set(b.dataset.mode === 'simple')));
 
+    const dlg = $('#simpleDialog');
+    $('#simpleNo').addEventListener('click', () => dlg.close());
+    $('#simpleYes').addEventListener('click', () => {
+      this.set(true);
+      showView('home');
+      dlg.close();
+    });
+    dlg.addEventListener('close', () => {
+      state.settings.simpleOffer = false;
+      this.save();
+    });
+
     $('#homeSearch').addEventListener('submit', (e) => {
       e.preventDefault();
       this.search($('#homeQuery').value);
@@ -79,8 +110,13 @@ const simpleMode = {
       if (b) this.search(b.textContent);
     });
     $('#homeRandom').addEventListener('click', () => this.random());
-    $('#homeFiles').addEventListener('click', () => this.add(() => api.openFiles()));
-    $('#homeFolder').addEventListener('click', () => this.add(() => api.openFolder()));
+    $('#homeMine').addEventListener('click', (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      songMenu.render([
+        { label: T('btn.files'), run: () => this.add(() => api.openFiles()) },
+        { label: T('btn.folder'), run: () => this.add(() => api.openFolder()) }
+      ], r.left, r.bottom + 4);
+    });
     $('#homeRadios').addEventListener('click', (e) => {
       const b = e.target.closest('[data-radio]');
       if (b) toggleRadioFromList(b.dataset.radio);

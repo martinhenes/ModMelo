@@ -1217,11 +1217,13 @@ I18N.add('it', {
   'home.title': "Cosa vuoi ascoltare?",
   'home.searchPh': "Un gioco, un brano o un artista",
   'home.search': "Cerca",
-  'home.try': "Prova:",
   'home.random': "Sorprendimi",
-  'home.randomText': "Brani casuali dai giochi e dalla demoscene, scelti dagli archivi online.",
-  'home.randomBtn': "Riproduci brani casuali",
+  'home.randomText': "Brani casuali dai giochi e dalla demoscene",
   'home.mine': "La mia musica",
-  'home.mineText': "Riproduci la musica che hai su questo dispositivo.",
-  'home.results': "Risultati della ricerca"
+  'home.mineText': "File o una cartella di questo dispositivo",
+  'home.results': "Risultati della ricerca",
+  'offer.title': "Vuoi provare la vista semplice?",
+  'offer.text': "Testo più grande e solo ciò che serve per ascoltare. La tua musica resta e puoi tornare indietro quando vuoi, in fondo al menu.",
+  'offer.yes': "Prova",
+  'offer.no': "Mantieni questa"
 });

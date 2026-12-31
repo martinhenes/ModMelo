@@ -1217,11 +1217,13 @@ I18N.add('pl', {
   'home.title': "Czego chcesz posłuchać?",
   'home.searchPh': "Gra, utwór lub wykonawca",
   'home.search': "Szukaj",
-  'home.try': "Spróbuj:",
   'home.random': "Zaskocz mnie",
-  'home.randomText': "Losowe utwory z gier i demosceny, wybrane z archiwów online.",
-  'home.randomBtn': "Odtwórz losowe utwory",
+  'home.randomText': "Losowe utwory z gier i demosceny",
   'home.mine': "Moja muzyka",
-  'home.mineText': "Odtwarzaj muzykę, którą masz na tym urządzeniu.",
-  'home.results': "Wyniki wyszukiwania"
+  'home.mineText': "Pliki lub folder z tego urządzenia",
+  'home.results': "Wyniki wyszukiwania",
+  'offer.title': "Wypróbować prosty widok?",
+  'offer.text': "Większy tekst i tylko to, co potrzebne do słuchania. Twoja muzyka zostanie, a wrócić możesz w każdej chwili na dole menu.",
+  'offer.yes': "Wypróbuj",
+  'offer.no': "Zostaw obecny"
 });

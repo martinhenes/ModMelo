@@ -1199,11 +1199,13 @@ I18N.add('de', {
   'home.title': "Was möchten Sie hören?",
   'home.searchPh': "Ein Spiel, ein Titel oder ein Künstler",
   'home.search': "Suchen",
-  'home.try': "Zum Beispiel:",
   'home.random': "Überrasch mich",
-  'home.randomText': "Zufällige Titel aus Spielen und der Demoszene, aus Online-Archiven ausgewählt.",
-  'home.randomBtn': "Zufällige Titel abspielen",
+  'home.randomText': "Zufällige Titel aus Spielen und der Demoszene",
   'home.mine': "Meine Musik",
-  'home.mineText': "Musik abspielen, die auf diesem Gerät liegt.",
-  'home.results': "Suchergebnisse"
+  'home.mineText': "Dateien oder ein Ordner von diesem Gerät",
+  'home.results': "Suchergebnisse",
+  'offer.title': "Einfache Ansicht ausprobieren?",
+  'offer.text': "Größere Schrift und nur das, was Sie zum Hören brauchen. Ihre Musik bleibt erhalten, und unten im Menü können Sie jederzeit zurückwechseln.",
+  'offer.yes': "Ausprobieren",
+  'offer.no': "Aktuelle behalten"
 });

@@ -1220,11 +1220,13 @@ I18N.add('da', {
   'home.title': "Hvad vil du høre?",
   'home.searchPh': "Et spil, et nummer eller en kunstner",
   'home.search': "Søg",
-  'home.try': "Prøv:",
   'home.random': "Overrask mig",
-  'home.randomText': "Tilfældige numre fra spil og demoscenen, hentet fra arkiver på nettet.",
-  'home.randomBtn': "Afspil tilfældige numre",
+  'home.randomText': "Tilfældige numre fra spil og demoscenen",
   'home.mine': "Min musik",
-  'home.mineText': "Afspil musik, du har på denne enhed.",
-  'home.results': "Søgeresultater"
+  'home.mineText': "Filer eller en mappe fra denne enhed",
+  'home.results': "Søgeresultater",
+  'offer.title': "Vil du prøve den enkle visning?",
+  'offer.text': "Større tekst og kun det, du skal bruge for at lytte. Din musik bliver, og du kan altid skifte tilbage nederst i menuen.",
+  'offer.yes': "Prøv den",
+  'offer.no': "Behold den nuværende"
 });

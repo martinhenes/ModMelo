@@ -1220,11 +1220,13 @@ I18N.add('nb', {
   'home.title': "Hva vil du høre?",
   'home.searchPh': "Et spill, en låt eller en artist",
   'home.search': "Søk",
-  'home.try': "Prøv:",
   'home.random': "Overrask meg",
-  'home.randomText': "Tilfeldige låter fra spill og demoscenen, hentet fra arkiver på nettet.",
-  'home.randomBtn': "Spill tilfeldige låter",
+  'home.randomText': "Tilfeldige låter fra spill og demoscenen",
   'home.mine': "Min musikk",
-  'home.mineText': "Spill musikk du har på denne enheten.",
-  'home.results': "Søkeresultater"
+  'home.mineText': "Filer eller en mappe fra denne enheten",
+  'home.results': "Søkeresultater",
+  'offer.title': "Vil du prøve den enkle visningen?",
+  'offer.text': "Større tekst og bare det du trenger for å lytte. Musikken din blir værende, og du kan når som helst bytte tilbake nederst i menyen.",
+  'offer.yes': "Prøv den",
+  'offer.no': "Behold den nåværende"
 });

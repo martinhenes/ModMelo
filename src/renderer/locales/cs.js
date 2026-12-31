@@ -1202,11 +1202,13 @@ I18N.add('cs', {
   'home.title': "Co si chcete poslechnout?",
   'home.searchPh': "Hra, skladba nebo autor",
   'home.search': "Hledat",
-  'home.try': "Zkuste:",
   'home.random': "Překvap mě",
-  'home.randomText': "Náhodné skladby z her a demoscény, vybrané z online archivů.",
-  'home.randomBtn': "Pustit náhodné skladby",
+  'home.randomText': "Náhodné skladby z her a demoscény",
   'home.mine': "Moje hudba",
-  'home.mineText': "Přehrajte si hudbu, kterou máte v tomto zařízení.",
-  'home.results': "Výsledky hledání"
+  'home.mineText': "Soubory nebo složka z tohoto zařízení",
+  'home.results': "Výsledky hledání",
+  'offer.title': "Vyzkoušet jednoduché zobrazení?",
+  'offer.text': "Větší písmo a jen to, co je potřeba k poslechu. Vaše hudba zůstane a zpátky můžete kdykoli přepnout dole v nabídce.",
+  'offer.yes': "Vyzkoušet",
+  'offer.no': "Nechat současné"
 });

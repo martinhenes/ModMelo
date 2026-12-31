@@ -109,6 +109,7 @@ const state = {
     autoSubsong: true,
     sidebar: 'auto', // auto | rail | full
     uiMode: 'simple', // simple | advanced (simple.js); state saved before it came: advanced (loadState). This device only, not synced
+    simpleOffer: false, // who came from a version without the simple view: offer it once on a touch screen (simple.js)
     lang: 'en'
   }
 };
@@ -1132,7 +1133,10 @@ async function loadState() {
   if (VIEW_ORDER.includes(s.view)) state.view = s.view;
   if (s.settings && typeof s.settings === 'object') Object.assign(state.settings, s.settings);
   // who had ModMelo before the simple view keeps the one they know
-  if (!s.settings || !s.settings.uiMode) state.settings.uiMode = 'advanced';
+  if (!s.settings || !s.settings.uiMode) {
+    state.settings.uiMode = 'advanced';
+    state.settings.simpleOffer = true;
+  }
   // Re-read technical info for tracks saved by older versions
   for (const t of state.playlist) {
     if (isFileTrack(t) && t.metaLoaded && t.metaVersion !== META_VERSION) t.metaLoaded = false;
@@ -17092,6 +17096,7 @@ async function init() {
   if (api.sandboxed && Array.isArray(ask) && ask.length) accessDlg.show(ask);
   playSongParam();
   xmas.init();
+  simpleMode.offer();
 }
 
 init();

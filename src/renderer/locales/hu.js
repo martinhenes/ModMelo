@@ -1217,11 +1217,13 @@ I18N.add('hu', {
   'home.title': "Mit szeretnél hallgatni?",
   'home.searchPh': "Játék, szám vagy előadó",
   'home.search': "Keresés",
-  'home.try': "Próbáld ki:",
   'home.random': "Lepj meg",
-  'home.randomText': "Véletlenszerű számok játékokból és a demoscene-ből, online archívumokból válogatva.",
-  'home.randomBtn': "Véletlenszerű számok lejátszása",
+  'home.randomText': "Véletlenszerű számok játékokból és a demoscene-ből",
   'home.mine': "Saját zene",
-  'home.mineText': "Játszd le az ezen az eszközön lévő zenéidet.",
-  'home.results': "Keresési találatok"
+  'home.mineText': "Fájlok vagy egy mappa erről az eszközről",
+  'home.results': "Keresési találatok",
+  'offer.title': "Kipróbálod az egyszerű nézetet?",
+  'offer.text': "Nagyobb betűk, és csak az, ami a zenehallgatáshoz kell. A zenéid megmaradnak, és a menü alján bármikor visszaválthatsz.",
+  'offer.yes': "Kipróbálom",
+  'offer.no': "Marad a mostani"
 });

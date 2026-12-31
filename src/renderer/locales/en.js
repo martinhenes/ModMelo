@@ -1221,11 +1221,13 @@ I18N.add('en', {
   'home.title': "What would you like to hear?",
   'home.searchPh': "A game, a song or an artist",
   'home.search': "Search",
-  'home.try': "Try:",
   'home.random': "Surprise me",
-  'home.randomText': "Random songs from games and the demoscene, picked from online archives.",
-  'home.randomBtn': "Play random songs",
+  'home.randomText': "Random songs from games and the demoscene",
   'home.mine': "My music",
-  'home.mineText': "Play music you have on this device.",
-  'home.results': "Search results"
+  'home.mineText': "Files or a folder from this device",
+  'home.results': "Search results",
+  'offer.title': "Try the simple view?",
+  'offer.text': "Larger text and only what you need to listen. Your music stays, and you can switch back any time at the bottom of the menu.",
+  'offer.yes': "Try it",
+  'offer.no': "Keep this one"
 });
