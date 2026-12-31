@@ -215,7 +215,11 @@ html.ext-theme body .switch span {
   border: 2px solid;
   border-color: var(--wb-dark) var(--wb-light) var(--wb-light) var(--wb-dark);
 }
+/* the knob inside the 2 px frame (34×18 px): 1 px from it on every side, on and off */
 html.ext-theme body .switch span::after {
+  box-sizing: border-box;
+  top: 1px;
+  left: 1px;
   background: var(--wb-grey) !important;
   border: 2px solid;
   border-color: var(--wb-light) var(--wb-dark) var(--wb-dark) var(--wb-light);
