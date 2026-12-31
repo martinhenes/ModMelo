@@ -36,7 +36,8 @@ module.exports = {
     const html = await ctx.fetchText(url);
     const entries = [];
     // One row per remix: the date it was published ("2026-12-06"), then the link
-    for (const row of html.split(/<tr class="remix"/).slice(1)) {
+    // (phones get another layout: a <div class="remix row …"> instead of the table's row)
+    for (const row of html.split(/<(?:tr|div) class="remix[ "]/).slice(1)) {
       const m = /<a href="(\/listen\/[^"]+)" class="surfer"([^>]*)>/.exec(row);
       if (!m) continue;
       const date = /class="scroll-target"><\/a>\s*(\d{4})-(\d{2})-(\d{2})/.exec(row);
