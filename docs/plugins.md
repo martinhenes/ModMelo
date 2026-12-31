@@ -399,9 +399,11 @@ Output plugins need a part of the API of their own.
   one for the game, and the search words, kept per game.
 - `rss` (RSS Ticker): a plugin of the type other (API 6) with a ticker of RSS and Atom feeds:
   SLAY Radio's news, coming live shows and show archive, and CSDb's scene news, latest releases
-  (feedburner) and additions, upcoming events, forum and comments, each a toggle, and feeds of the
-  user's own. `parse` reads RSS (`item`) and Atom (`entry`), titles as text (entities read twice,
-  as CSDb escapes them twice); an address that is a web page gives the feeds it names
+  (feedburner) and additions, upcoming events, forum and comments, each a toggle, retro
+  gaming feeds to pick (`CATALOG`; one picked is kept in `own`, as the user's own feeds), and feeds
+  of the user's own. The picker puts the most used feeds first (`used`: one for each day a feed gave
+  headlines and for each pick) and finds the nearest names while typing, typos too (`search`).
+  `parse` reads RSS (`item`) and Atom (`entry`), titles as text (entities read twice, as CSDb escapes them twice); an address that is a web page gives the feeds it names
   (`<link rel="alternate">`, else links that look like feeds), offered to add. Each feed's newest
   items no older than the set days (items without a date always), then the feeds take turns; read
   again every 5–60 minutes, a feed that fails keeps its last items. Over the full screen its looks

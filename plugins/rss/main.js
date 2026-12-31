@@ -2,7 +2,8 @@
    ModMelo plugin: RSS Ticker
    Headlines of RSS and Atom feeds running in the player's top bar, and at the top of the screen
    over a full-screen visualization: the news and the live shows of SLAY Radio, the scene news,
-   releases and events of CSDb, and feeds of your own. The items of the feeds take turns; a click
+   releases and events of CSDb, retro gaming sites to pick from a list (CATALOG), and feeds of your
+   own. The items of the feeds take turns; a click
    on one opens it. A plugin of the type "other" (API 6): it runs in the background while it is
    on (run), the player fetches the feeds for it (host.fetch, as the sites allow no other pages)
    and shows the ticker (host.ticker). Over a full-screen visualization the player can draw it as
@@ -26,9 +27,74 @@
     { id: 'csdbComments', group: 'csdb', tag: 'CSDb Comment', label: L('Latest user comments', 'Nejnovější komentáře'), url: 'https://csdb.dk/rss/latestcomments.php', on: false }
   ];
 
+  // Retro gaming sites, podcasts and blogs to pick from (after Feedspot's list of retro gaming
+  // feeds; each one read and checked on 2026-12-31): its name, its address, words it is found by
+  // too, and the year of its last item when that was before 2026. One picked goes to `own`.
+  const CATALOG = [
+    ['Retronauts', 'https://retronauts.com/feed', 'podcast'],
+    ['Retro Gaming Magazine', 'https://feeds.feedburner.com/RetroGamingMagazine', 'news', 2022],
+    ['Old School Gamer Magazine', 'https://www.oldschoolgamermagazine.com/feed/', 'news'],
+    ['Racketboy', 'https://feeds.feedburner.com/RetrogamingWithRacketboy', 'retrogaming with', 2023],
+    ['Vintage Computing and Gaming', 'https://www.vintagecomputing.com/index.php/feed', 'computers'],
+    ['Armchair Arcade', 'https://armchairarcade.com/feed/', ''],
+    ['Indie Retro News', 'https://www.indieretronews.com/feeds/posts/default?alt=rss', 'amiga c64 spectrum homebrew'],
+    ['Blast Processing!', 'https://www.blast-processing.com/feeds/posts/default', 'sega', 2024],
+    ['Retromash', 'https://retromash.com/blog/feed/', 'blog'],
+    ['RF Generation', 'https://www.rfgeneration.com/news/blog.rss', 'news collecting'],
+    ['Retro Dodo', 'https://retrododo.com/feed/', 'news handheld'],
+    ['The Retro Hour', 'https://theretrohour.com/feed/', 'podcast'],
+    ['Arcade Attack', 'https://www.arcadeattack.co.uk/feed/', 'podcast interviews'],
+    ['Pixelated Audio', 'https://pixelatedaudio.com/feed/', 'podcast game music vgm'],
+    ['Retro Gaming Discussion Show', 'https://retrogamingdailyshow.libsyn.com/rss', 'podcast'],
+    ['Retro Game Corps', 'https://retrogamecorps.com/feed/', 'handheld emulation', 2025],
+    ['Retrolize', 'https://retrolize.co.uk/blogs/retro-blog.atom', 'handheld emulation'],
+    ['The Arcade Blogger', 'https://arcadeblogger.com/feed/', 'coin-op atari'],
+    ['Classic Game Fest', 'https://classicgamefest.com/feed/', 'event'],
+    ['The Dreamcast Junkyard', 'https://www.thedreamcastjunkyard.co.uk/feeds/posts/default', 'sega'],
+    ['Famicomblog', 'https://famicomblog.blogspot.com/feeds/posts/default?alt=rss', 'nintendo nes', 2021],
+    ['Commodore 64 blog', 'https://c64blog.wordpress.com/feed/', 'c64', 2021],
+    ['The Year of Retro Gaming', 'https://retro2011.blogspot.com/feeds/posts/default?alt=rss', '2011 project', 2021],
+    ['RetroGame Man', 'https://retrogameman.com/feed/', 'reviews', 2021],
+    ['Juicy Game Reviews', 'https://www.juicygamereviews.com/retro-game-reviews/feed', 'retro'],
+    ['Old School Game Blog', 'https://oldschoolgameblog.com/feed/', 'amiga'],
+    ['The Retro Gamer', 'https://iplayoldgames.wordpress.com/feed/', 'i play old games', 2019],
+    ['MyGamerXP', 'https://www.mygamerxp.com/feed/', '', 2019],
+    ["It's a Pixel THING", 'https://feeds.feedburner.com/PixelThing', 'blog'],
+    ['Classic-Games.net', 'https://www.classic-games.net/feed/', 'reviews'],
+    ['GamesNostalgia', 'https://gamesnostalgia.com/rss2.xml', 'dos amiga abandonware'],
+    ['Retro Garden', 'https://www.retrogarden.co.uk/feed/', 'news', 2025],
+    ['Retro Games Collector', 'https://www.retrogamescollector.com/feed/', 'collecting', 2025],
+    ['Retro Megabit', 'https://retromegabit.com/feed/', 'collecting'],
+    ['Retro Gaming Collector', 'https://retrogamingcollector.blogspot.in/feeds/posts/default', 'collecting', 2020],
+    ['Retro Treasures', 'https://retro-treasures.blogspot.com/feeds/posts/default?alt=rss', 'big box collecting', 2018],
+    ['Retro Video Gaming', 'https://retro-video-gaming.com/feed/', '', 2018],
+    ['Retro32', 'https://www.retro32.com/feed', 'amiga'],
+    ['Retro Gaming of Denver', 'https://retrogamingofdenver.com/blogs/news.atom', 'shop'],
+    ['Stone Age Gamer', 'https://stoneagegamer.com/blog/feed?limit=10', 'shop flash cart'],
+    ['Insert-Disk', 'https://insert-disk.com/feed/', 'amiga atari', 2021],
+    ['Retronator', 'https://www.retronator.com/rss', 'pixel art'],
+    ['Retronuke', 'https://retronuke.com/feed/', 'reviews', 2018],
+    ['Indie Gamer Chick', 'https://indiegamerchick.com/feed/', 'reviews'],
+    ['AUSRETROGAMER', 'https://feeds.feedburner.com/ausretrogamer/usYt', 'australia', 2025],
+    ['A Certain Kind of Gamer', 'https://acertainkindofgamer.com/feed/', ''],
+    ['Retro Sales', 'https://retrosales.com.au/blogs/retro-gaming-news.atom', 'australia shop'],
+    ['FRGCB', 'https://frgcb.blogspot.com/feeds/posts/default?alt=rss', 'finnish retro game comparison blog c64 spectrum amiga'],
+    ['Recycled Thoughts', 'https://magisterrex.wordpress.com/feed/', 'from a retro gamer magisterrex'],
+    ['Retro Gamer Randomness', 'https://www.retrogamerrandomness.com/feeds/posts/default?alt=rss', ''],
+    ['Retro Game SuperHyper', 'https://retrogamesuperhyper.com/feed/', ''],
+    ['1UP Retro', 'https://1upretro.com/feed/', 'nes blog', 2017],
+    ["Aurabolt's Game Blog", 'https://auraboltsgameblog.wordpress.com/feed/', ''],
+    ['Dave Gladow', 'https://davegladow.com/feed/', 'blog'],
+    ['Just Another Video Game Blog', 'https://justanothervideogameblogblog.wordpress.com/feed/', '', 2024],
+    ['Retro Arcadia', 'https://retroarcadia.blog/feed/', 'blog'],
+    ['My Retro Game Hub', 'https://myretrogamehub.com/feed/', 'modification hardware']
+  ].map(([name, url, words, last]) => ({ name, url, words, last: last || 0 }));
+
   const DEFAULTS = Object.assign(
     {
       own: [], // [{ url, name }]
+      used: {}, // how much each feed is used, by feedKey: a day in the ticker or a pick is one
+      usedDay: '', // the last day counted
       perFeed: 6,
       days: 14,
       refresh: 15,
@@ -71,10 +137,16 @@
   };
 
   // { items: [{ title, url, date }], title, feeds: [{ title, url }] (a page that names feeds) }
-  function parse(text, base) {
+  function parse(text, base, cut) {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
     const out = { items: [], title: '', feeds: [] };
-    if (!doc.getElementsByTagName('parsererror').length) {
+    const broken = doc.getElementsByTagName('parsererror').length;
+    // the player gives the first 2 MB of a text: a longer feed is read up to its last whole item
+    if (broken && !cut && text.length >= 2e6) {
+      const end = text.lastIndexOf('</item>');
+      if (end > 0 && /<rss[\s>]/.test(text.slice(0, 2000))) return parse(`${text.slice(0, end)}</item></channel></rss>`, base, true);
+    }
+    if (!broken) {
       const ch = first(doc, ['channel', 'feed']);
       if (ch) {
         const t = Array.from(ch.children).find((c) => c.localName === 'title');
@@ -131,6 +203,89 @@
       return u;
     }
   };
+
+  // the same feed whether written with http or https, www. or a slash at its end
+  const feedKey = (u) => String(u || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').toLowerCase();
+
+  // ------------------------------------------------------------------ the feeds to pick, and the search
+  // all of them: the catalog, SLAY Radio's and CSDb's, the user's own (o: the settings)
+  function choices(o, t) {
+    const out = [];
+    const have = new Set();
+    const put = (f) => {
+      const key = feedKey(f.url);
+      if (key && !have.has(key)) out.push(Object.assign({ key, words: '', last: 0 }, f));
+      have.add(key);
+    };
+    CATALOG.forEach(put);
+    for (const f of FEEDS) put({ url: f.url, name: `${f.group === 'slay' ? 'SLAY Radio' : 'CSDb'} – ${t(f.label)}`, words: f.tag, set: `f_${f.id}` });
+    for (const x of Array.isArray(o.own) ? o.own : []) if (x && x.url) put({ url: x.url, name: x.name || hostOf(x.url) });
+    return out;
+  }
+  const uses = (o, f) => Number((o.used || {})[f.key]) || 0;
+
+  // the most used first, then those that still write, in the order of the list
+  const byUse = (list, o) => list.map((f, i) => ({ f, i, n: uses(o, f) })).sort((a, b) => b.n - a.n || (a.f.last ? 1 : 0) - (b.f.last ? 1 : 0) || a.i - b.i).map((x) => x.f);
+
+  const fold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  // how many letters to change, add, leave out or swap to get from a to the start of b
+  function typos(a, b) {
+    let two = [], one = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      for (let j = 1; j <= b.length; j++) {
+        row[j] = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], two[j - 2] + 1);
+      }
+      two = one;
+      one = row;
+    }
+    return Math.min(...one);
+  }
+
+  // how well a word that was typed fits a word of a feed, 0..1
+  function fits(q, w) {
+    if (w === q) return 1;
+    if (w.startsWith(q)) return 0.9;
+    if (q.length > 2 && w.includes(q)) return 0.7;
+    const may = q.length < 4 ? 0 : q.length < 7 ? 1 : 2;
+    const d = may ? typos(q, w) : 9;
+    return d <= may ? 0.6 - 0.1 * d : 0;
+  }
+
+  // the feeds nearest to what was typed, the best first (list: in the order of byUse)
+  function search(list, text) {
+    const q = fold(text);
+    if (!q) return list;
+    const words = q.split(' ');
+    const whole = q.replace(/ /g, '');
+    const pairs = (x) => new Set(Array.from({ length: Math.max(0, x.length - 1) }, (_, i) => x.slice(i, i + 2)));
+    const qp = pairs(whole);
+    const all = list.map((f, i) => {
+      const name = fold(f.name);
+      const nw = name.split(' ');
+      const joined = name.replace(/ /g, '');
+      const more = fold(`${f.words} ${hostOf(f.url)}`).split(' ');
+      let sum = 0, miss = 0;
+      for (const w of words) {
+        const s = Math.max(...nw.map((x) => fits(w, x)), ...more.map((x) => 0.8 * fits(w, x)));
+        if (s) sum += s;
+        else miss++;
+      }
+      let score = miss ? 0 : sum / words.length;
+      // written together or apart ("retrododo", "old school")
+      if (whole.length > 2) score = Math.max(score, joined.startsWith(whole) ? 0.95 : joined.includes(whole) ? 0.75 : whole.length > 5 ? fits(whole, joined) : 0);
+      // else only like it: the letters they share, two by two
+      const np = pairs(joined);
+      let both = 0;
+      for (const x of qp) if (np.has(x)) both++;
+      return { f, i, score, like: qp.size ? (2 * both) / (qp.size + np.size) : 0 };
+    });
+    const hit = all.filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
+    if (hit.length) return hit.map((x) => x.f);
+    return all.filter((x) => x.like >= 0.3).sort((a, b) => b.like - a.like || a.i - b.i).slice(0, 5).map((x) => x.f);
+  }
 
   // the feeds that are on: the chosen ones and your own
   function chosen(s) {
@@ -218,6 +373,17 @@
       .rs-btn.x { height: 26px; padding: 0 9px; }
       .rs-msg { margin-top: 8px; color: ${th.text2 || '#a3a8b4'}; font-size: 12px; }
       .rs-msg.bad { color: ${th.danger || '#ff5c6c'}; }
+      .rs-find { width: 100%; box-sizing: border-box; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid ${th.line2 || '#30343e'}; background: ${th.panel2 || '#1a1d23'}; color: inherit; font: inherit; }
+      .rs-pick { max-height: 292px; overflow: auto; margin-top: 8px; border: 1px solid ${th.line || '#24272f'}; border-radius: 8px; }
+      .rs-pick .g { padding: 8px 10px 4px; font-size: 11px; color: ${th.text3 || '#6b7080'}; }
+      .rs-pick button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+      .rs-pick button:hover, .rs-pick button:focus-visible { background: ${th.panel2 || '#1a1d23'}; }
+      .rs-pick .n { flex: 1; min-width: 0; }
+      .rs-pick .n b, .rs-pick .n span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .rs-pick .n b { font-weight: 600; }
+      .rs-pick .n span { color: ${th.text3 || '#6b7080'}; font-size: 11.5px; }
+      .rs-pick .m { flex: none; color: ${th.text2 || '#a3a8b4'}; font-size: 12px; }
+      .rs-pick [aria-pressed=true] .m { color: ${th.accent || '#2f7bff'}; font-weight: 600; }
       .rs-found { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
     `;
     document.head.appendChild(css);
@@ -268,16 +434,29 @@
         for (let k = 0; k < per; k++) for (const q of queues) if (q[k]) out.push(q[k]);
         shownNow = out;
         show();
+        count(feeds.filter((f, i) => queues[i].length));
         timer = setTimeout(update, Math.max(5, Number(S.refresh) || 15) * 60e3);
+      }
+
+      // the feeds that gave headlines, once a day: the picker shows the most used first
+      function count(feeds) {
+        const d = new Date();
+        const day = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+        if (!feeds.length || S.usedDay === day) return;
+        const used = Object.assign({}, S.used);
+        for (const k of new Set(feeds.map((f) => feedKey(f.url)))) used[k] = (Number(used[k]) || 0) + 1;
+        host.set({ used, usedDay: day });
       }
 
       let soon = 0;
       // what the feeds are read by; the rest is only the look, shown at once
       const what = (s) => JSON.stringify([chosen(s), s.perFeed, s.days, s.refresh, s.tags]);
+      const looksOf = (s) => JSON.stringify([s.speed, fullLook(s)]);
       host.onSettings((s) => {
         const same = what(s) === what(S);
+        const sameLook = looksOf(s) === looksOf(S);
         S = s;
-        if (same) return show();
+        if (same) return sameLook ? undefined : show();
         clearTimeout(soon);
         soon = setTimeout(update, 600);
       });
@@ -294,6 +473,9 @@
       looks.style.margin = host.fullscreen ? '0 0 18px' : '18px 0 0';
       if (host.ticker.fonts) host.ui.form(looks, FULL_FIELDS);
       if (host.fullscreen) root.appendChild(looks);
+      const picker = document.createElement('div');
+      picker.className = 'rs-box';
+      root.appendChild(picker);
       const top = document.createElement('div');
       root.appendChild(top);
       host.ui.form(top, FEED_FIELDS);
@@ -356,11 +538,11 @@
       }
 
       function keep(u, title) {
-        if (own().some((o) => o.url === u)) return say(T('That feed is in the list already.', 'Ten kanál už v seznamu je.'), true);
+        if (own().some((o) => feedKey(o.url) === feedKey(u))) return say(T('That feed is in the list already.', 'Ten kanál už v seznamu je.'), true);
         // a short name of a page's feed ("News") with its site: "slayradio.org News"
         let n = name.value.trim() || bare(title);
         if (!name.value.trim() && (!n || n.length < 12) && !n.toLowerCase().includes(hostOf(u).split('.')[0])) n = [hostOf(u), n].filter(Boolean).join(' ');
-        host.set({ own: own().concat([{ url: u, name: (n || hostOf(u)).slice(0, 40) }]) });
+        host.set({ own: own().concat([{ url: u, name: (n || hostOf(u)).slice(0, 40) }]), used: usedMore(feedKey(u)) });
         url.value = '';
         name.value = '';
         paint();
@@ -416,12 +598,117 @@
       };
       paint();
 
+      // ---- the feeds to pick: the most used first, the nearest ones while typing
+      const usedMore = (key) => Object.assign({}, host.settings.used, { [key]: (Number((host.settings.used || {})[key]) || 0) + 1 });
+      const ph = document.createElement('div');
+      ph.className = 'rs-h';
+      ph.textContent = T('Pick feeds', 'Vybrat kanály');
+      const find = document.createElement('input');
+      find.className = 'rs-find';
+      find.type = 'search';
+      find.spellcheck = false;
+      find.autocapitalize = 'off';
+      find.placeholder = T('Search: a name, C64, Amiga, podcast…', 'Hledat: název, C64, Amiga, podcast…');
+      find.setAttribute('aria-label', T('Search the feeds', 'Hledat v kanálech'));
+      const pick = document.createElement('div');
+      pick.className = 'rs-pick';
+      const pmsg = document.createElement('div');
+      pmsg.className = 'rs-msg';
+      pmsg.setAttribute('role', 'status');
+      picker.append(ph, find, pick, pmsg);
+
+      const atOpen = host.settings; // the order stays while the window is open, so no row runs away
+      let rows = [];
+      const isOn = (f, s) => (f.set ? !!s[f.set] : (Array.isArray(s.own) ? s.own : []).some((o) => o && feedKey(o.url) === f.key));
+      function marks() {
+        const s = host.settings;
+        for (const r of rows) {
+          const on = isOn(r.f, s);
+          r.b.setAttribute('aria-pressed', String(on));
+          r.m.textContent = on ? T('✓ On', '✓ Zapnuto') : T('+ Add', '+ Přidat');
+        }
+      }
+      function paintPick() {
+        const list = search(byUse(choices(host.settings, (l) => host.t(l)), atOpen), find.value);
+        const plainList = !fold(find.value);
+        pick.textContent = '';
+        pick.scrollTop = 0;
+        rows = [];
+        const head = (text) => {
+          const g = document.createElement('div');
+          g.className = 'g';
+          g.textContent = text;
+          pick.appendChild(g);
+        };
+        let part = '';
+        for (const f of list) {
+          const now = uses(atOpen, f) ? 'used' : 'more';
+          if (plainList && now !== part) head(now === 'used' ? T('Used most', 'Nejpoužívanější') : T('More feeds', 'Další kanály'));
+          part = now;
+          const b = document.createElement('button');
+          b.type = 'button';
+          const n = document.createElement('span');
+          n.className = 'n';
+          const nb = document.createElement('b');
+          nb.textContent = f.name;
+          const sp = document.createElement('span');
+          sp.textContent = hostOf(f.url) + (f.last ? ` · ${T('last item', 'poslední položka')} ${f.last}` : '');
+          n.append(nb, sp);
+          const m = document.createElement('span');
+          m.className = 'm';
+          b.append(n, m);
+          b.onclick = () => toggle(f);
+          pick.appendChild(b);
+          rows.push({ f, b, m });
+        }
+        if (!list.length) head(T('No feed like that. Its address can be added below, in Feeds of your own.', 'Žádný podobný kanál. Jeho adresa se dá přidat níž, ve Vlastních kanálech.'));
+        marks();
+      }
+
+      let asked = 0;
+      async function toggle(f) {
+        const my = ++asked;
+        const s = host.settings;
+        const on = !isOn(f, s);
+        const patch = f.set ? { [f.set]: on } : { own: on ? own().concat([{ url: f.url, name: f.name.slice(0, 40) }]) : own().filter((o) => feedKey(o.url) !== f.key) };
+        if (on) patch.used = usedMore(f.key);
+        host.set(patch);
+        paint();
+        const tell = (text, bad) => {
+          if (my !== asked) return;
+          pmsg.textContent = text;
+          pmsg.classList.toggle('bad', !!bad);
+        };
+        if (!on) return tell(T(`${f.name}: taken away.`, `${f.name}: odebráno.`));
+        tell(T(`${f.name}: added, reading it…`, `${f.name}: přidáno, načítám…`));
+        // does it have anything to show?
+        try {
+          const { items } = parse(await host.fetch(f.url), f.url);
+          if (!items.length) return tell(T(`${f.name}: nothing in it now.`, `${f.name}: teď v něm nic není.`), true);
+          const days = Number(host.settings.days) || 14;
+          const fresh = items.filter((x) => !x.date || x.date >= Date.now() - days * 86400e3).length;
+          if (fresh) return tell(T(`${f.name}: added, new items: ${fresh}.`, `${f.name}: přidáno, nových položek: ${fresh}.`));
+          const newest = new Date(Math.max(...items.map((x) => x.date))).toLocaleDateString(host.lang);
+          tell(T(`${f.name}: added, but its newest item is of ${newest}. The ticker shows items no older than ${days} days (set below).`, `${f.name}: přidáno, ale nejnovější položka je z ${newest}. Ticker ukazuje položky ne starší než ${days} dní (nastavení níž).`));
+        } catch (err) {
+          tell(T(`${f.name}: it could not be read: `, `${f.name}: nedá se načíst: `) + err.message, true);
+        }
+      }
+      find.addEventListener('input', paintPick);
+      find.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing || !fold(find.value) || !rows.length) return;
+        e.preventDefault();
+        if (!isOn(rows[0].f, host.settings)) toggle(rows[0].f);
+      });
+      host.onSettings(marks);
+      paintPick();
+
       const bottom = document.createElement('div');
       root.appendChild(bottom);
       host.ui.form(bottom, TICKER_FIELDS);
       if (!host.fullscreen) root.appendChild(looks);
     },
 
-    _test: { parse, plain, chosen, fullLook, FEEDS }
+    _test: { parse, plain, chosen, fullLook, FEEDS, CATALOG, choices, byUse, search, feedKey }
   });
 })();
