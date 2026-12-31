@@ -977,7 +977,7 @@ function toast(msg, kind = '') {
     el.style.transition = 'opacity .3s';
     el.style.opacity = '0';
     setTimeout(() => el.remove(), 300);
-  }, kind === 'error' ? 5000 : 2400);
+  }, kind === 'error' || kind === 'long' ? 5000 : 2400);
 }
 
 function setRangeFill(input) {
@@ -15777,7 +15777,7 @@ function fillLanguageSelect() {
   sel.value = I18N.lang;
 }
 
-const MAIN_STRING_KEYS = ['dlg.vst3', 'dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'dlg.syncFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
+const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'dlg.syncFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
 
 // Re-render everything that was built from translated strings
 function applyLanguage() {

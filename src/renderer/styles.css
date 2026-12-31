@@ -3044,27 +3044,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .fx-prof-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-prof-x { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: var(--text-3); font-size: 13px; line-height: 1; }
 .fx-prof-x:hover { background: var(--line); color: var(--text); }
-/* VST3 plug-ins of the user's own (vst.js) */
-.vst-btns { display: flex; gap: 8px; flex: none; }
-.vst-found { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); }
-.vst-found-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.vst-found-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
-.vst-found-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 4px 2px; border-bottom: 1px solid var(--line); }
-.vst-found-name { font-weight: 600; font-size: 12.5px; }
-.vst-found-path { grid-row: 2; font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vst-found-list .btn { grid-row: 1 / span 2; grid-column: 2; }
-.fx-vst-badge { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; vertical-align: 1px; color: var(--text-2); border: 1px solid var(--line-2); }
-.fx-card.on .fx-vst-badge { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line-2)); }
+/* The units of an output plugin (extOutput) in the list, and where VST3 went */
+.fx-moved-btns { display: flex; gap: 8px; flex: none; }
+.fx-out-badge { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; vertical-align: 1px; color: var(--text-2); border: 1px solid var(--line-2); }
+.fx-card.on .fx-out-badge { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line-2)); }
 .fx-card.bad { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
-.fx-vst-bar { display: flex; gap: 18px; align-items: center; padding: 8px 0 2px; }
-.fx-vst-bar .danger { color: var(--danger); }
-.fx-vst-hero { display: flex; align-items: center; gap: 14px; padding: 10px 0 4px; }
-.fx-vst-open { height: 38px; padding: 0 18px; font-size: 13.5px; font-weight: 650; flex: none; }
-.fx-vst-open svg { width: 16px; height: 16px; }
-.fx-vst-hero .ep-hint { font-size: 11.5px; line-height: 1.35; }
-.fx-head .fx-chev-only { flex: none; padding: 4px; }
-.fx-head .fx-vst-title { padding-left: 2px; }
-.fx-head .fx-vst-title:hover .fx-name { text-decoration: underline; text-underline-offset: 3px; }
+.fx-head .fx-out-title:hover .fx-name { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
   .fx-body { padding-left: 14px; }
   .fx-gr { width: 170px; }

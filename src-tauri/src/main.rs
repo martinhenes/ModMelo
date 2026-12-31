@@ -1287,6 +1287,7 @@ fn main() {
             test_log,
             user_dir_override,
             vsthost::vst_host,
+            vsthost::vst_stop,
             vsthost::vst_pick,
             sandbox::keep_access,
             sandbox::keep_sync_folder,

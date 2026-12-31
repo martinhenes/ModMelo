@@ -514,6 +514,15 @@ pub fn vst_host() -> Result<Value, String> {
     Ok(json!({ "port": port, "token": token }))
 }
 
+/// Ends the host (the output plugin that uses it went off)
+#[tauri::command]
+pub fn vst_stop() {
+    if let Some(mut c) = child().lock().unwrap().take() {
+        let _ = c.0.kill();
+        let _ = c.0.wait();
+    }
+}
+
 /// macOS: a .vst3 bundle may look like a file or like a folder in the open panel, depending
 /// on what the system knows about the type; this panel takes either
 #[tauri::command]

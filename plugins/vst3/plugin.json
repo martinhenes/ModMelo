@@ -1,0 +1,23 @@
+{
+  "id": "vst3",
+  "name": "VST3",
+  "type": "output",
+  "version": "1.0.0",
+  "api": 8,
+  "draft": true,
+  "author": "ModMelo",
+  "license": "GPL-2.0-or-later",
+  "main": "main.js",
+  "permissions": [
+    "vst"
+  ],
+  "summary": {
+    "en": "Your own VST3 effects in ModMelo's sound, among the built-in effects.",
+    "cs": "Vaše vlastní efekty VST3 ve zvuku ModMelo, mezi vestavěnými efekty.",
+    "de": "Eigene VST3-Effekte im Klang von ModMelo, zwischen den eingebauten Effekten."
+  },
+  "description": {
+    "en": "Passes the sound of ModMelo through the VST3 effects installed on this computer: find them or pick a file, open each one's own window, or set it up with knobs. They join the chain of the built-in effects, where you set their order, and follow its profiles. They run in a process of their own, so one that crashes does not stop the music; the sound through them is about 64 ms late. For the desktop app on macOS, Windows and Linux (on Linux without the plug-ins' own windows), not for the Mac App Store version, phones or the web player.",
+    "cs": "Posílá zvuk ModMelo přes efekty VST3 nainstalované v tomto počítači: najděte je nebo vyberte soubor, otevřete vlastní okno každého z nich, nebo ho nastavte knoby. Zařadí se do řetězce vestavěných efektů, kde se nastavuje jejich pořadí, a řídí se jeho profily. Běží v samostatném procesu, takže pád pluginu hudbu nezastaví; zvuk přes ně má zpoždění asi 64 ms. Pro desktopovou aplikaci na macOS, Windows a Linuxu (na Linuxu bez vlastních oken pluginů), ne pro verzi z Mac App Store, telefony a webový přehrávač."
+  }
+}

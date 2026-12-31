@@ -396,7 +396,7 @@ ModMelo.register({
   <tr><td><code>formats</code>, <code>formatName</code></td><td>An input plugin: the file extensions it plays (<code>["aon", "aon8"]</code>) and the format's name.</td></tr>
   <tr><td><code>layout</code></td><td>API 7, a visualizer: <code>"fullscreen"</code> for one that shows only over the whole screen, with nothing of the player over it. Its switch opens it, Escape or a double click closes it; the menu of the full screen offers it as a look, by its name. Any other visualizer can be shown in the look Orbit, in a square cut to a circle: keep what matters away from the corners.</td></tr>
   <tr><td><code>screenshots</code></td><td>For the list: <code>[{ "src": "shots/1.jpg", "full": "shots/full/1.jpg", "alt": "…" }]</code>, about 1280 px wide.</td></tr>
-  <tr><td><code>permissions</code></td><td>API 6: what it may do beyond drawing and listening: <code>track</code> (the song that plays), <code>video</code> (a YouTube video over its view), <code>fetch</code> (texts from the web, fetched by the player), <code>ticker</code> (headlines in the top bar). Without one, the player refuses that function.</td></tr>
+  <tr><td><code>permissions</code></td><td>API 6: what it may do beyond drawing and listening: <code>track</code> (the song that plays), <code>video</code> (a YouTube video over its view), <code>fetch</code> (texts from the web, fetched by the player), <code>ticker</code> (headlines in the top bar), and from API 8 <code>vst</code> (an output plugin: VST3 plug-ins of the computer). Without one, the player refuses that function.</td></tr>
   <tr><td><code>network</code></td><td>API 6: the sites its page may connect to and load pictures from, as host names: <code>["sampl.cz", "i.ytimg.com"]</code>. Without it the page cannot connect anywhere.</td></tr>
 </table>
 <h3 id="safety">What keeps people safe</h3>
@@ -544,6 +544,7 @@ to update to.</p>
   <tr><td>5</td><td>1.7.8</td><td><code>host.onVoices</code> for tracker modules too</td></tr>
   <tr><td>6</td><td>1.8.2</td><td><code>permissions</code> and <code>network</code>, <code>host.onTrack</code>, <code>host.video</code>, <code>host.fetch</code>, plugins of the type <code>other</code> in the background with <code>host.ticker</code></td></tr>
   <tr><td>7</td><td>1.9.1</td><td>visualizers only for the full screen (<code>"layout": "fullscreen"</code>), <code>track.cover</code> and <code>track.position</code></td></tr>
+  <tr><td>8</td><td>1.9.2</td><td>output plugins: <code>run(host)</code> and <code>host.output</code> with the permission <code>vst</code> (see <a href="https://github.com/martinhenes/ModMelo/blob/main/docs/plugins.md">docs/plugins.md</a>)</td></tr>
 </table>
 <p class="note">Use the lowest level that has what your plugin needs. Import from files works from ModMelo 1.7.9.</p>
 

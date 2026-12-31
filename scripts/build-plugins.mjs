@@ -18,7 +18,7 @@
 // list or plugin on the server is refused. What is signed: signedText() below, the same in the
 // player (extplugins.js) and in the shared plugins' service (validate.js on sampl.cz), which
 // signs the shared ones with a community key of its own.
-// A plugin's permissions (plugin.json "permissions": track, video, fetch, ticker; "network": the
+// A plugin's permissions (plugin.json "permissions": track, video, fetch, ticker, vst; "network": the
 // sites its page may connect to) are in the signed entry; the player enforces them.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +41,7 @@ const SECTIONS = [
   ['other', 'Other', 'Everything else.']
 ];
 const MIN_API = 4;
-const PERMISSIONS = ['track', 'video', 'fetch', 'ticker'];
+const PERMISSIONS = ['track', 'video', 'fetch', 'ticker', 'vst'];
 // what a plugin is allowed: in this order, one per line, so the player can check the same text
 export function signedText(p) {
   return [
@@ -88,6 +88,7 @@ for (const id of fs.readdirSync(dir).sort()) {
   for (const x of meta.permissions || []) if (!PERMISSIONS.includes(x)) throw new Error(`${id}: unknown permission "${x}" (${PERMISSIONS.join(', ')})`);
   for (const h of meta.network || []) if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) throw new Error(`${id}: "network" takes host names such as sampl.cz, not "${h}"`);
   if ((meta.permissions || meta.network) && meta.api < 6) throw new Error(`${id}: permissions need "api": 6`);
+  if ((meta.permissions || []).includes('vst') && (meta.type !== 'output' || meta.api < 8)) throw new Error(`${id}: the permission "vst" is for a plugin of the type "output" and needs "api": 8`);
   const layouts = { theme: ['amiga', 'hifi'], visualizer: ['fullscreen'] }[meta.type] || [];
   if (meta.layout && !layouts.includes(meta.layout)) throw new Error(`${id}: unknown layout "${meta.layout}" for a ${meta.type}`);
   if (meta.layout === 'fullscreen' && meta.api < 7) throw new Error(`${id}: "layout": "fullscreen" needs "api": 7`);
@@ -143,7 +144,7 @@ for (const id of fs.readdirSync(dir).sort()) {
 }
 
 // what a plugin may do, in words (the player says the same in its list)
-const PERM_WORDS = { track: 'see the song that plays', video: 'show a YouTube video', fetch: 'read web pages and feeds', ticker: 'run headlines in the top bar' };
+const PERM_WORDS = { track: 'see the song that plays', video: 'show a YouTube video', fetch: 'read web pages and feeds', ticker: 'run headlines in the top bar', vst: 'load the VST3 plug-ins of this computer and pass the sound through them' };
 function permsText(p) {
   const may = (p.permissions || []).map((x) => PERM_WORDS[x]);
   if ((p.network || []).length) may.push(`connect to ${p.network.join(', ')}`);

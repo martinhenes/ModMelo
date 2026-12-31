@@ -1,8 +1,11 @@
 'use strict';
 /*
-  VST3 plug-ins of the user's own, in the chain of the built-in ones (effects.js).
+  The hidden part of the VST3 output plugin (plugins/vst3): the way to the native plug-in host,
+  which an external plugin, JavaScript in a sandboxed page, cannot be. Nothing here starts by
+  itself or shows anything: extOutput (extplugins.js) uses it for an output plugin that is on
+  and has the permission "vst" (host.output); without one the host process never runs.
 
-  They run in a host process of their own (src-tauri/src/vsthost, the same binary started as
+  The VST3 plug-ins are units of the chain of the built-in effects (effects.js). They run in a host process of their own (src-tauri/src/vsthost, the same binary started as
   `modmelo --vst-host`), started the first time a plug-in is needed: a plug-in that crashes
   takes only that process with it, and the music goes on unprocessed. vst.worker.js keeps the
   WebSocket to it; each plug-in in the chain is an 'mm-vst' AudioWorkletNode (fx.worklet.js)
@@ -24,6 +27,7 @@ const VST = (() => {
   const waits = new Map(); // req -> { resolve, timer }
   const slots = new Map(); // key -> { slot, status, error, info, node, editor, link }
   let nextSlot = 1;
+  let stopping = null; // stop() at work: a new start waits for it
   let onChange = () => {};
   let onParam = () => {};
   let onEditor = () => {};
@@ -43,6 +47,7 @@ const VST = (() => {
   function connect() {
     if (!available) return Promise.reject(new Error('VST3 not available'));
     connecting ||= (async () => {
+      if (stopping) await stopping;
       const { port, token } = await api.vst.host();
       if (!worker) {
         worker = new Worker('vst.worker.js');
@@ -210,8 +215,29 @@ const VST = (() => {
       await ask('unload', { slot: s.slot });
     }
     if (worker) worker.postMessage({ cmd: 'unport', slot: s.slot });
-    if (s.node) s.node.disconnect();
+    if (s.node) {
+      s.node.disconnect();
+      s.node.port.postMessage({ stop: true });
+    }
     slots.delete(key);
+  }
+
+  // The output plugin went off: every plug-in saved and unloaded, and the host process ends
+  function stop() {
+    if (!worker && !connecting) return stopping || Promise.resolve();
+    stopping ||= (async () => {
+      if (connecting) await connecting.catch(() => {});
+      for (const key of [...slots.keys()]) await unload(key);
+      if (worker) worker.terminate();
+      worker = null;
+      connecting = null;
+      await api.vst.stop();
+    })()
+      .catch(() => {})
+      .finally(() => {
+        stopping = null;
+      });
+    return stopping;
   }
 
   function link(s) {
@@ -281,7 +307,8 @@ const VST = (() => {
     setParam,
     editor,
     scan,
-    pick: () => (available ? api.vst.pick() : Promise.resolve(null)),
+    stop,
+    pick: (title) => (available ? api.vst.pick(title) : Promise.resolve(null)),
     anchor: () => (available && api.vst.anchor ? api.vst.anchor().catch(() => null) : Promise.resolve(null)),
     // effects.js: a slot changed (status, parameters, editor) · one parameter changed
     listen(change, param, editorState) {

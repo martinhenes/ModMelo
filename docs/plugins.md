@@ -91,7 +91,7 @@ SHA-256) and what it may do are both signed.
   (`code`), else the user is asked to import it again. Plugins imported from the user's own files
   are not signed and are marked as their own.
 - `plugin.json` `"permissions"`: `track` (`host.onTrack`), `video` (`host.video`), `fetch`
-  (`host.fetch`), `ticker` (`host.ticker`); `"network"`: host names the plugin's page may connect
+  (`host.fetch`), `ticker` (`host.ticker`), `vst` (`host.output`, only an output plugin, api 8); `"network"`: host names the plugin's page may connect
   to and load pictures from. They need api 6. The player refuses a function the plugin did not ask
   for (`extPlugins.may`), and every plugin page gets a CSP of its own on top of the player's
   (`srcdoc`): `default-src 'none'`, the runtime by its hash and the code as `blob:`, `connect-src`
@@ -167,6 +167,7 @@ are `EXT_API_SINCE` in `src/renderer/extplugins.js`:
 | 5 | 1.7.8 | the voices of tracker modules too (`kind: 'mod'`) |
 | 6 | 1.8.2 | the song that plays (`host.onTrack`), a YouTube video over the view (`host.video`), plugins of the type other in the background (`run`, `host.fetch`, `host.ticker`) |
 | 7 | 1.9.1 | the picture of the song and the time in it (`track.cover`, `track.position`), visualizers only for the full screen (`"layout": "fullscreen"`) |
+| 8 | 1.9.2 | output plugins (`run`, `host.output`, the permission `vst`) |
 
 A player imports only plugins of its own level or lower; one of a higher level stays on the
 list with "Needs ModMelo 1.7.7 or newer" (the build adds that version to the list as `modmelo`,
@@ -352,13 +353,47 @@ ModMelo.register({
 });
 ```
 
-Output plugins need a part of the API of their own.
+## Output plugins (API 8)
+
+An output plugin (`"type": "output"`) puts units into the chain of the built-in effects
+(`effects.js`). Now those are the VST3 plug-ins installed on the computer, for the permission `vst`.
+It gives `run(host)`, whose page runs hidden while the plugin is on (as one of the type `other`), and
+its `settings`. Once imported it is on.
+
+A plugin's page is JavaScript in a sandbox and can run no native code, so a part stays in the
+player, hidden and idle: the host process (`src-tauri/src/vsthost`, `modmelo --vst-host`), the way
+to it and the audio node (`vst.js`, `vst.worker.js`, `mm-vst` in `fx.worklet.js`), and
+`extOutput` in `extplugins.js`, which answers the page. The host starts only when the plugin loads
+its first unit, and ends when the plugin goes off (`vst_stop`). Everything else is the plugin's:
+what to load and when, the windows, the knobs, finding and adding plug-ins, the texts.
+
+`host.output`: `available` (false on phones, the web and in the Mac App Store version), `latency`
+(ms), `active` (the plugin is on), `units` and `onUnits(fn)` (`fn({ active, units, keys })`; a unit
+is `{ key, name, vendor, path, on, status: 'idle' | 'loading' | 'ready' | 'error' | 'crashed', error,
+hasEditor, editor, wasOpen }`, `keys` those whose parameters changed), `onParam(fn)`,
+`onOpen(fn)` (a click on a unit's card in the player), and, each a promise: `scan()`,
+`pick(title)`, `add(ref)`, `load(key)`, `set(key, on)`, `remove(key)`, `editor(key, open)`,
+`params(key)`, `param(key, id, v)`.
+
+- The page never says which file to load. `scan` and `pick` (the system's dialog) give a `ref`, a
+  mark the player made for that path, and `add` takes only such a mark. What the player adds is
+  loaded as native code with the rights of the user, so the permission says so and is asked for.
+- The player keeps the list (`settings.fx.vst`), the order and the switches (`fx.order`, `fx.on`,
+  as `vst:<key>`, and the profiles), as up to 1.9.1, when VST3 was a part of it: they stay while the
+  plugin is off or not imported, and nothing of them is shown or loaded then. The state of
+  each plug-in is in IndexedDB (`modmelo-vst`) on that computer.
+- Whoever has plug-ins in that list and no output plugin gets a note on the Plugins screen that
+  leads to the output plugins (`renderMoved` in `effects.js`; closed for good: `settings.vstMoved`), and
+  a message once after the update (`tellMoved`, `settings.vstTold`).
+- One output plugin with `vst` works at a time (the first that is on).
 
 ## The plugins
 
 - `audiomotion`: audioMotion-analyzer (AGPL-3.0-or-later) with presets and a settings window.
   The library is changed in one place: the LEDs are filled one by one outside Chromium, as
   WebKit draws nothing for a dashed stroke in a gradient on a canvas on screen.
+- `vst3` (VST3): output plugin (API 8), the VST3 plug-ins of the user's own in the chain of effects;
+  a part of the player up to 1.9.1. A draft until the ModMelo that has API 8 is out.
 - `artofnoise` (Art of Noise): input plugin for AON4 / AON8 modules, a JavaScript port of
   NostalgicPlayer's replayer (MIT) with a Paula-like mixer (`player.js`).
 - `renoise` (Renoise): input plugin for .xrns of Renoise 2.7+ (doc_version 37 and up):

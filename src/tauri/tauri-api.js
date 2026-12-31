@@ -1371,11 +1371,13 @@ window.api = {
   sandboxed: SANDBOXED,
   // VST3 plug-ins (not in the App Store build: the sandbox does not load other code). The host
   // runs as a process of its own (src-tauri/src/vsthost); host() starts it once and gives
-  // { port, token } of its WebSocket. pick(): a .vst3 the user chose, or null.
+  // { port, token } of its WebSocket, stop() ends it. pick(title): a .vst3 the user chose, or null.
+  // Used only for the output plugin that has the permission "vst" (vst.js, extOutput).
   vst: SANDBOXED
     ? null
     : {
         host: () => invoke('vst_host'),
+        stop: () => invoke('vst_stop'),
         // Just right of the player's window, for a plug-in window opened for the first time:
         // points on macOS, device pixels on Windows (the page's own screenX is unreliable in WebKit)
         anchor: async () => {
@@ -1385,10 +1387,10 @@ window.api = {
           const k = PLATFORM === 'darwin' ? 1 / f : 1;
           return { x: Math.round((pos.x + size.width) * k + 12), y: Math.round(pos.y * k) };
         },
-        pick: async () => {
-          if (PLATFORM === 'darwin') return invoke('vst_pick', { title: STR['dlg.vst3'] || 'VST3' });
+        pick: async (title = 'VST3') => {
+          if (PLATFORM === 'darwin') return invoke('vst_pick', { title });
           const p = await openDialog({
-            title: STR['dlg.vst3'],
+            title,
             multiple: false,
             // Linux keeps plug-ins as folders; Windows also has single-file ones (and the
             // library inside a bundle is a .vst3 file too)

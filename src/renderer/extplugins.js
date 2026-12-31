@@ -60,8 +60,8 @@ const EXT_TYPES = ['input', 'output', 'visualizer', 'theme', 'other'];
 // imported (ext.needs). scripts/build-plugins.mjs reads this table: the plugin page shows the
 // version, and the list gives it with each plugin ("modmelo"), for a player that does not know
 // that API level yet.
-const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8', 6: '1.8.2', 7: '1.9.1' };
-const EXT_API = 7;
+const EXT_API_SINCE = { 1: '1.7.4', 2: '1.7.5', 3: '1.7.6', 4: '1.7.7', 5: '1.7.8', 6: '1.8.2', 7: '1.9.1', 8: '1.9.2' };
+const EXT_API = 8;
 // The keys a plugin's entry on the list is signed with (ECDSA P-256, SHA-256; the public half,
 // raw): ModMelo's own, whose private half stays on the developer's computer
 // (scripts/plugins.key, used by scripts/build-plugins.mjs), and the community key of the shared
@@ -75,7 +75,8 @@ const EXT_KEYS = {
 // What a plugin may ask for (plugin.json "permissions"); "network" lists the sites its page may
 // connect to. A plugin gets none of it unless it asked, and its page gets a CSP that lets it
 // connect only to those sites (srcdoc)
-const EXT_PERMISSIONS = ['track', 'video', 'fetch', 'ticker'];
+// ("vst": only an output plugin, extOutput)
+const EXT_PERMISSIONS = ['track', 'video', 'fetch', 'ticker', 'vst'];
 const extHosts = (v) => (Array.isArray(v) ? v.map((h) => String(h).toLowerCase()).filter((h) => /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) : []).sort();
 const extPerms = (v) => (Array.isArray(v) ? v.map(String).filter((x) => EXT_PERMISSIONS.includes(x)) : []).sort();
 // A layout of its own: of a theme, built into the player (amiga.js, hifi.js); of a visualizer,
@@ -248,6 +249,141 @@ const extTicker = {
     doc.body.appendChild(el);
     this.scroll(el, true);
     this.measure(el);
+  }
+};
+
+// ------------------------------------------------------------------ output plugins (API 8)
+// An output plugin puts units into the chain of the built-in effects (FX.units, effects.js). Now
+// those are the VST3 plug-ins installed on this computer: native code, which the plugin's sandboxed
+// page can never run itself. The player's hidden host does (vst.js, src-tauri/src/vsthost), only for a
+// plugin of the type "output" that is on and was allowed "vst". The page asks by message
+// (host.output); it never says which file to load: it names one of those the player found or the
+// user picked in the system's dialog, by a mark that the player gave it (refs)
+const extOutput = {
+  refs: new Map(), // mark -> path
+  was: false,
+
+  uses: (r) => !!r && r.type === 'output' && extPerms(r.permissions).includes('vst'),
+  plugin() {
+    const e = Object.entries(extPlugins.installed()).find(([, r]) => this.uses(r) && r.enabled);
+    return e ? e[0] : '';
+  },
+  active() {
+    return !!this.plugin();
+  },
+  imported() {
+    return Object.values(extPlugins.installed()).some((r) => this.uses(r));
+  },
+
+  // After any change of the plugins: the page of the one that is on runs, and the chain and the
+  // host follow
+  sync() {
+    if (!VST.available) return;
+    const id = this.plugin();
+    if (id) extPlugins.startBg(id);
+    if (this.was !== !!id) {
+      this.was = !!id;
+      FX.syncOutputs();
+      this.tell();
+    } else FX.renderMoved();
+  },
+
+  pages() {
+    return Object.values(extPlugins.wins).filter((p) => p.output && p.frame && p.frame.contentWindow && this.uses(extPlugins.rec(p.id)));
+  },
+  send(p, m) {
+    p.frame.contentWindow.postMessage({ mm: 1, type: 'output', ...m }, '*');
+  },
+  // The units changed (key: this one's parameters too)
+  tell(key = '') {
+    this.keys ||= new Set();
+    if (key) this.keys.add(key);
+    if (this.telling) return;
+    this.telling = true;
+    setTimeout(() => {
+      this.telling = false;
+      const keys = [...this.keys];
+      this.keys.clear();
+      for (const p of this.pages()) this.send(p, { ev: 'units', ...this.state(p), keys });
+    }, 0);
+  },
+  state(p) {
+    const active = VST.available && this.plugin() === p.id;
+    return { active, units: active ? FX.units.list() : [] };
+  },
+  param(key, id) {
+    const s = VST.get(key);
+    const q = s && s.info && s.info.params.find((x) => x.id === id);
+    if (q) for (const p of this.pages()) if (this.plugin() === p.id) this.send(p, { ev: 'param', key, id, v: q.v, text: q.text });
+  },
+  // A click on a unit's card
+  open(key) {
+    const id = this.plugin();
+    const p = extPlugins.wins[`bg:${id}`];
+    if (p && p.output) this.send(p, { ev: 'open', key });
+    else this.settings();
+  },
+  settings() {
+    const id = this.plugin();
+    if (id) extPlugins.openSettings(id);
+  },
+  // Where output plugins are: Plugins, External plugins, Output
+  show() {
+    setSetting('plugTab', 'external');
+    setSetting('extTab', 'output');
+    showView('plugins');
+    $('#plugTabs .tab[data-plug="external"]').click();
+  },
+
+  ref(path) {
+    for (const [k, v] of this.refs) if (v === path) return k;
+    const k = `f${crypto.getRandomValues(new Uint32Array(2)).join('')}`;
+    this.refs.set(k, path);
+    return k;
+  },
+
+  async request(p, d) {
+    if (d.cmd === 'on') {
+      p.output = true;
+      return this.send(p, { ev: 'units', ...this.state(p), keys: [] });
+    }
+    const reply = (m) => p.frame && p.frame.contentWindow && this.send(p, { rid: d.rid, ...m });
+    try {
+      if (!VST.available) throw new Error('not available on this system');
+      if (this.plugin() !== p.id) throw new Error('the plugin is off');
+      reply({ ok: true, value: await this.run(d) });
+    } catch (err) {
+      reply({ ok: false, error: String((err && err.message) || err).slice(0, 300) });
+    }
+  },
+  async run(d) {
+    const key = String(d.key || '');
+    const known = () => {
+      if (!FX.units.list().some((u) => u.key === key)) throw new Error('no such unit');
+    };
+    if (d.cmd === 'scan') return (await VST.scan()).map((x) => ({ ref: this.ref(x.path), name: x.name, path: x.path }));
+    if (d.cmd === 'pick') {
+      const path = await VST.pick(String(d.title || 'VST3').slice(0, 100));
+      return path ? { ref: this.ref(path), path } : null;
+    }
+    if (d.cmd === 'add') {
+      const path = this.refs.get(d.ref);
+      if (!path) throw new Error('unknown file');
+      return FX.units.add(path);
+    }
+    known();
+    if (d.cmd === 'load') return FX.units.load(key);
+    if (d.cmd === 'set') return FX.units.set(key, !!d.on);
+    if (d.cmd === 'remove') return FX.units.remove(key);
+    if (d.cmd === 'editor') {
+      const err = await FX.units.editor(key, d.open !== false);
+      if (err) throw new Error(err);
+      return null;
+    }
+    const s = VST.get(key);
+    if (d.cmd === 'params') return s && s.info ? s.info.params : [];
+    if (d.cmd === 'param' && Number.isFinite(d.id) && Number.isFinite(d.v)) return VST.setParam(key, d.id, Math.min(1, Math.max(0, d.v)));
+    throw new Error('unknown request');
   }
 };
 
@@ -540,6 +676,7 @@ const extPlugins = {
       clearTimeout(this.resizeTimer);
       this.resizeTimer = setTimeout(() => this.syncPanels(), 200);
     });
+    extOutput.sync(); // the sound goes through it from the start
     // the visualizers that were on: their windows again
     setTimeout(() => {
       for (const [id, r] of Object.entries(this.installed())) {
@@ -638,7 +775,8 @@ const extPlugins = {
         sig: entry.sig,
         // an input plugin is on once imported: its files play at once; a theme too (the one
         // that was on goes off)
-        enabled: old ? old.enabled : entry.type === 'input' || entry.type === 'theme',
+        // an output plugin too: it does nothing else than what was just allowed
+        enabled: old ? old.enabled : ['input', 'theme', 'output'].includes(entry.type),
         settings: old ? old.settings || {} : {}
       });
       this.syncFormats();
@@ -648,6 +786,7 @@ const extPlugins = {
         // its open windows start again with the new code
         for (const p of Object.values(this.wins)) if (p.id === id) this.reload(p);
       }
+      extOutput.sync();
       toast(T(update ? 'ext.updated' : 'ext.imported', { name: entry.name }));
     } catch (err) {
       toast(String((err && err.message) || err), 'error');
@@ -769,7 +908,7 @@ const extPlugins = {
       api,
       permissions: own.permissions,
       network: own.network,
-      enabled: old ? old.enabled : meta.type === 'input' || meta.type === 'theme',
+      enabled: old ? old.enabled : ['input', 'theme', 'output'].includes(meta.type),
       settings: old ? old.settings || {} : {}
     });
     this.syncFormats();
@@ -777,6 +916,7 @@ const extPlugins = {
     this.applyTheme();
     // its open windows start again with the new code
     for (const p of Object.values(this.wins)) if (p.id === id) this.reload(p);
+    extOutput.sync();
     setSetting('extTab', meta.type);
     this.render();
     toast(T('ext.ownDone', { name }));
@@ -789,6 +929,7 @@ const extPlugins = {
     this.saveRec(id, null);
     this.syncFormats();
     this.applyTheme();
+    extOutput.sync();
     this.render();
   },
 
@@ -826,10 +967,15 @@ const extPlugins = {
       if (on) this.startBg(id);
       else this.close(`bg:${id}`, true);
     }
+    if (r.type === 'output') {
+      // (closing takes a moment: switched on again meanwhile, it starts once the old page is gone)
+      if (!on) this.close(`bg:${id}`, true).then(() => extOutput.sync());
+      extOutput.sync();
+    }
   },
 
   // ------------------------------------------------------------------ in the background (API 6)
-  // A plugin of the type "other" that is on: its page runs hidden (run(host)) as long as it is
+  // A plugin of the type "other" (and "output", extOutput.sync) that is on: its page runs hidden (run(host)) as long as it is
   // on, from the player's start; what it shows, it shows through the player (host.ticker)
   async startBg(id) {
     const key = `bg:${id}`;
@@ -1232,6 +1378,7 @@ const extPlugins = {
       settings: (r && r.settings) || {},
       sampleRate: viz.ctx ? viz.ctx.sampleRate : 0,
       full: !!vizFull.el || [...vizWins].some((f) => f.el),
+      output: { available: VST.available, latency: VST.latencyMs },
       strings: { start: T('ext.start'), error: T('ext.error') }
     };
     return boot;
@@ -1486,7 +1633,9 @@ const extPlugins = {
       if (this.may(p.id, 'fetch')) this.fetchFor(p, d);
       else p.frame.contentWindow.postMessage({ mm: 1, type: 'fetched', rid: d.rid, ok: false, error: 'the plugin did not ask for "fetch"' }, '*');
     } else if (d.type === 'ticker' && p.mode === 'background' && this.may(p.id, 'ticker')) extTicker.set(p.id, d.items, d);
-    else if (d.type === 'activity' && p.el) vizTools.poke(p.el);
+    else if (d.type === 'output') {
+      if (extOutput.uses(this.rec(p.id))) extOutput.request(p, d);
+    } else if (d.type === 'activity' && p.el) vizTools.poke(p.el);
     // a click into the page, which the player does not see: as one on its iframe, so what closes
     // with a click elsewhere (menus, a plugin's settings over the full screen) closes
     else if (d.type === 'press' && p.el) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));

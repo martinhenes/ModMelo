@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-VouMj38p9jjprHBvUjdhNIP5EmHWgwtQtPIWJO/gnrY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-Of25KnnEnNEA7OOGOUM1uqljY5RXReVIPsfxJMzNkgg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
   <title>ModMelo</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="simple.css" />
@@ -623,11 +623,7 @@
               <label class="switch"><input type="checkbox" id="fxOn" aria-label="Built-in plugins" data-i18n-title="fx.title" /><span></span></label>
             </div>
             <div class="fx-prof" id="fxProf"></div>
-            <div class="set-row hidden" id="vstRow">
-              <div><div class="set-label"><span data-i18n="vst.title">Your own VST3 plug-ins</span></div><div class="set-hint" id="vstHint"></div></div>
-              <div class="vst-btns"><button type="button" class="btn" id="vstScan"><span data-i18n="vst.scan">Find installed</span></button><button type="button" class="btn primary" id="vstImport"><svg><use href="#i-plus"/></svg><span data-i18n="vst.import">Import VST3…</span></button></div>
-            </div>
-            <div class="vst-found hidden" id="vstFound"></div>
+            <div class="set-row fx-moved hidden" id="fxMoved"></div>
             <div class="ep-note fx-note hidden" id="fxNote"><span data-i18n="fx.naStream">Live radio streams play without plugins on this system.</span></div>
             <div class="fx-list" id="fxList"></div>
             <div class="fx-foot"><button type="button" class="link-btn" id="fxAllOff" data-i18n="fx.allOff">Turn all plugins off</button></div>

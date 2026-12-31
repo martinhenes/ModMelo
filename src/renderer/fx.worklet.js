@@ -672,6 +672,7 @@ registerProcessor('mm-fx', FxProcessor);
   music never stops). Blocks go out in chunks of CHUNK frames.
 
   Messages in (node port): { link: MessagePort }   the worker's end for this plug-in
+  Messages in (node port): { stop }                the plug-in was unloaded
   Messages in (link):      { pos, l, r }           processed audio from frame `pos`
   Messages out (node port): { late }               blocks that came too late, now and then
 */
@@ -698,6 +699,7 @@ class VstProcessor extends AudioWorkletProcessor {
     this.link = null;
     this.zero = new Float32Array(128);
     this.port.onmessage = (e) => {
+      if (e.data && e.data.stop) this.stopped = true;
       if (e.data && e.data.link) {
         this.link = e.data.link;
         this.link.onmessage = (m) => this.receive(m.data);
@@ -730,6 +732,7 @@ class VstProcessor extends AudioWorkletProcessor {
     const R = inp[1] || L;
     const oL = out[0];
     const oR = out[1] || out[0];
+    if (this.stopped) return false; // unloaded: let the node go
     const { dryL, dryR, wetL, wetR, at, latency } = this;
     for (let i = 0; i < n; i++) {
       const t = this.t + i;

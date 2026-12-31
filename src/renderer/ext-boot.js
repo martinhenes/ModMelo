@@ -14,12 +14,15 @@
     demo { n, value } (the demo mode of the full screen: how many variants the plugin has, the one shown),
     fetch { rid, url } (API 6: a text from the web, fetched by the player),
     ticker { items, speed, full } (API 6: headlines in the player's top bar; a plugin of the type other),
-    video { cmd: load (id, start) | play | pause | seek (at) | loop (on) | hide } (API 6)
+    video { cmd: load (id, start) | play | pause | seek (at) | loop (on) | hide } (API 6),
+    output { rid, cmd: on | scan | pick (title) | add (ref) | load, remove, params (key) | set (key, on) |
+      editor (key, open) | param (key, id, v) } (API 8, an output plugin)
   Messages from the player: init { boot, code }, settings { settings }, audio { port },
     cursor { hide } (the pointer over this page, hidden over a full-screen panel),
     demo { pick: next | other } (the next or any other of the plugin's variants, not saved),
     track { track } (API 6), video { ev: ready | state | time | error, state, at, length, code, id },
-    fetched { rid, ok, text, error } (API 6)
+    fetched { rid, ok, text, error } (API 6),
+    output { rid, ok, value, error } | { ev: units (active, units, keys) | param (key, id, v, text) | open (key) } (API 8)
 */
 (function () {
   let B = null; // what the player gives: id, mode, lang, theme, settings, sampleRate, strings, app
@@ -31,6 +34,9 @@
   let track; // undefined until the player says, then the song or null
   const fetches = new Map(); // host.fetch: rid → { ok, no }
   let rid = 0;
+  const asks = new Map(); // host.output: rid → { ok, no }
+  const outSubs = { units: new Set(), param: new Set(), open: new Set() };
+  let outState = { active: false, units: [] };
   let settings = {};
   let def = null;
   let audio = null;
@@ -145,6 +151,22 @@
         fetches.delete(d.rid);
         if (d.ok) f.ok(String(d.text || ''));
         else f.no(new Error(d.error || 'fetch failed'));
+      }
+    } else if (d.type === 'output') {
+      if (d.ev === 'units') outState = { active: !!d.active, units: d.units || [] };
+      if (d.ev) {
+        const o = Object.assign({}, d);
+        for (const k of ['mm', 'type', 'ev']) delete o[k];
+        for (const f of outSubs[d.ev] || []) {
+          try { f(o); } catch (e) { console.error(e); }
+        }
+        return;
+      }
+      const f = asks.get(d.rid);
+      if (f) {
+        asks.delete(d.rid);
+        if (d.ok) f.ok(d.value);
+        else f.no(new Error(d.error || 'failed'));
       }
     } else if (d.type === 'video') {
       const ev = Object.assign({}, d);
@@ -335,7 +357,40 @@
     return host.onSettings(sync);
   }
 
+  // host.output (API 8, an output plugin with the permission "vst"): the units of the player's
+  // effects chain, VST3 plug-ins that the player's own host runs
+  const outAsk = (cmd, o) => new Promise((ok, no) => {
+    const id = ++rid;
+    asks.set(id, { ok, no });
+    post('output', Object.assign({ rid: id, cmd }, o));
+  });
+  let outOn = false;
+  function outSub(kind, f) {
+    outSubs[kind].add(f);
+    if (!outOn) { outOn = true; post('output', { cmd: 'on' }); }
+    return () => outSubs[kind].delete(f);
+  }
+  const output = {
+    get available() { return !!(B.output && B.output.available); }, // not on phones, the web, the Mac App Store
+    get latency() { return (B.output && B.output.latency) || 0; }, // ms
+    get active() { return outState.active; }, // the plugin is on
+    get units() { return outState.units; },
+    onUnits(f) { return outSub('units', f); }, // f({ active, units, keys: whose parameters changed })
+    onParam(f) { return outSub('param', f); }, // f({ key, id, v, text })
+    onOpen(f) { return outSub('open', f); }, // a click on a unit's card in the player: f({ key })
+    scan() { return outAsk('scan'); }, // [{ ref, name, path }]
+    pick(title) { return outAsk('pick', { title }); }, // the system's dialog: { ref, path } or null
+    add(ref) { return outAsk('add', { ref }); }, // the key of the new unit
+    load(key) { return outAsk('load', { key }); },
+    set(key, on) { return outAsk('set', { key, on: !!on }); },
+    remove(key) { return outAsk('remove', { key }); },
+    editor(key, open) { return outAsk('editor', { key, open: open !== false }); },
+    params(key) { return outAsk('params', { key }); }, // [{ id, name, units, steps, def, flags, v, text }]
+    param(key, id, v) { return outAsk('param', { key, id, v }); }
+  };
+
   const host = {
+    output,
     get id() { return B.id; },
     get mode() { return B.mode; },
     get lang() { return B.lang; },
@@ -415,7 +470,7 @@
   };
 
   window.ModMelo = {
-    apiVersion: 7,
+    apiVersion: 8,
     register(d) {
       if (def || !d) return;
       def = d;
@@ -425,7 +480,7 @@
           if (typeof d.settings === 'function') d.settings(host);
           else if (Array.isArray(d.settings)) form(root, d.settings);
         } else if (B.mode === 'background') {
-          // a plugin of the type "other": runs as long as it is on (API 6)
+          // a plugin of the type "other" or "output": runs as long as it is on (API 6)
           if (typeof d.run === 'function') d.run(host);
         } else if (B.mode === 'input') {
           if (!d.input || typeof d.input.open !== 'function') throw new Error('not an input plugin');

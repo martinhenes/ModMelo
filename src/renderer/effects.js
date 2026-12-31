@@ -19,6 +19,9 @@
   convolution use Web Audio nodes. An effect that is switched off is taken apart, so it
   costs nothing.
 
+  An output plugin (extplugins.js, extOutput) puts units of its own into the chain: VST3
+  plug-ins, through vst.js.
+
   Settings: fxOn (master switch) and fx = { order: [id], on: { id: bool }, p: { id: params } };
   fxProf: the same for one song or one kind of player (see Profiles).
   A custom impulse response for Convolution stays on this device (IndexedDB).
@@ -196,7 +199,7 @@ const FX = (() => {
   }
 
   // The fx settings, filled in and kept in range (older or synced copies may lack effects)
-  // VST3 plug-ins of the user's own (vst.js) are in the same order list as "vst:<key>"
+  // The units of an output plugin (VST3 plug-ins, vst.js) are in the same order list as "vst:<key>"
   const isVst = (id) => typeof id === 'string' && id.startsWith('vst:');
   const vstKey = (id) => id.slice(4);
   const vstEntry = (id) => globalFx().vst.find((v) => `vst:${v.key}` === id) || null;
@@ -288,8 +291,8 @@ const FX = (() => {
     activeId = id;
     const c = cfg();
     if (inNode) for (const k of Object.keys(nodes)) if (!isVst(k)) nodes[k].set(c.p[k]);
-    if (VST.available) for (const e of c.vst) if (c.on[`vst:${e.key}`] && !VST.get(e.key)) loadVst(e);
     render();
+    extOutput.tell(); // the output plugin loads what this profile has on
     if (inNode) rewire();
     renderSignalPath();
   }
@@ -356,8 +359,8 @@ const FX = (() => {
   const masterOn = () => state.settings.fxOn !== false;
   const enabledIds = () => {
     const c = cfg();
-    // a VST3 plug-in joins the chain once its host has it loaded
-    return masterOn() ? c.order.filter((id) => c.on[id] && (!isVst(id) || VST.ready(vstKey(id)))) : [];
+    // a VST3 plug-in joins the chain once the output plugin has it loaded
+    return masterOn() ? c.order.filter((id) => c.on[id] && (!isVst(id) || (outOn() && VST.ready(vstKey(id))))) : [];
   };
 
   // ---------------------------------------------------------------------------
@@ -792,7 +795,6 @@ const FX = (() => {
   }
 
   function fmtVal(d, v) {
-    if (d.vst) return d.text || '';
     if (d.off !== undefined && v === d.off) return T('fx.off');
     if (d.u === 'Hz') return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 1 : 2).replace(/\.?0+$/, '')} kHz` : `${Math.round(v)} Hz`;
     if (d.u === 'dB') return `${v > 0 ? '+' : ''}${Number(v.toFixed(1))} dB`;
@@ -845,16 +847,7 @@ const FX = (() => {
   function paramOf(inp) {
     const card = inp.closest('.fx-card');
     if (!card) return null;
-    if (isVst(card.dataset.fx)) return vstParamDef(card.dataset.fx, Number(inp.dataset.k.slice(1)));
     return DEF[card.dataset.fx].params.find((x) => x.k === inp.dataset.k);
-  }
-
-  // A plug-in's parameter as a knob: normalized 0..1, its text from the plug-in
-  function vstParamDef(id, pid) {
-    const s = VST.get(vstKey(id));
-    const p = s && s.info && s.info.params.find((x) => x.id === pid);
-    if (!p) return null;
-    return { k: `p${p.id}`, min: 0, max: 1, step: p.steps > 0 ? 1 / p.steps : 0.001, def: p.def, u: '', vst: true, text: p.text, name: p.name };
   }
 
   // Turns the dial to its input's value
@@ -986,66 +979,24 @@ const FX = (() => {
     return h;
   }
 
-  // Parameters a user can turn (VST3 flags: read-only 2, hidden 16, program change 0x8000, bypass 0x10000)
-  const vstVisible = (p) => !(p.flags & (2 | 16 | 0x8000 | 0x10000));
-  const VST_FEW = 24;
-  const vstAll = new Set();
-  const vstKnobs = new Set(); // plug-ins with a window whose generic knobs are unfolded
-
-  function vstBodyHtml(id) {
-    const key = vstKey(id);
-    const s = VST.get(key);
-    const st = s ? s.status : 'idle';
-    let h = '';
-    if (!VST.available) return `<div class="ep-note warn">${esc(T('vst.na'))}</div>`;
-    if (st === 'ready') {
-      const ps = s.info.params.filter(vstVisible);
-      const shown = vstAll.has(id) ? ps : ps.slice(0, VST_FEW);
-      // With a window of its own, that window is the way to set the plug-in up; the generic
-      // knobs are folded away. Without one, the knobs are all there is.
-      const knobsOpen = !s.info.editor || vstKnobs.has(id);
-      if (s.info.editor) {
-        h += `<div class="fx-vst-hero"><button type="button" class="btn${s.editor ? '' : ' primary'} fx-vst-open" data-act="editor"><svg><use href="#i-expand"/></svg><span>${esc(T(s.editor ? 'vst.editorClose' : 'vst.editor'))}</span></button><span class="ep-hint">${esc(T('vst.editorHint'))}</span></div>`;
-      }
-      h += `<div class="fx-vst-bar">`;
-      if (s.info.editor && ps.length) h += `<button type="button" class="link-btn" data-act="knobs" aria-expanded="${knobsOpen}">${esc(knobsOpen ? T('vst.hideParams') : T('vst.params', { n: ps.length }))}</button>`;
-      h += `<button type="button" class="link-btn danger" data-act="remove">${esc(T('vst.remove'))}</button></div>`;
-      if (knobsOpen) {
-        if (!ps.length) h += `<div class="ep-note">${esc(T('vst.noParams'))}</div>`;
-        else h += knobs(shown.map((p) => knob(id, vstParamDef(id, p.id), p.v, p.name)));
-        if (ps.length > VST_FEW) h += `<div class="ep-foot"><button type="button" class="link-btn" data-act="allParams">${esc(vstAll.has(id) ? T('vst.fewerParams') : T('vst.allParams', { n: ps.length }))}</button></div>`;
-      }
-      if (!s.info.editor) h += `<div class="ep-note">${esc(T('vst.noEditor'))}</div>`;
-    } else {
-      const msg = st === 'error' ? T('vst.err', { msg: s.error }) : st === 'crashed' ? T('vst.crashed') : T('vst.loading');
-      h += `<div class="ep-note${st === 'error' || st === 'crashed' ? ' warn' : ''}">${esc(msg)}</div>`;
-      h += `<div class="fx-vst-bar">`;
-      if (st === 'error' || st === 'crashed') h += `<button type="button" class="btn" data-act="reload">${esc(T('vst.reload'))}</button>`;
-      h += `<button type="button" class="btn ghost danger" data-act="remove">${esc(T('vst.remove'))}</button></div>`;
-    }
-    h += `<div class="ep-note">${esc(T('vst.latency', { ms: VST.latencyMs }))}</div>`;
-    return h;
-  }
-
   function cardHtml(id, i, count) {
     const c = cfg();
     if (isVst(id)) {
       const e = vstEntry(id) || { name: '?', vendor: '' };
       const s = VST.get(vstKey(id));
       const on = c.on[id];
-      const isOpen = open.has(id);
       const bad = s && (s.status === 'error' || s.status === 'crashed');
-      return `<div class="fx-card vst${on ? ' on' : ''}${isOpen ? ' open' : ''}${bad ? ' bad' : ''}" data-fx="${id}">
+      // its name opens it (the output plugin: its own window or its settings), the gear the settings
+      return `<div class="fx-card out${on ? ' on' : ''}${bad ? ' bad' : ''}" data-fx="${id}">
       <div class="fx-head">
-        <button type="button" class="fx-toggle fx-chev-only" data-act="open" aria-expanded="${isOpen}" aria-label="${esc(e.name)}"><svg class="fx-chev"><use href="#i-chev"/></svg></button>
-        <button type="button" class="fx-toggle fx-vst-title" data-act="${s && s.status === 'ready' && s.info.editor ? 'editor' : 'open'}" title="${esc(s && s.status === 'ready' && s.info.editor ? T('vst.editor') : e.name)}"><span class="fx-title"><span class="fx-name">${esc(e.name)} <span class="fx-vst-badge">VST3</span></span><span class="fx-desc">${esc(e.vendor || e.path)}</span></span></button>
+        <button type="button" class="fx-toggle fx-out-title" data-act="unit" title="${esc(e.name)}"><span class="fx-title"><span class="fx-name">${esc(e.name)} <span class="fx-out-badge">VST3</span></span><span class="fx-desc">${esc(bad ? s.error || T('fx.unitCrashed') : e.vendor || e.path)}</span></span></button>
+        <button type="button" class="icon-btn" data-act="unitSet" title="${esc(T('ext.settings'))}" aria-label="${esc(T('ext.settings'))}"><svg><use href="#i-sliders"/></svg></button>
         <span class="fx-moves">
           <button type="button" class="icon-btn fx-mv up" data-act="up" title="${esc(T('fx.up'))}" aria-label="${esc(T('fx.up'))}" ${i === 0 ? 'disabled' : ''}><svg><use href="#i-chev"/></svg></button>
           <button type="button" class="icon-btn fx-mv down" data-act="down" title="${esc(T('fx.down'))}" aria-label="${esc(T('fx.down'))}" ${i === count - 1 ? 'disabled' : ''}><svg><use href="#i-chev"/></svg></button>
         </span>
         <label class="switch" title="${esc(e.name)}"><input type="checkbox" data-act="on" ${on ? 'checked' : ''} aria-label="${esc(e.name)}" /><span></span></label>
       </div>
-      ${isOpen ? `<div class="fx-body">${vstBodyHtml(id)}</div>` : ''}
     </div>`;
     }
     const on = c.on[id];
@@ -1064,55 +1015,117 @@ const FX = (() => {
     </div>`;
   }
 
+  // The cards: the units of an output plugin only while it is on
+  const shownIds = (c) => (outOn() ? c.order : c.order.filter((id) => !isVst(id)));
+
   function render() {
     const list = $('#fxList');
     if (!list) return;
     const c = cfg();
     $('#fxOn').checked = masterOn();
     list.classList.toggle('master-off', !masterOn());
-    list.innerHTML = c.order.map((id, i) => cardHtml(id, i, c.order.length)).join('');
+    const ids = shownIds(c);
+    list.innerHTML = ids.map((id, i) => cardHtml(id, i, ids.length)).join('');
     list.querySelectorAll('.fx-knob-input').forEach(paintKnob);
     $('#fxNote').classList.toggle('hidden', !NO_CAPTURE);
-    $('#vstRow').classList.toggle('hidden', !VST.available);
-    $('#vstHint').textContent = T('vst.hint', { ms: VST.latencyMs });
+    renderMoved();
     renderProf();
     drawEq();
   }
 
   // ---------------------------------------------------------------------------
-  // VST3 plug-ins of the user's own
+  // Output plugins (extOutput in extplugins.js): the units they put into the chain. Now those
+  // are VST3 plug-ins (vst.js). What to load, its parameters and windows are the plugin's
+  // business; the list, the order and the switches are kept here, with those of the effects,
+  // also while the plugin is off or not imported
   // ---------------------------------------------------------------------------
-  const baseName = (p) => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop().replace(/\.vst3$/i, '');
+  const outOn = () => VST.available && typeof extOutput !== 'undefined' && extOutput.active();
 
-  function addVst(path) {
-    if (!path) return;
+  function unitList() {
+    const c = cfg();
+    return c.vst.map((e) => {
+      const s = VST.get(e.key);
+      return {
+        key: e.key,
+        name: e.name,
+        vendor: e.vendor || '',
+        path: e.path,
+        on: !!c.on[`vst:${e.key}`],
+        status: s ? s.status : 'idle',
+        error: s ? s.error : '',
+        hasEditor: !!(s && s.info && s.info.editor),
+        editor: !!(s && s.editor),
+        wasOpen: !!(e.ed && e.ed.open) // its window was open when the player last closed
+      };
+    });
+  }
+
+  function addUnit(path) {
     const c = cfg();
     const key = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const entry = { key, path, name: baseName(path), vendor: '' };
-    c.vst.push(entry);
+    c.vst.push({ key, path, name: baseName(path), vendor: '' });
     const id = `vst:${key}`;
     c.order.push(id);
     c.on[id] = true;
-    open.add(id);
     render();
     scheduleSave();
-    loadVst(entry);
-    const card = $(`#fxList .fx-card[data-fx="${id}"]`);
-    if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    extOutput.tell();
+    return key;
+  }
+  const baseName = (p) => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop().replace(/\.vst3$/i, '');
+
+  async function loadUnit(key) {
+    const entry = vstEntry(`vst:${key}`);
+    if (!entry || !outOn()) return;
+    const s = await VST.load(entry);
+    if (s.status === 'ready' && s.info && (entry.name !== s.info.name || entry.vendor !== s.info.vendor)) {
+      // the plug-in's own name and vendor, kept for the card before it loads next time
+      entry.name = s.info.name || entry.name;
+      entry.vendor = s.info.vendor || '';
+    }
+    rerenderCard(`vst:${key}`);
+    changed();
+    extOutput.tell();
   }
 
-  // Where a plug-in's window opens: where it was last time, else beside the player's window
-  async function editorAt(entry) {
-    const ed = entry.ed;
-    if (ed && typeof ed.x === 'number' && typeof ed.y === 'number') return { x: ed.x, y: ed.y };
-    return VST.anchor();
+  function setUnit(key, on) {
+    const id = `vst:${key}`;
+    if (!vstEntry(id)) return;
+    cfg().on[id] = !!on;
+    rerenderCard(id);
+    changed();
+    extOutput.tell();
   }
 
-  async function openEditor(id, open = true) {
-    const e = vstEntry(id);
-    if (!e) return;
-    const err = await VST.editor(vstKey(id), open, open ? await editorAt(e) : null);
-    if (err) toast(T('vst.err', { msg: err }), 'error');
+  function dropUnitNode(id) {
+    if (!nodes[id]) return;
+    nodes[id].in.disconnect();
+    nodes[id].out.disconnect();
+    delete nodes[id];
+  }
+
+  async function removeUnit(key) {
+    const id = `vst:${key}`;
+    const c = cfg();
+    const g = globalFx();
+    g.vst = g.vst.filter((v) => v.key !== key);
+    c.order = c.order.filter((x) => x !== id);
+    delete c.on[id];
+    render();
+    await rewire();
+    dropUnitNode(id);
+    await VST.unload(key);
+    changed();
+    extOutput.tell();
+  }
+
+  // Opens (where it was last time, else beside the player's window) or closes a unit's window
+  async function unitEditor(key, open) {
+    const e = vstEntry(`vst:${key}`);
+    if (!e) return null;
+    const ed = e.ed;
+    const at = !open ? null : ed && typeof ed.x === 'number' && typeof ed.y === 'number' ? { x: ed.x, y: ed.y } : await VST.anchor();
+    return VST.editor(key, open, at);
   }
 
   // The host told where the window is, or that it closed
@@ -1128,75 +1141,43 @@ const FX = (() => {
     scheduleSave();
   }
 
-  async function loadVst(entry) {
-    const s = await VST.load(entry);
-    if (s.status === 'ready' && s.info) {
-      // the plug-in's own name and vendor, kept for the card before it loads next time
-      if (entry.name !== s.info.name || entry.vendor !== s.info.vendor) {
-        entry.name = s.info.name || entry.name;
-        entry.vendor = s.info.vendor || '';
-        scheduleSave();
-      }
-    }
-    rerenderCard(`vst:${entry.key}`);
-    changed();
-    // its window was open when the player last closed: open it again
-    if (s.status === 'ready' && s.info && s.info.editor && entry.ed && entry.ed.open && !s.editor) openEditor(`vst:${entry.key}`);
-  }
-
-  async function removeVst(id) {
-    const c = cfg();
-    const key = vstKey(id);
-    const g = globalFx();
-    g.vst = g.vst.filter((v) => v.key !== key);
-    c.order = c.order.filter((x) => x !== id);
-    delete c.on[id];
-    open.delete(id);
-    await rewire();
-    if (nodes[id]) {
-      nodes[id].in.disconnect();
-      nodes[id].out.disconnect();
-      delete nodes[id];
-    }
-    await VST.unload(key);
+  // An output plugin went on or off: its units come into the chain or leave it
+  async function syncOutputs() {
     render();
-    changed();
-  }
-
-  async function showFound() {
-    const box = $('#vstFound');
-    box.classList.remove('hidden');
-    box.innerHTML = `<div class="ep-note">${esc(T('vst.scanning'))}</div>`;
-    let list = [];
-    try {
-      list = await VST.scan();
-    } catch (err) {
-      box.innerHTML = `<div class="ep-note warn">${esc(T('vst.err', { msg: String((err && err.message) || err) }))}</div>`;
-      return;
+    if (!outOn()) {
+      await rewire();
+      if (outOn()) return; // on again meanwhile
+      for (const id of Object.keys(nodes)) if (isVst(id)) dropUnitNode(id);
+      await VST.stop();
+      if (outOn()) extOutput.tell();
     }
-    const head = `<div class="vst-found-head"><span class="label-sm">${esc(T('vst.found'))}</span><button type="button" class="link-btn" data-act="closeFound">${esc(T('vst.close'))}</button></div>`;
-    box.innerHTML = head + (list.length
-      ? `<ul class="vst-found-list">${list.map((x) => `<li><span class="vst-found-name">${esc(x.name)}</span><span class="vst-found-path mono">${esc(x.path)}</span><button type="button" class="btn" data-act="addFound" data-path="${esc(x.path)}">${esc(T('vst.add'))}</button></li>`).join('')}</ul>`
-      : `<div class="ep-note">${esc(T('vst.none'))}</div>`);
+    renderSignalPath();
   }
 
-  // A plug-in's own window or our knob changed a parameter: move that knob (not while dragged)
-  function vstParamShown(key, pid) {
-    const inp = $(`#fxList .fx-card[data-fx="vst:${key}"] .fx-knob-input[data-k="p${pid}"]`);
-    if (!inp) return;
-    const s = VST.get(key);
-    const p = s && s.info && s.info.params.find((x) => x.id === pid);
-    if (!p) return;
-    if (!inp.closest('.fx-knob-dial').classList.contains('turning') && document.activeElement !== inp) inp.value = p.v;
-    paintKnob(inp);
+  // Up to 1.9.1 VST3 was a part of the player. Whoever has plug-ins in the list and not the
+  // output plugin yet is told where to get it, until it is imported or the note is closed
+  const moved = () => VST.available && globalFx().vst.length > 0 && !state.settings.vstMoved && !extOutput.imported();
+  // Said once after the update too, on any screen
+  function tellMoved() {
+    if (!moved() || state.settings.vstTold) return;
+    setSetting('vstTold', true);
+    toast(`${T('fx.moved.title')} (${T('nav.plugins')} → ${T('plug.tabExternal')})`, 'long');
+  }
+  function renderMoved() {
+    const box = $('#fxMoved');
+    const show = moved();
+    box.classList.toggle('hidden', !show);
+    if (!show) return;
+    box.innerHTML = `<div><div class="set-label">${esc(T('fx.moved.title'))}</div><div class="set-hint">${esc(T('fx.moved.text', { list: globalFx().vst.map((v) => v.name).join(', ') }))}</div></div>
+      <div class="fx-moved-btns"><button type="button" class="btn ghost" data-moved="close">${esc(T('tip.close'))}</button><button type="button" class="btn primary" data-moved="go">${esc(T('fx.moved.go'))}</button></div>`;
   }
 
   function rerenderCard(id) {
     const card = $(`#fxList .fx-card[data-fx="${id}"]`);
     if (!card) return render();
     const c = cfg();
-    const i = c.order.indexOf(id);
-    card.outerHTML = cardHtml(id, i, c.order.length);
+    const ids = shownIds(c);
+    card.outerHTML = cardHtml(id, ids.indexOf(id), ids.length);
     $(`#fxList .fx-card[data-fx="${id}"]`).querySelectorAll('.fx-knob-input').forEach(paintKnob);
     if (id === 'eq') drawEq();
   }
@@ -1440,11 +1421,13 @@ const FX = (() => {
     });
     VST.listen(
       (key) => {
+        if (!outOn()) return;
         rerenderCard(`vst:${key}`);
         rewire();
         renderSignalPath();
+        extOutput.tell(key);
       },
-      vstParamShown,
+      (key, pid) => extOutput.param(key, pid),
       editorState
     );
     $('#fxProf').addEventListener('click', (ev) => {
@@ -1454,19 +1437,19 @@ const FX = (() => {
       else if (b.dataset.prof === 'saveGroup') saveProf('e');
       else if (b.dataset.prof === 'del') deleteProf(b.dataset.kind, b.dataset.key);
     });
-    $('#vstImport').addEventListener('click', async () => addVst(await VST.pick()));
-    $('#vstScan').addEventListener('click', () => showFound());
-    $('#vstFound').addEventListener('click', (ev) => {
-      const b = ev.target.closest('[data-act]');
+    $('#fxMoved').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-moved]');
       if (!b) return;
-      if (b.dataset.act === 'addFound') addVst(b.dataset.path);
-      $('#vstFound').classList.add('hidden');
+      if (b.dataset.moved === 'go') return extOutput.show();
+      setSetting('vstMoved', true);
+      renderMoved();
     });
     $('#fxAllOff').addEventListener('click', () => {
       const c = cfg();
-      for (const id of c.order) c.on[id] = false;
+      for (const id of shownIds(c)) c.on[id] = false;
       render();
       changed();
+      extOutput.tell();
     });
     list.addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-act]');
@@ -1480,27 +1463,17 @@ const FX = (() => {
         if (open.has(id)) open.delete(id);
         else open.add(id);
         rerenderCard(id);
-      } else if (act === 'editor') {
-        const s = VST.get(vstKey(id));
-        // the name in the header always opens it (or brings it to the front)
-        openEditor(id, b.classList.contains('fx-vst-title') || !(s && s.editor));
-      } else if (act === 'knobs') {
-        if (vstKnobs.has(id)) vstKnobs.delete(id);
-        else vstKnobs.add(id);
-        rerenderCard(id);
-      } else if (act === 'remove') {
-        removeVst(id);
-      } else if (act === 'reload') {
-        const e = vstEntry(id);
-        if (e) loadVst(e);
-      } else if (act === 'allParams') {
-        if (vstAll.has(id)) vstAll.delete(id);
-        else vstAll.add(id);
-        rerenderCard(id);
+      } else if (act === 'unit') {
+        extOutput.open(vstKey(id));
+      } else if (act === 'unitSet') {
+        extOutput.settings();
       } else if (act === 'up' || act === 'down') {
+        // past the units that are not shown (their plugin is off)
+        const ids = shownIds(c);
+        const other = ids[ids.indexOf(id) + (act === 'up' ? -1 : 1)];
+        if (!other) return;
         const i = c.order.indexOf(id);
-        const j = i + (act === 'up' ? -1 : 1);
-        if (j < 0 || j >= c.order.length) return;
+        const j = c.order.indexOf(other);
         [c.order[i], c.order[j]] = [c.order[j], c.order[i]];
         render();
         const again = $(`#fxList .fx-card[data-fx="${id}"] [data-act="${act}"]`);
@@ -1541,14 +1514,8 @@ const FX = (() => {
       if (t.dataset.act === 'on') {
         c.on[id] = t.checked;
         card.classList.toggle('on', t.checked);
-        if (isVst(id) && t.checked && VST.available) {
-          const s = VST.get(vstKey(id));
-          if (!s || s.status === 'idle' || s.status === 'error' || s.status === 'crashed') {
-            const e = vstEntry(id);
-            if (e) loadVst(e);
-          }
-        }
         changed();
+        if (isVst(id)) extOutput.tell();
       } else if (t.dataset.act === 'preset') {
         const pre = DEF[id].presets[t.value];
         if (!pre) return;
@@ -1570,11 +1537,6 @@ const FX = (() => {
       const t = ev.target;
       if (t.type !== 'range' || !t.dataset.k) return;
       const id = t.closest('.fx-card').dataset.fx;
-      if (isVst(id)) {
-        VST.setParam(vstKey(id), Number(t.dataset.k.slice(1)), Number(t.value));
-        paintKnob(t);
-        return;
-      }
       const d = DEF[id].params.find((x) => x.k === t.dataset.k);
       const v = clampParam(d, fromSlider(d, t.value));
       cfg().p[id][d.k] = v;
@@ -1624,6 +1586,10 @@ const FX = (() => {
       changed();
     },
     useFor,
+    // for the output plugins (extOutput)
+    units: { list: unitList, add: addUnit, load: loadUnit, set: setUnit, remove: removeUnit, editor: unitEditor },
+    syncOutputs,
+    renderMoved,
     show: () => drawEq(), // the EQ curve needs its size, which it has only on screen
     init() {
       cfg();
@@ -1633,17 +1599,14 @@ const FX = (() => {
       }
       bind();
       render();
-      // plug-ins of the user's own that are switched on: start their host now
-      if (VST.available) for (const e of cfg().vst) if (cfg().on[`vst:${e.key}`]) loadVst(e);
+      setTimeout(tellMoved, 2500);
     },
     // settings came from elsewhere (sync) or the language changed
     refresh() {
       activeId = idOf(activeProf());
       render();
-      if (VST.available) {
-        const c = cfg();
-        for (const e of c.vst) if (c.on[`vst:${e.key}`] && !VST.get(e.key)) loadVst(e);
-      }
+      extOutput.sync();
+      extOutput.tell();
       if (inNode) {
         const c = cfg();
         for (const id of Object.keys(nodes)) nodes[id].set(c.p[id]);
