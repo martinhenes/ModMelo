@@ -9,8 +9,9 @@
     spectrum, mono, filled   the scopes (the Analyzer's analysers, drawn in black on grey)
     prefs     settings ModMelo has (repeat, shuffle, stereo, player for .MOD, endless length,
               subsongs, smooth pause, the scopes), with Save, Use and Cancel
-  The desktop's icons open the usual views (archives, radio, plugins, settings); the button
-  "Workbench" in the top bar comes back. Window places are kept in settings.amigaWins.
+  The player starts in its usual views, in the theme's look; the button "Workbench" in the top bar
+  opens the desktop. Its icons lead back to a view (archives, radio, plugins, settings), the gadget
+  at the right of its title to the last one. Window places are kept in settings.amigaWins.
   Not on Android: no room for windows there.
 */
 const AMIGA_WINS = {
@@ -60,7 +61,7 @@ const AMIGA_ICON = {
 
 const amigaMode = {
   on: false,
-  out: false, // the usual views are shown (from an icon), the desktop waits
+  out: true, // the usual views are shown, the desktop waits for its button
   el: null,
   wins: {},
   z: 10,
@@ -80,7 +81,7 @@ const amigaMode = {
     this.on = on;
     if (on) {
       this.build();
-      this.out = false;
+      this.out = true;
     } else if (this.el) {
       this.stop();
       this.el.remove();
@@ -138,7 +139,7 @@ const amigaMode = {
       ['plugins', T('nav.plugins'), 'adv'],
       ['settings', T('nav.settings')]
     ];
-    el.innerHTML = `<div class="am-screen-title"><span>ModMelo ${esc((typeof appInfo !== 'undefined' && appInfo && appInfo.version) || '')} · Amiga Workbench</span><span class="am-gadget am-depth"></span></div>
+    el.innerHTML = `<div class="am-screen-title"><span>ModMelo ${esc((typeof appInfo !== 'undefined' && appInfo && appInfo.version) || '')} · Amiga Workbench</span><button type="button" class="am-gadget am-depth" title="${esc(T('ar.back'))}" aria-label="${esc(T('ar.back'))}"></button></div>
       <div class="am-icons">${icons.map(([v, l, cls = '']) => `<button type="button" class="am-icon ${cls}" data-view="${v}">${AMIGA_DISK}<span>${esc(l)}</span></button>`).join('')}</div>`;
     document.body.appendChild(el);
     this.el = el;
@@ -153,7 +154,8 @@ const amigaMode = {
         return;
       }
     });
-    // the way back from the usual views
+    el.querySelector('.am-screen-title .am-depth').addEventListener('click', () => this.leave());
+    // the way to the desktop from the usual views
     if (!document.getElementById('btnWorkbench')) {
       const b = document.createElement('button');
       b.id = 'btnWorkbench';

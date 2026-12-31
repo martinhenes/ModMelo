@@ -185,7 +185,8 @@ A visualizer with `"layout": "fullscreen"` in its `plugin.json` shows only over 
 its switch in Plugins opens it there (`extPlugins.openFull`), and Escape, a double click or the
 button of the full screen closes it and turns the switch off. It is offered neither as a panel (the
 Visualizer, Now Playing, the mini player) nor as a window, the demo mode leaves it alone, and the
-player lays neither the song's title nor its bar over it (`vizFull.only`). It does not open by itself
+player lays neither the song's title nor its bar nor the time of day (Show time, `vizClock`) over it
+(`vizFull.only`). It does not open by itself
 when the player starts. In the menu of the full screen it is one of the looks, by its name
 (`settings.vizOverlay` = `ext:<id>`): chosen there, it comes instead of any visualization that goes
 full screen in the player's window, until another look is chosen (`vizFull.look`, `relook`). Its page is the same as any visualizer's (`view(host)`).
@@ -259,6 +260,14 @@ of `#rrggbb` from the top of the letters down (`cycle`: they move), `motion` `st
 `double` or `letters` (each bounces), `speed` in pixels a second. Without `full` it is the plain
 line. The top bar never changes. `host.fullscreen` tells a page that it was opened over a full-screen
 visualization. The fonts are in `src/renderer/fonts`, unchanged, with their licences.
+
+### A single click over the full screen
+
+A click into a full-screen visualizer is a control of the player: on the left third of the screen the
+song before, in the middle play or pause, on the right third the next one (`vizZones`; the runtime
+posts `click`). Left to the plugin: a click on a button, an input, a link or a label, one whose
+handler called `preventDefault()`, and the end of a drag. A visualizer with `"layout": "fullscreen"`
+has its own controls and gets none of this.
 
 ### A double click
 
@@ -407,7 +416,8 @@ hasEditor, editor, wasOpen }`, `keys` those whose parameters changed), `onParam(
   (API 7), by UseNameXpired, MIT; its first versions were called Horizon Drive. Its buttons send the
   player's shortcuts.
 - `amiga` (Amiga Workbench): theme with `"layout": "amiga"`, which turns on the Amiga mode built
-  into the player (`src/renderer/amiga.js`: the Workbench screen and its windows); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
+  into the player (`src/renderer/amiga.js`: the Workbench screen and its windows,
+  opened by the button Workbench in the top bar); Topaz (A1200) from amigafonts by dMG/Trueschool, GPL with the
   font exception (TOPAZ-LICENSE.txt).
 - `c64` (C64): a theme of CSS only, the player on a Commodore 64's screen; frames, brackets and
   half tones are backgrounds of 2 px lines. Fonts, sharp at 16 px and its multiples only: Pet Me 64

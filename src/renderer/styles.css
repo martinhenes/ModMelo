@@ -25,7 +25,7 @@
   --on-accent: #fff;
 
   --tb-h: 36px;
-  --pl-h: 68px;
+  --pl-h: 86px;
   --side-w: 196px;
   --rail-w: 52px;
   --row-h: 48px;
@@ -44,7 +44,7 @@ body.accent-violet { --accent: #a66bff; --accent-2: #bf95ff; --accent-soft: rgba
 body.accent-pink   { --accent: #ff5c93; --accent-2: #ff86ad; --accent-soft: rgba(255, 92, 147, .16); --on-accent: #fff; }
 
 body.density-compact {
-  --pl-h: 60px;
+  --pl-h: 74px;
   --row-h: 36px;
   --thumb: 26px;
   --gap: 12px;
@@ -263,6 +263,7 @@ body.mini .xmas, body.strip .xmas { display: none; }
 }
 .tb-btn svg { width: 16px; height: 16px; }
 .tb-btn:hover { background: var(--hover); color: var(--text); }
+.tb-btn:disabled { opacity: .35; pointer-events: none; }
 .tb-btn.on { color: var(--accent); background: var(--accent-soft); }
 
 /* The mini player's and the thin bar's title bar (desktop app, body.has-winbar): as thin as
@@ -334,6 +335,10 @@ body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMi
   min-width: 0;
 }
 .search:focus-within { border-color: var(--accent); color: var(--text-2); }
+/* closed it is the magnifier alone (#btnSearch); the field grows out of it to the left */
+.app .topbar .search:not(.open), #btnSearch.open { display: none; }
+.app .topbar .search.open { animation: search-open .18s ease-out; }
+@keyframes search-open { from { width: 28px; flex-basis: 28px; } }
 .search svg { width: 14px; height: 14px; }
 .search input {
   border: 0;
@@ -723,8 +728,31 @@ body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMi
 .vi-line i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p, 0%); border-radius: 2px; background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .55); }
 .vi-line i::after { content: ''; position: absolute; right: -4px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .8); }
 .viz-info.live .vi-line i, .viz-info.live .vi-cur { visibility: hidden; }
+/* the time of day over any of them (vizClock in renderer.js, which sets its place): see-through
+   white digits with a dark glow around them (the filter in index.html), so they stand out on a
+   light picture as on a dark one */
+.viz-clock { position: fixed; z-index: 9001; pointer-events: none; }
+.viz-clock.hidden { display: none; }
+.viz-clock svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: none; }
+.viz-clock text {
+  font: 300 100px/1 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; fill: #fff; stroke: none;
+}
+/* the parts of a full-screen visualization to click (vizZones in renderer.js): thin signs, which
+   come and go with the panel's buttons; the time of day makes room for them meanwhile */
+.viz-zones { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); pointer-events: none; transition: opacity .4s; }
+.viz-zones i { position: relative; transition: background-color .25s; }
+@media (hover: hover) { .viz-zones .over { background-color: rgba(255, 255, 255, .06); } }
+.viz-zones svg { position: absolute; top: var(--y); left: calc(50% - var(--h) / 2); width: var(--h); height: var(--h); overflow: visible; fill: none; stroke: #fff; stroke-width: 1.6; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .55)) drop-shadow(0 0 9px rgba(0, 0, 0, .55)); }
+.viz-zones path { vector-effect: non-scaling-stroke; }
+.viz-zones [data-is] { display: none; }
+.viz-zones[data-now="play"] [data-is="play"], .viz-zones[data-now="pause"] [data-is="pause"], .viz-zones[data-now="stop"] [data-is="stop"] { display: inline; }
+.viz-zones.idle, .menu-open > .viz-zones { opacity: 0; }
+.an-panel:not(.viz-full) > .viz-zones, .now-viz:not(.viz-full) > .viz-zones, .ext-full-only > .viz-zones, body.viz-full-orbit .viz-zones { display: none; }
+.viz-clock { transition: opacity .4s; }
+body:not(.viz-full-orbit):has(.viz-full:not(.menu-open) > .viz-zones:not(.idle)) .viz-clock { opacity: 0; }
 /* classic: the player bar over the visualization, as the theme draws it */
-body.viz-full-classic #player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9005; }
+body.viz-full-classic #player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9005; min-height: calc(var(--pl-h) + var(--sa-b, 0px)); }
 /* A full-screen visualization on a phone: clear of the status bar, the camera's cut-out and the
    navigation bar (Capacitor's --safe-area-inset-*, else the browser's env()) */
 body.viz-full-on {
@@ -881,6 +909,27 @@ body.viz-full-on .toasts { z-index: 9030; }
 .now-viz-menu button:hover, .now-viz-menu button:focus-visible { background: var(--hover); outline: none; }
 .nvm-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1.5px solid var(--text-3); }
 .now-viz-menu [aria-checked="true"] .nvm-dot { background: var(--accent); border-color: var(--accent); }
+/* the time of day's look (vizClock): the gear beside its switch, and the page it opens */
+.nvm-row { display: flex; align-items: center; gap: 2px; }
+.nvm-row > button:first-child { flex: 1; min-width: 0; }
+.now-viz-menu .nvm-gear { flex: none; width: 30px; height: 28px; padding: 0; justify-content: center; color: var(--text-2); }
+.nvm-gear svg { width: 15px; height: 15px; }
+.nvm-back svg { width: 13px; height: 13px; flex: none; transform: rotate(90deg); }
+.viz-full-menu.clock-look { width: 268px; }
+.nvm-lab { padding: 6px 8px 0; font-size: 12.5px; color: var(--text); }
+.nvm-sw { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 6px 8px; }
+.now-viz-menu .nvm-sw button { width: 24px; height: 24px; flex: none; padding: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .6); }
+.now-viz-menu .nvm-sw [aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nvm-sw input { width: 30px; height: 26px; flex: none; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; cursor: pointer; }
+.nvm-fonts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 8px; }
+.now-viz-menu .nvm-fonts button { justify-content: center; height: 32px; padding: 0; border: 1px solid var(--line-2); font-size: 16px; line-height: 1; overflow: hidden; }
+.now-viz-menu .nvm-fonts button.px { font-size: 11px; }
+.now-viz-menu .nvm-fonts [aria-checked="true"] { border-color: var(--accent); background: var(--active); }
+/* a switch of the menu, on or off by itself */
+.nvm-check { width: 13px; height: 13px; flex: none; display: grid; place-items: center; border-radius: 3.5px; border: 1.5px solid var(--text-3); }
+.nvm-check svg { width: 9px; height: 9px; fill: none; stroke: var(--on-accent); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.now-viz-menu [aria-checked="true"] .nvm-check { background: var(--accent); border-color: var(--accent); }
+.now-viz-menu [aria-checked="true"] .nvm-check svg { visibility: visible; }
 .nvm-head { padding: 8px 8px 3px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
 .nvm-sep { height: 1px; margin: 4px 2px; background: var(--line); }
 .now-viz-menu .nvm-more { color: var(--accent); }
@@ -2156,8 +2205,8 @@ kbd {
 }
 .pl-now { grid-area: now; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .pl-cover {
-  width: calc(var(--pl-h) - 20px);
-  height: calc(var(--pl-h) - 20px);
+  width: calc(var(--pl-h) - 26px);
+  height: calc(var(--pl-h) - 26px);
   border-radius: 7px;
   flex: none;
 }
@@ -2238,6 +2287,8 @@ kbd {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .pl-seek { display: flex; align-items: center; gap: 8px; width: 100%; }
+/* air between the play button and the position under it, whatever the theme's own gap is */
+@media (min-width: 761px) and (min-height: 241px) { .pl-center > .pl-seek { margin-top: 5px; } }
 .time { font-size: 10.5px; color: var(--text-3); min-width: 34px; text-align: center; }
 
 .pl-right { grid-area: right; display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
@@ -2255,8 +2306,8 @@ kbd {
 
 /* Player for the current format and its settings (button next to the heart) */
 .engine-btn.on { color: var(--accent); background: var(--hover); }
-.sleep-btn { position: relative; }
-.sleep-btn.on { color: var(--accent); }
+.engine-btn { position: relative; }
+.engine-btn.sleeping { color: var(--accent); }
 .sleep-left {
   position: absolute;
   top: 2px;
@@ -2304,6 +2355,8 @@ kbd {
 .ep-ctl .select { min-width: 0; width: 150px; height: 28px; }
 .ep-range { width: 150px; }
 .ep-val { min-width: 34px; text-align: right; color: var(--text-2); font-size: 11px; }
+.ep-sleep { display: flex; align-items: center; gap: 8px; }
+.ep-sleep svg { width: 15px; height: 15px; color: var(--text-2); }
 .ep-foot { display: flex; justify-content: flex-end; padding: 2px 2px 0; }
 @keyframes fav-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 
@@ -2374,18 +2427,16 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
   .pl-seek .time { font-size: 9.5px; min-width: 30px; }
   .pl-cover { width: 46px; height: 46px; }
   #volumeBar { width: 70px; flex-basis: 70px; }
-  .search { width: 160px; flex-basis: 160px; }
 }
 @media (max-width: 560px) {
   #btnShuffle, #btnRepeat, #volumeBar, .bar-vu { display: none; }
   .pl-tech { display: none; }
-  .search { width: 34px; flex: 0 0 34px; padding: 0 9px; }
-  .search:focus-within { width: 150px; flex-basis: 150px; }
+  .app .topbar .search { width: 170px; flex: 0 1 170px; }
 }
 /* Player: phones and narrow windows — three rows: the position; the song with previous, play
    and next; the rest of the buttons spread along the bottom */
 @media (max-width: 560px) and (min-height: 241px) {
-  body { --pl-h: 120px; }
+  body { --pl-h: 120px !important; } /* also over the compact density's and a theme's own height */
   .app { grid-template-rows: var(--tb-h) minmax(0, 1fr) var(--pl-h); }
   .player {
     --pl-h: 120px;
@@ -2404,7 +2455,7 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
   #btnNext { order: 4; }
   /* the line break between the second and the third row */
   .player::after { content: ''; order: 5; flex: 0 0 100%; height: 4px; }
-  #btnShuffle, #btnSubPrev, #btnSubNext, #btnRepeat, #btnFav, #btnEngine, #btnSleep, #btnMute { order: 6; margin: 0 auto; }
+  #btnShuffle, #btnSubPrev, #btnSubNext, #btnRepeat, #btnFav, #btnEngine, #btnMute { order: 6; margin: 0 auto; }
   #btnShuffle, #btnRepeat { display: grid; }
   .bar-vu, #volumeBar { display: none; }
 }
@@ -2506,7 +2557,7 @@ input[type="range"]:disabled::-webkit-slider-thumb { opacity: 0; }
   .pl-controls { justify-self: center; gap: 0; }
   .pl-controls .icon-btn { width: 24px; height: 24px; }
   .pl-controls .icon-btn svg { width: 14px; height: 14px; }
-  #btnShuffle, #btnRepeat, #btnFav, .engine-btn, #btnSleep:not(.on), #btnMute, #volumeBar, .mini-only:not(.hidden) { display: none; }
+  #btnShuffle, #btnRepeat, #btnFav, .engine-btn:not(.sleeping), #btnMute, #volumeBar, .mini-only:not(.hidden) { display: none; }
   .sub-count { top: -5px; }
   .play-btn { width: 26px; height: 26px; box-shadow: none; margin: 0 2px; }
   .play-btn svg { width: 12px; height: 12px; }
@@ -3150,6 +3201,7 @@ html.amiga-desk .app { visibility: hidden; }
   padding: 0 4px 0 6px; background: #fff; border-bottom: 2px solid #000; -webkit-app-region: drag;
 }
 .am-gadget { width: 24px; height: 16px; border: 2px solid; border-color: #fff #000 #000 #fff; background: #aaa; position: relative; }
+.am-screen-title .am-gadget { flex: none; padding: 0; border-radius: 0; -webkit-app-region: no-drag; }
 .am-depth::before, .aw-depth::before { content: ""; position: absolute; left: 3px; top: 2px; width: 9px; height: 6px; border: 2px solid #000; background: #aaa; }
 .am-depth::after, .aw-depth::after { content: ""; position: absolute; right: 2px; bottom: 1px; width: 9px; height: 6px; border: 2px solid #000; background: #fff; }
 /* macOS: the window's own buttons sit over the screen title, at the height of the usual top bar */

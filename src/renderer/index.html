@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-Of25KnnEnNEA7OOGOUM1uqljY5RXReVIPsfxJMzNkgg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-JXxF+O6rybHeHyUCQxDz6eE8p8G+FZXFPxtvDtR83h0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
   <title>ModMelo</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="simple.css" />
@@ -95,12 +95,19 @@
       <button class="tb-btn no-drag hidden" id="btnVizPanels" title="Choose panels" data-i18n-title="tip.vizPanels">
         <svg><use href="#i-sliders"/></svg>
       </button>
-      <label class="search no-drag" title="Search the playlist (Ctrl/Cmd+F)" data-i18n-title="tip.search">
+      <!-- the magnifier: a click (or Ctrl/Cmd+F) opens the field in its place (searchBox) -->
+      <button class="tb-btn no-drag" id="btnSearch" title="Search the playlist (Ctrl/Cmd+F)" data-i18n-title="tip.search" aria-expanded="false">
+        <svg><use href="#i-search"/></svg>
+      </button>
+      <label class="search no-drag" id="searchBox" title="Search the playlist (Ctrl/Cmd+F)" data-i18n-title="tip.search">
         <svg><use href="#i-search"/></svg>
         <input type="search" id="searchInput" placeholder="Search…" data-i18n-placeholder="search.ph" spellcheck="false" />
       </label>
       <button class="tb-btn no-drag adv" id="btnPin" title="Always on top" data-i18n-title="tip.pin">
         <svg><use href="#i-pin"/></svg>
+      </button>
+      <button class="tb-btn no-drag" id="btnNowFull" title="Full screen" data-i18n-title="an.fullscreen">
+        <svg><use href="#i-fullscreen"/></svg>
       </button>
       <button class="tb-btn no-drag" id="btnMini" title="Mini player" data-i18n-title="tip.mini">
         <svg><use href="#i-mini"/></svg>
@@ -812,8 +819,9 @@
               <tr><td><kbd>1</kbd> – <kbd>6</kbd></td><td><span data-i18n="keys.views">Switch screen</span></td></tr>
               <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td><span data-i18n="keys.subsong">Previous / next subsong</span></td></tr>
               <tr><td><kbd>M</kbd> <kbd>S</kbd> <kbd>R</kbd></td><td><span data-i18n="keys.toggles">Mute · shuffle · repeat</span></td></tr>
+              <tr><td><kbd>F</kbd></td><td><span data-i18n="an.fullscreen">Full screen</span></td></tr>
               <tr><td><kbd>L</kbd></td><td><span data-i18n="keys.fav">Add to / remove from favorites</span></td></tr>
-              <tr><td><kbd>A</kbd> – <kbd>Z</kbd></td><td><span data-i18n="keys.jump">In a list (Archives, Playlist, Radio): go to the first item starting with that letter; there M S R L are Shift + letter</span></td></tr>
+              <tr><td><kbd>A</kbd> – <kbd>Z</kbd></td><td><span data-i18n="keys.jump">In a list (Archives, Playlist, Radio): go to the first item starting with that letter; there M S R L F are Shift + letter</span></td></tr>
               <tr><td><kbd>Ctrl/Cmd</kbd> + <kbd>M</kbd></td><td><span data-i18n="tip.mini">Mini player</span></td></tr>
               <tr class="desktop-only"><td><kbd>Ctrl/Cmd</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd></td><td><span data-i18n="keys.strip">Thin bar</span></td></tr>
             </table>
@@ -933,8 +941,7 @@
 
       <div class="pl-right">
         <button class="icon-btn fav-btn" id="btnFav" title="Favorite (L)" data-i18n-title="tip.fav" aria-pressed="false" disabled><svg><use href="#i-heart"/></svg></button>
-        <button class="icon-btn engine-btn adv" id="btnEngine" title="Player and its settings" data-i18n-title="tip.engine" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-sliders"/></svg></button>
-        <button class="icon-btn sleep-btn adv" id="btnSleep" title="Sleep timer" data-i18n-title="tip.sleep" aria-haspopup="menu"><svg><use href="#i-moon"/></svg><span class="sleep-left mono hidden" id="sleepLeft"></span></button>
+        <button class="icon-btn engine-btn adv" id="btnEngine" title="Player and its settings" data-i18n-title="tip.engine" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-sliders"/></svg><span class="sleep-left mono hidden" id="sleepLeft"></span></button>
         <canvas class="bar-vu adv" id="barVu" width="10" height="28"></canvas>
         <button class="icon-btn" id="btnMute" title="Mute (M)" data-i18n-title="tip.mute">
           <svg id="iconVol"><use href="#i-vol"/></svg>
@@ -961,6 +968,20 @@
     </div>
     <div class="vi-bar"><span class="vi-cur">0:00</span><div class="vi-line"><i></i></div><span class="vi-dur">0:00</span></div>
   </div>
+  <div class="viz-clock hidden" id="vizClock" aria-hidden="true"><svg viewBox="0 0 290 84">
+    <!-- the digits see-through and sharp, a soft dark glow around them that fades out, none
+         under them -->
+    <filter id="vizClockGlow" filterUnits="userSpaceOnUse" x="-60" y="-60" width="410" height="204" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" class="vc-near" stdDeviation="4.5" result="b1"/><feComponentTransfer in="b1" result="near"><feFuncA class="vc-near-a" type="linear" slope=".7"/></feComponentTransfer>
+      <feGaussianBlur in="SourceAlpha" class="vc-far" stdDeviation="12" result="b2"/><feComponentTransfer in="b2" result="far"><feFuncA class="vc-far-a" type="linear" slope="1.5"/></feComponentTransfer>
+      <feMerge result="both"><feMergeNode in="far"/><feMergeNode in="near"/></feMerge>
+      <feFlood class="vc-tint" flood-color="#000"/><feComposite in2="both" operator="in" result="glow"/>
+      <feComposite in="glow" in2="SourceAlpha" operator="out" result="around"/>
+      <feComponentTransfer in="SourceGraphic" result="digits"><feFuncA class="vc-digits-a" type="linear" slope=".66"/></feComponentTransfer>
+      <feMerge><feMergeNode in="around"/><feMergeNode in="digits"/></feMerge>
+    </filter>
+    <text x="145" y="78" text-anchor="middle" filter="url(#vizClockGlow)"></text>
+  </svg></div>
   <div class="now-viz-menu viz-full-menu hidden" id="vizFullMenu" role="menu"></div>
   <div class="engine-pop export-pop hidden" id="exportPop" role="dialog" aria-label="Export"></div>
 

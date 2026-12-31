@@ -71,6 +71,8 @@ const state = {
     miniViz: 'spec', // mini player's visualization: spec (spectrum) | scope (oscilloscope)
     miniVizOn: true, // the mini player shows that visualization
     vizOverlay: 'modern', // over a full-screen visualization: modern (the song and a thin line) | classic (the player bar) | orbit (orbit.js) | none | ext:<id> (a plugin for the full screen instead of it)
+    vizClock: false, // the time of day over a full-screen visualization
+    vizClockLook: null, // its look where changed: { color, clear, shadow, soft, font, weight, size, secs, h12 } (vizClock.LOOK)
     vizTicker: true, // a plugin's headlines (RSS) run over a full-screen visualization
     vizDemo: 'off', // the demo mode of the full screen: off | variants (of the visualization shown) | random (visualizers, each with a random variant)
     vizDemoSec: 20, // seconds after which the demo mode changes it
@@ -1740,7 +1742,7 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizTicker', 'vizTitle', 'vizDemo', 'vizDemoSec', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizClock', 'vizClockLook', 'vizTicker', 'vizTitle', 'vizDemo', 'vizDemoSec', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'arPerPage', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
@@ -3988,6 +3990,12 @@ const enginePop = {
         }
         this.render();
       }
+      // a song of an external input plugin: the plugin's own settings window (extplugins.js)
+      const plug = e.target.closest('[data-plugset]');
+      if (plug) {
+        this.close();
+        extPlugins.openSettings(plug.dataset.plugset);
+      }
     });
     this.el.addEventListener('change', (e) => this.onInput(e.target, true));
     this.el.addEventListener('input', (e) => this.onInput(e.target, false));
@@ -4005,12 +4013,6 @@ const enginePop = {
   },
 
   show() {
-    // a song of an external input plugin: the plugin's own settings window (extplugins.js)
-    const t = currentTrack();
-    if (t && t.type === 'chip' && String(t.engine || '').startsWith('plugin:')) {
-      extPlugins.openSettings(t.engine.slice(7));
-      return;
-    }
     // the mini player has no room for it: a window of its own there
     if (matchMedia(MINI_MQ).matches && !this.openWindow()) return;
     this.open = true;
@@ -4142,6 +4144,10 @@ const enginePop = {
   },
 
   onInput(el, committed) {
+    if (el.dataset && el.dataset.sleep !== undefined) {
+      if (committed) sleepTimer.set(el.value === 'song' ? 'song' : Number(el.value));
+      return;
+    }
     if (el.dataset && el.dataset.fxMaster !== undefined) {
       if (committed) {
         FX.setMaster(el.checked);
@@ -4209,9 +4215,11 @@ const enginePop = {
     const t = ctx.track;
     let html = '';
     if (ctx.kind === 'other') {
-      const lib = t.type === 'chip' ? ENGINE_LIBS[t.engine] || t.engine : T('ep.webview');
+      const plug = t.type === 'chip' && String(t.engine || '').startsWith('plugin:') ? t.engine.slice(7) : '';
+      const rec = plug && extPlugins.rec(plug);
+      const lib = plug ? (rec && rec.name) || plug : t.type === 'chip' ? ENGINE_LIBS[t.engine] || t.engine : T('ep.webview');
       html = `<div class="ep-engine-pick"><select class="select" disabled aria-label="${esc(T('ep.title', { fmt: codecName(t) }))}"><option>${esc(lib)}</option></select></div>
-        <div class="ep-note">${esc(T('ep.only'))}</div>${this.fxHtml()}`;
+        ${plug ? `<button type="button" class="btn" data-plugset="${esc(plug)}"><svg><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : `<div class="ep-note">${esc(T('ep.only'))}</div>`}${this.fxHtml()}${sleepTimer.html()}`;
       this.el.innerHTML = html;
       this.place();
       return;
@@ -4263,7 +4271,7 @@ const enginePop = {
     }
     html += '</div>';
     html += `<div class="ep-foot"><button type="button" class="link-btn" data-reset>${esc(T('ep.reset'))}</button></div>`;
-    html += this.fxHtml();
+    html += this.fxHtml() + sleepTimer.html();
     this.el.innerHTML = html;
     this.el.querySelectorAll('input[type="range"]').forEach(setRangeFill);
     this.place();
@@ -5822,6 +5830,7 @@ function updatePlayButton() {
   $('#iconPause').classList.toggle('hidden', !playing);
   document.body.classList.toggle('paused', !playing);
   orbit.play();
+  for (const f of [vizFull, ...vizWins]) f.zones.sync();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   extPlugins.syncTrack();
   if (!playing) updater.whenIdle();
@@ -6073,42 +6082,39 @@ function songAt(target) {
   return null;
 }
 
-// Sleep timer (the moon next to the player's settings): the music fades out and stops after
+// Sleep timer (at the bottom of the player's settings, enginePop; what is left shows on their button): the music fades out and stops after
 // the minutes chosen, or at the end of the song that plays. Not kept over a restart.
 const SLEEP_MINUTES = [15, 30, 45, 60, 90, 120];
 const SLEEP_FADE_MS = 10000;
 const sleepTimer = {
   end: 0, // when it stops (Date.now() ms), 0 = off
+  mins: 0, // the minutes chosen
   songEnd: false, // at the end of the song that plays
   timer: null,
 
   init() {
-    this.btn = $('#btnSleep');
-    this.btn.addEventListener('click', () => this.menu());
+    this.btn = $('#btnEngine');
+    this.render();
   },
 
   on() {
     return !!this.end || this.songEnd;
   },
 
-  menu() {
+  // its row in the player's settings
+  html() {
     const live = !!currentStation || isStreamSource();
-    const acts = [
-      this.on() ? { label: T('sleep.off'), hint: this.left(), run: () => this.set(0) } : null,
-      ...SLEEP_MINUTES.map((n) => ({ label: T('sleep.min', { n }), run: () => this.set(n) })),
-      live ? null : { label: T('sleep.songEnd'), run: () => this.set('song') }
-    ];
-    songMenu.render(acts, 0, 0);
-    const r = this.btn.getBoundingClientRect();
-    const m = songMenu.el.getBoundingClientRect();
-    songMenu.el.style.left = `${Math.max(6, Math.min(r.left + r.width / 2 - m.width / 2, innerWidth - m.width - 6))}px`;
-    songMenu.el.style.top = `${Math.max(6, r.top - m.height - 6)}px`;
+    const opt = (v, label, on) => `<option value="${v}"${on ? ' selected' : ''}>${esc(label)}</option>`;
+    return `<div class="ep-sec">${esc(T('tip.sleep'))}</div>
+      <label class="ep-row"><span class="ep-lab"><span class="ep-sleep"><svg><use href="#i-moon"/></svg><span data-sleep-left>${esc(this.left() || T('full.demoOff'))}</span></span></span>
+      <span class="ep-ctl"><select class="select" data-sleep aria-label="${esc(T('tip.sleep'))}">${opt(0, T('full.demoOff'), !this.on())}${SLEEP_MINUTES.map((n) => opt(n, T('sleep.min', { n }), !!this.end && this.mins === n)).join('')}${live && !this.songEnd ? '' : opt('song', T('sleep.songEnd'), this.songEnd)}</select></span></label>`;
   },
 
   set(v) {
     clearInterval(this.timer);
     this.timer = null;
     this.end = typeof v === 'number' && v > 0 ? Date.now() + v * 60000 : 0;
+    this.mins = this.end ? v : 0;
     this.songEnd = v === 'song';
     syncLoop();
     if (this.end) this.timer = setInterval(() => this.tick(), 1000);
@@ -6150,12 +6156,18 @@ const sleepTimer = {
   render() {
     if (!this.btn) return;
     const on = this.on();
-    this.btn.classList.toggle('on', on);
+    this.btn.classList.toggle('sleeping', on);
     const badge = $('#sleepLeft');
     const mins = this.end ? Math.max(1, Math.ceil((this.end - Date.now()) / 60000)) : 0;
     badge.textContent = this.songEnd ? '♪' : mins ? String(mins) : '';
     badge.classList.toggle('hidden', !on);
-    this.btn.title = on ? `${T('tip.sleep')}: ${this.left()}` : T('tip.sleep');
+    this.btn.title = on ? `${T('tip.engine')} · ${T('tip.sleep')}: ${this.left()}` : T('tip.engine');
+    // the settings are open: the time runs there, and the choice goes back when it is over
+    const left = enginePop.open && enginePop.el.querySelector('[data-sleep-left]');
+    if (left) {
+      left.textContent = this.left() || T('full.demoOff');
+      enginePop.el.querySelector('[data-sleep]').value = this.songEnd ? 'song' : String(this.mins);
+    }
   }
 };
 
@@ -6786,6 +6798,7 @@ function renderNow() {
   const t = currentTrack();
   const has = !!(t || currentStation);
   $('#view-now').classList.toggle('is-empty', !has);
+  $('#btnNowFull').disabled = !has; // no visualization there without a song
   if (!has) return;
   const info = nowInfo();
   renderNowHint();
@@ -9193,6 +9206,12 @@ const vizFull = {
   get demo() {
     return vizDemo;
   },
+  get clock() {
+    return vizClock;
+  },
+  get zones() {
+    return vizZones;
+  },
   settings: (id) => extPlugins.openSettings(id),
   title: () => '', // of a window of its own (vizWin)
 
@@ -9309,6 +9328,35 @@ const vizFull = {
     }, 1200);
   },
 
+  // Now Playing's visualization over the whole screen, from any screen of the player (the button in
+  // the top bar); with its end back to where it was started
+  from: '',
+  fromDesk: false,
+  now() {
+    if (!currentTrack() && !currentStation) return;
+    const from = state.view;
+    const id = nowViz.cur();
+    // shown in a window of its own: back into the player first
+    if (id.startsWith('ext:') && extPlugins.wins[`view:${id.slice(4)}`]) extPlugins.toggle(id.slice(4), false);
+    // over the Amiga theme's desktop: the player's own views come to the front meanwhile
+    this.fromDesk = amigaMode.on && !amigaMode.out;
+    if (this.fromDesk) amigaMode.leave();
+    if (from !== 'now') this.quietly('now');
+    this.enter($('#nowViz'));
+    this.from = from === 'now' ? '' : from;
+  },
+
+  // another screen, which the way back does not remember
+  quietly(view) {
+    const was = backNav.going;
+    backNav.going = true;
+    try {
+      showView(view);
+    } finally {
+      backNav.going = was;
+    }
+  },
+
   async exit(stay = false) {
     const el = this.el;
     if (!el) return;
@@ -9322,6 +9370,15 @@ const vizFull = {
     vizTools.poke(el);
     vizStart();
     if (this.only(el)) extPlugins.fullGone(el.dataset.ext);
+    if (!stay && this.fromDesk) {
+      this.fromDesk = false;
+      if (state.view === 'now') amigaMode.back();
+    }
+    if (!stay && this.from) {
+      const back = this.from;
+      this.from = '';
+      if (state.view === 'now') this.quietly(back); // not when another screen ended it
+    }
     if (stay || !this.native) return;
     this.native = false;
     try {
@@ -9358,6 +9415,8 @@ const vizFull = {
     }
     // the panel's buttons above the player bar
     if (v === 'classic') document.body.style.setProperty('--viz-bar-h', `${$('#player').offsetHeight}px`);
+    vizClock.set(!!this.el && !this.only(this.el));
+    vizZones.sync();
   },
 
   bind() {
@@ -9409,7 +9468,7 @@ const vizFull = {
 // visualization): only those of the playback, the volume and the views, nothing that deletes or opens
 function playerKey(k) {
   const mod = !!(k.ctrl || k.meta);
-  if (typeof k.key !== 'string' || !/^( |Arrow(Left|Right|Up|Down)|[1-8,.msrl])$/i.test(k.key)) return false;
+  if (typeof k.key !== 'string' || !/^( |Arrow(Left|Right|Up|Down)|[1-8,.msrlf])$/i.test(k.key)) return false;
   if (mod && !/^Arrow(Left|Right)$/.test(k.key)) return false;
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k.key, ctrlKey: !!k.ctrl, metaKey: !!k.meta, shiftKey: !!k.shift, bubbles: true, cancelable: true }));
   return true;
@@ -9423,7 +9482,7 @@ function vizClicks(canvas, step) {
   let t = 0;
   canvas.addEventListener('click', (e) => {
     clearTimeout(t);
-    if (e.detail < 2) t = setTimeout(step, VIZ_DBL);
+    if (e.detail < 2 && !canvas.closest('.viz-full')) t = setTimeout(step, VIZ_DBL); // there: vizZones
   });
 }
 function vizDblClick(doc, toggle) {
@@ -9447,7 +9506,9 @@ const vizTools = {
     const t = panel && panel.querySelector('.viz-tools');
     const name = panel && panel.querySelector('.viz-name');
     if (!t && !name) return;
-    for (const x of [t, name]) if (x) x.classList.remove('idle');
+    if (panel.classList.contains('viz-full')) vizFullOf(panel).zones.sync();
+    const zones = panel.querySelector('.viz-zones');
+    for (const x of [t, name, zones]) if (x) x.classList.remove('idle');
     if (panel.classList.contains('cursor-idle')) {
       panel.classList.remove('cursor-idle');
       this.cursor(panel, false);
@@ -9460,7 +9521,7 @@ const vizTools = {
         this.poke(panel);
         return;
       }
-      for (const x of [t, panel.querySelector('.viz-name')]) if (x) x.classList.add('idle');
+      for (const x of [t, panel.querySelector('.viz-name'), panel.querySelector('.viz-zones')]) if (x) x.classList.add('idle');
       if (panel.classList.contains('viz-full')) {
         panel.classList.add('cursor-idle');
         this.cursor(panel, true);
@@ -9835,6 +9896,303 @@ const vizInfo = {
   }
 };
 
+// The time of day over a full-screen visualization (settings.vizClock), whatever draws it and
+// whichever look goes over it: in the upper half, clear of the panel's buttons and its name above
+// and of the song or the player bar below; in Orbit in the middle of its round window. Not over a
+// plugin made only for the full screen: that is a picture of its own (with its own clock, as
+// Automotive Fullscreen has).
+const vizClock = {
+  get full() {
+    return vizFull;
+  },
+  on: false,
+  t: 0,
+  size: 1,
+  pixels: false, // the pixel fonts are loaded
+  ro: null,
+  el: () => $('#vizClock'),
+  // what stands at the bottom of the screen, '' when nothing does
+  below: () => (vizInfo.on ? '#vizInfo .vi-row' : document.body.classList.contains('viz-full-classic') ? '#player' : ''),
+
+  set(over) {
+    const on = over && !!state.settings.vizClock;
+    this.el().classList.toggle('hidden', !on);
+    this.on = on;
+    clearTimeout(this.t);
+    if (!on) {
+      if (this.ro) this.ro.disconnect();
+      this.ro = null;
+      return;
+    }
+    if (!this.ro) {
+      // the screen turned, the window resized, the song's title or the player bar higher
+      this.ro = new ResizeObserver(() => this.place());
+      for (const sel of ['.viz-full', '#vizInfo', '#player']) {
+        const x = this.full.doc.querySelector(sel);
+        if (x) this.ro.observe(x);
+      }
+    }
+    this.dress();
+  },
+
+  // How it looks (settings.vizClockLook): only what differs from these; read with bad values out
+  LOOK: { color: '#ffffff', clear: 34, shadow: 100, soft: 100, font: 'system', weight: 300, size: 100, secs: false, h12: false },
+  RANGES: { clear: [0, 90, 2], shadow: [0, 200, 5], soft: [20, 200, 5], weight: [100, 900, 100], size: [40, 200, 5] },
+  COLORS: ['#ffffff', '#ffd9a0', '#ffb547', '#ff6b6b', '#7ee787', '#6cb6ff', '#000000'],
+  FONTS: {
+    system: ['System', '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif'],
+    rounded: ['Rounded', 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Varela Round", Nunito, system-ui, sans-serif'],
+    serif: ['Serif', 'ui-serif, "New York", Georgia, "Noto Serif", serif'],
+    mono: ['Mono', 'ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace'],
+    narrow: ['Narrow', '"Avenir Next Condensed", "Bahnschrift Condensed", "Arial Narrow", "Roboto Condensed", sans-serif-condensed, sans-serif'],
+    block: ['Block', 'Impact, "Arial Black", "Roboto Black", sans-serif'],
+    // the pixel fonts of the headlines' scroller (demoscroll.js), of one weight
+    amiga: ['Amiga', '"Demo Topaz", monospace', true],
+    c64: ['C64', '"Demo C64", monospace', true]
+  },
+
+  look() {
+    const v = state.settings.vizClockLook || {};
+    const o = { ...this.LOOK };
+    if (/^#[0-9a-f]{6}$/i.test(v.color)) o.color = v.color.toLowerCase();
+    if (Object.hasOwn(this.FONTS, v.font)) o.font = v.font;
+    for (const [k, [lo, hi]] of Object.entries(this.RANGES)) if (Number.isFinite(v[k])) o[k] = Math.min(hi, Math.max(lo, v[k]));
+    o.secs = v.secs === true;
+    o.h12 = v.h12 === true;
+    return o;
+  },
+
+  // one thing of it changed; done: kept too (not while a slider moves)
+  change(k, v, done = true) {
+    const o = { ...this.look(), [k]: v };
+    for (const x of Object.keys(o)) if (o[x] === this.LOOK[x]) delete o[x];
+    state.settings.vizClockLook = Object.keys(o).length ? o : null;
+    if (done) return setSetting('vizClockLook', state.settings.vizClockLook);
+    for (const c of [vizClock, ...[...vizWins].map((f) => f.clock)]) c.dress();
+  },
+
+  // the pixel fonts come from files, into the page the clock is in
+  async loadFonts() {
+    const { doc, win } = this.full;
+    await demoScroll.fonts();
+    if (doc !== document && !doc.clockFonts) {
+      doc.clockFonts = Promise.all(['Demo Topaz', 'Demo C64'].map(async (name) => {
+        doc.fonts.add(await new win.FontFace(name, `url("${new URL(`fonts/${DEMO_FONT_FILES[name]}`, location.href)}")`).load());
+      })).catch((err) => console.warn('fonts of the clock', err));
+    }
+    await doc.clockFonts;
+  },
+
+  ratio: 84 / 290, // the picture's height to its width
+  dress() {
+    if (!this.on) return;
+    const o = this.look();
+    const [, family, pixel] = this.FONTS[o.font];
+    const weight = pixel ? 400 : o.weight;
+    const svg = this.el().querySelector('svg');
+    const t = svg.querySelector('text');
+    // !important: a theme with letters of its own does not change it
+    for (const [k, v] of [['font-family', family], ['font-weight', weight], ['fill', o.color]]) t.style.setProperty(k, String(v), 'important');
+    // the glow stands out from the digits: dark, light around dark digits
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(o.color.slice(i, i + 2), 16));
+    const set = (cls, k, v) => svg.querySelector(cls).setAttribute(k, v);
+    set('.vc-tint', 'flood-color', 0.299 * r + 0.587 * g + 0.114 * b < 90 ? '#fff' : '#000');
+    set('.vc-near', 'stdDeviation', (4.5 * o.soft) / 100);
+    set('.vc-far', 'stdDeviation', (12 * o.soft) / 100);
+    set('.vc-near-a', 'slope', (0.7 * o.shadow) / 100);
+    set('.vc-far-a', 'slope', (1.5 * o.shadow) / 100);
+    set('.vc-digits-a', 'slope', 1 - o.clear / 100);
+    this.tick();
+    // the picture as large as the digits of this font: 8 is the widest, so it does not move
+    const now = t.textContent;
+    t.textContent = now.replace(/\d/g, '8');
+    const w = t.getComputedTextLength() + 20;
+    t.textContent = now;
+    const c = (this.ctx ||= document.createElement('canvas').getContext('2d'));
+    c.font = `${weight} 100px ${family}`;
+    const m = c.measureText('0123456789');
+    const h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 10;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    t.setAttribute('x', w / 2);
+    t.setAttribute('y', m.actualBoundingBoxAscent + 5);
+    const f = svg.querySelector('filter');
+    for (const [k, v] of [['x', -80], ['y', -80], ['width', w + 160], ['height', h + 160]]) f.setAttribute(k, v);
+    this.ratio = h / w;
+    this.size = o.size / 100;
+    this.place();
+    if (pixel && !this.pixels) this.loadFonts().then(() => {
+      this.pixels = true;
+      this.dress();
+    });
+  },
+
+  tick() {
+    clearTimeout(this.t);
+    if (!this.on) return;
+    const o = this.look();
+    const d = new Date();
+    const h = d.getHours();
+    const two = (n) => String(n).padStart(2, '0');
+    const was = this.el().querySelector('text').textContent.length;
+    const now = `${o.h12 ? h % 12 || 12 : two(h)}:${two(d.getMinutes())}${o.secs ? `:${two(d.getSeconds())}` : ''}`;
+    setText(this.el().querySelector('text'), now);
+    // at the next minute; looked at more often, as a computer that slept holds its timers
+    const ms = d.getTime();
+    this.t = setTimeout(() => this.tick(), o.secs ? 1000 - (ms % 1000) + 10 : Math.min(10000, 60000 - (ms % 60000) + 20));
+    if (was && was !== now.length) this.dress(); // 9:59, 10:00
+  },
+
+  // the free height between the panel's buttons and the song or the player bar: [from, to]
+  room() {
+    const { doc, win, el } = this.full;
+    const tools = el.querySelector('.viz-tools');
+    const sel = this.below();
+    const under = sel && doc.querySelector(sel);
+    // the name has two lines
+    return [(tools ? tools.getBoundingClientRect().top : 20) + 60, (under ? under.getBoundingClientRect().top : win.innerHeight) - 14];
+  },
+
+  place() {
+    if (!this.on || !this.full.el) return;
+    const { win } = this.full;
+    const s = this.el().style;
+    // as high as asked for, less where it would not fit
+    const put = (x, y, h) => {
+      const w = h / this.ratio;
+      s.left = `${x - w / 2}px`;
+      s.top = `${y - h / 2}px`;
+      s.width = `${w}px`;
+      s.height = `${h}px`;
+      s.visibility = h < 20 ? 'hidden' : ''; // no room for it
+    };
+    if (orbit.on && this.full === vizFull) {
+      const u = orbit.u;
+      return put(orbit.cx, orbit.cy, Math.min(191 * this.size, 690 * this.ratio, 420) * u);
+    }
+    const W = win.innerWidth;
+    const H = win.innerHeight;
+    const [top, bottom] = this.room();
+    const wish = Math.min(H * 0.45, Math.max(420, W * 0.6) * 0.29) * this.size;
+    const h = Math.max(0, Math.min(bottom - top, wish, (W - 24) * this.ratio));
+    put(W / 2, Math.max(top + h / 2, Math.min(bottom - h / 2, H * 0.41)), h);
+  }
+};
+
+// A click on a full-screen visualization, whatever draws it and whichever look goes over it: on its
+// left third the song before, in the middle play or pause, on its right third the next song. Thin
+// signs in the three parts show with the panel's buttons (vizTools): the middle one what a click
+// does now, play, pause, or stop for a radio. Orbit has buttons of its own, there are no signs
+// then. A click waits a moment, as a double one ends the full screen; one that only closes a menu
+// does nothing more. Not over a plugin made only for the full screen, it has its own controls.
+const vizZones = {
+  get full() {
+    return vizFull;
+  },
+  t: 0,
+  at: 0, // when the last click came
+  last: { x: 0, y: 0 }, // and where
+  todo: null, // what it does, once no second one came
+  closing: false, // the press closes something open
+  down: null,
+
+  now() {
+    if (media.paused || media.ended || !hasSource()) return 'play';
+    return isStreamSource() ? 'stop' : 'pause';
+  },
+
+  // the signs of the panel, made with the first full screen
+  sync() {
+    const panel = this.full.el;
+    if (!panel || vizFull.only(panel)) return;
+    let el = panel.querySelector(':scope > .viz-zones');
+    if (!el) {
+      el = panel.ownerDocument.createElement('div');
+      el.className = 'viz-zones idle';
+      el.setAttribute('aria-hidden', 'true');
+      const sign = (d) => `<i><svg viewBox="0 0 100 100">${d}</svg></i>`;
+      el.innerHTML =
+        sign('<path d="M62 0L12 50L62 100M88 0L38 50L88 100"/>') +
+        sign('<path data-is="play" d="M25 0L75 50L25 100"/><path data-is="pause" d="M32 0V100M68 0V100"/><path data-is="stop" d="M12 12H88V88H12z"/>') +
+        sign('<path d="M12 0L62 50L12 100M38 0L88 50L38 100"/>');
+      panel.appendChild(el);
+    }
+    const now = this.now();
+    if (el.dataset.now !== now) el.dataset.now = now;
+    const [top, bottom] = this.full.clock.room();
+    const { innerWidth: W, innerHeight: H } = this.full.win;
+    const h = Math.max(0, Math.min(bottom - top, H * 0.22, W * 0.2));
+    el.style.setProperty('--h', `${h}px`);
+    el.style.setProperty('--y', `${Math.max(top, Math.min(bottom - h, H * 0.36 - h / 2))}px`);
+  },
+
+  // x: in the window's pixels
+  part(x) {
+    return Math.max(0, Math.min(2, Math.floor((x / Math.max(1, this.full.win.innerWidth)) * 3)));
+  },
+
+  // the part under the mouse lights up a little, over its whole height
+  over(x) {
+    const el = this.full.el && this.full.el.querySelector(':scope > .viz-zones');
+    const part = this.part(x);
+    if (el) [...el.children].forEach((c, i) => c.classList.toggle('over', i === part));
+  },
+
+  click(x, y) {
+    const panel = this.full.el;
+    if (!panel || vizFull.only(panel) || this.closing) return;
+    const part = this.part(x);
+    const now = performance.now();
+    const second = Math.hypot(x - this.last.x, y - this.last.y) < 25 && now - this.at < VIZ_DBL;
+    this.at = second ? 0 : now;
+    this.last = { x, y };
+    if (second) { // a double click: the full screen ends
+      clearTimeout(this.t);
+      this.todo = null;
+      return;
+    }
+    this.run(); // one still waiting is not lost with the next one
+    // seen at once, before the wait for a second click is over
+    const el = panel.querySelector(':scope > .viz-zones');
+    if (el && el.children[part].animate) el.children[part].animate([{ backgroundColor: 'rgba(255, 255, 255, .22)' }, { backgroundColor: 'rgba(255, 255, 255, 0)' }], 450);
+    vizTools.poke(panel);
+    this.todo = () => {
+      if (this.full.el !== panel) return;
+      if (part < 1) prev();
+      else if (part > 1) next(false);
+      // with nothing to play it would leave for the radios
+      else if (hasSource() || currentStation || currentTrack() || state.playlist.length) togglePlay();
+      vizTools.poke(panel);
+    };
+    this.t = setTimeout(() => this.run(), VIZ_DBL);
+  },
+
+  run() {
+    clearTimeout(this.t);
+    const todo = this.todo;
+    this.todo = null;
+    if (todo) todo();
+  },
+
+  bind() {
+    const { doc } = this.full;
+    // before what is open closes with this press (capture)
+    doc.addEventListener('pointerdown', (e) => {
+      this.down = { x: e.clientX, y: e.clientY };
+      this.closing = this.full.menu.open || Object.values(extPlugins.wins).some((p) => p.mode === 'settings' && (this.full === vizFull || p.full === this.full)) || !!doc.querySelector('.ctx-menu:not(.hidden), .engine-pop:not(.hidden), .pal-pop:not(.hidden)');
+    }, true);
+    doc.addEventListener('click', (e) => {
+      const panel = this.full.el;
+      if (!panel || !panel.contains(e.target) || e.button) return;
+      if (e.target.closest('button, input, select, a, .viz-tools, .now-viz-menu, .ext-overlay')) return;
+      if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 10) return;
+      this.click(e.clientX, e.clientY);
+    });
+    doc.addEventListener('pointermove', (e) => {
+      if (this.full.el && this.full.el.contains(e.target)) this.over(e.clientX);
+    }, { passive: true });
+  }
+};
+
 // The demo mode of the full screen (settings.vizDemo): every settings.vizDemoSec seconds another
 // variant of the visualization shown (variants: a plugin's own ones, ext-boot.js: demo; of the
 // spectrum and the oscilloscope their types) or another visualizer plugin with a variant picked
@@ -10047,6 +10405,7 @@ const vizFullMenu = {
     this.place();
   },
   open: false,
+  page: '', // 'clock': the look of the time of day instead of the menu
   btn: null,
 
   // the plugin a full-screen panel shows, or ''
@@ -10060,7 +10419,29 @@ const vizFullMenu = {
     return k.startsWith('ext:') ? k.slice(4) : '';
   },
 
+  // the look of the time of day (vizClock.LOOK), opened by the gear beside its switch
+  renderClock() {
+    const o = vizClock.look();
+    const range = (k, label, show) => {
+      const [lo, hi, by] = vizClock.RANGES[k];
+      return `<label class="nvm-range"><span>${esc(T(label))}</span><output>${show(o[k])}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${o[k]}" data-ck="${k}"></label>`;
+    };
+    const pc = (v) => `${v} %`;
+    const check = (k, label) => `<button type="button" role="menuitemcheckbox" aria-checked="${o[k]}" data-cc="${k}"><span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span><span>${esc(T(label))}</span></button>`;
+    this.box().innerHTML =
+      `<button type="button" role="menuitem" class="nvm-back" data-clockback><svg><use href="#i-chev"/></svg><span>${esc(T('ar.back'))}</span></button><div class="nvm-sep"></div>` +
+      `<div class="nvm-lab">${esc(T('full.clockColor'))}</div><div class="nvm-sw">${vizClock.COLORS.map((c) => `<button type="button" role="menuitemradio" aria-checked="${c === o.color}" aria-label="${c}" data-cv="${c}" style="--c:${c}"></button>`).join('')}<input type="color" value="${o.color}" data-ck="color" aria-label="${esc(T('full.clockColor'))}"></div>` +
+      range('clear', 'full.clockClear', pc) + range('shadow', 'full.clockShadow', pc) + range('soft', 'full.clockSoft', pc) +
+      `<div class="nvm-lab">${esc(T('full.clockFont'))}</div><div class="nvm-fonts">${Object.entries(vizClock.FONTS).map(([k, [name, family, px]]) => `<button type="button" role="menuitemradio" class="${px ? 'px' : ''}" aria-checked="${k === o.font}" title="${name}" aria-label="${name}" data-cf="${k}" style="font-family:${esc(family)} !important">12:45</button>`).join('')}</div>` +
+      (vizClock.FONTS[o.font][2] ? '' : range('weight', 'full.clockWeight', String)) + range('size', 'full.clockSize', pc) +
+      check('secs', 'full.clockSecs') + check('h12', 'full.clock12') +
+      `<div class="nvm-sep"></div><button type="button" role="menuitem" data-clockreset><span>${esc(T('ep.reset'))}</span></button>`;
+    vizClock.loadFonts.call(this.full.clock); // their samples
+  },
+
   render() {
+    this.box().classList.toggle('clock-look', this.page === 'clock');
+    if (this.page === 'clock') return this.renderClock();
     // a window of its own has no player bar for the classic look
     const own = this.full !== vizFull;
     const set = state.settings.vizOverlay || 'modern';
@@ -10079,6 +10460,8 @@ const vizFullMenu = {
     const look = only && !this.full.el.vizFrom ? '' : `<div class="nvm-head">${esc(T('full.look'))}</div>` +
       item('modern', 'full.modern') + (own ? '' : item('classic', 'full.classic') + item('orbit', 'full.orbit')) + item('none', 'full.none') +
       plugs.map((p) => `<button type="button" role="menuitemradio" aria-checked="${cur === `ext:${p.id}`}" data-ov="ext:${esc(p.id)}"><span class="nvm-dot"></span><span>${esc(p.name)}</span></button>`).join('');
+    // a plugin only for the full screen is a picture of its own: no clock goes over it (vizClock)
+    const clock = only ? '' : `<div class="nvm-sep"></div><div class="nvm-row"><button type="button" role="menuitemcheckbox" aria-checked="${!!state.settings.vizClock}" data-clock><span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span><span>${esc(T('full.clock'))}</span></button><button type="button" role="menuitem" class="nvm-gear" data-clockset title="${esc(T('full.clockSet'))}" aria-label="${esc(T('full.clockSet'))}"><svg><use href="#i-gear"/></svg></button></div>`;
     const auto = only ? '' : `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.demo'))}</div>` +
       dm('off', 'full.demoOff') + dm('variants', 'full.demoVariants') + dm('random', 'full.demoRandom') +
       (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: this.full.demo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${this.full.demo.secs()}" data-demosec></label>`);
@@ -10086,12 +10469,13 @@ const vizFullMenu = {
       this.screens.map((s, i, all) => (s.here ? '' : `<div class="nvm-sep"></div><button type="button" role="menuitem" data-screen="${i}"><svg class="nvm-ico"><use href="#i-popout"/></svg><span>${esc(T('full.monitor'))}${all.length > 2 ? ` · ${s.w} × ${s.h}` : ''}</span></button>`)).join('') +
       (extTicker.on() ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-ticker><svg class="nvm-ico"><use href="#i-list"/></svg><span>${esc(T(state.settings.vizTicker === false ? 'full.tickerShow' : 'full.tickerHide'))}</span></button>${state.settings.vizTicker === false ? '' : `<button type="button" role="menuitem" data-plugset="${esc(extTicker.plugin())}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.tickerSettings'))}</span></button>`}` : '') +
       (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
-    this.box().innerHTML = look ? look + auto + rest : rest.replace('<div class="nvm-sep"></div>', '');
+    this.box().innerHTML = look ? look + clock + auto + rest : rest.replace('<div class="nvm-sep"></div>', '');
   },
 
   show(btn) {
     this.btn = btn;
     this.open = true;
+    this.page = '';
     this.screens = [];
     this.findScreens();
     this.render();
@@ -10108,6 +10492,13 @@ const vizFullMenu = {
     if (!this.open || !this.btn) return;
     const m = this.box();
     const r = this.btn.getBoundingClientRect();
+    m.style.left = '';
+    // on a phone held upright the clock's look comes at the bottom, so the clock is seen over it
+    if (this.page === 'clock' && this.full.win.innerWidth < 640 && this.full.win.innerHeight > this.full.win.innerWidth) {
+      const c = this.full.clock.el().getBoundingClientRect();
+      Object.assign(m.style, { left: 'auto', right: `${(this.full.win.innerWidth - m.offsetWidth) / 2}px`, top: 'auto', bottom: '10px', maxHeight: `${Math.max(200, this.full.win.innerHeight - Math.max(c.bottom, r.bottom) - 26)}px` });
+      return;
+    }
     m.style.right = `${Math.max(8, this.full.win.innerWidth - r.right)}px`;
     if (r.top > this.full.win.innerHeight / 2) {
       m.style.top = 'auto';
@@ -10163,6 +10554,41 @@ const vizFullMenu = {
         m.querySelector(`[data-demo="${v}"]`)?.focus({ preventScroll: true });
         return;
       }
+      // the page of the clock's look: what is chosen shows at once, the menu stays. Drawn again
+      // at the same place, with the focus back on what was pressed
+      const again = (sel) => {
+        const y = m.scrollTop;
+        this.render();
+        this.place();
+        m.scrollTop = y;
+        m.querySelector(sel)?.focus({ preventScroll: true });
+      };
+      if (e.target.closest('[data-clockset]')) {
+        this.page = 'clock';
+        if (!state.settings.vizClock) setSetting('vizClock', true); // to see what changes
+        return again('[data-clockback]');
+      }
+      if (e.target.closest('[data-clockback]')) {
+        this.page = '';
+        return again('[data-clockset]');
+      }
+      if (e.target.closest('[data-clockreset]')) {
+        setSetting('vizClockLook', null);
+        return again('[data-clockreset]');
+      }
+      const ck = e.target.closest('[data-cv], [data-cf], [data-cc]');
+      if (ck) {
+        const { cv, cf, cc } = ck.dataset;
+        if (cc) vizClock.change(cc, !vizClock.look()[cc]);
+        else vizClock.change(cv ? 'color' : 'font', cv || cf);
+        return again(cv ? `[data-cv="${cv}"]` : cf ? `[data-cf="${cf}"]` : `[data-cc="${cc}"]`);
+      }
+      if (e.target.closest('[data-clock]')) {
+        setSetting('vizClock', !state.settings.vizClock); // seen at once, the menu stays
+        this.render();
+        m.querySelector('[data-clock]')?.focus({ preventScroll: true });
+        return;
+      }
       const scr = e.target.closest('[data-screen]');
       if (scr) {
         this.close();
@@ -10181,6 +10607,16 @@ const vizFullMenu = {
         this.full.settings(ps.dataset.plugset);
       }
     });
+    const clockInput = (e, done) => {
+      const k = e.target.dataset.ck;
+      if (!k) return;
+      vizClock.change(k, k === 'color' ? e.target.value : Number(e.target.value), done);
+      const out = e.target.closest('.nvm-range')?.querySelector('output');
+      if (out) out.textContent = k === 'weight' ? e.target.value : `${e.target.value} %`;
+      for (const b of k === 'color' ? m.querySelectorAll('[data-cv]') : []) b.setAttribute('aria-checked', String(b.dataset.cv === e.target.value));
+    };
+    m.addEventListener('input', (e) => clockInput(e, false));
+    m.addEventListener('change', (e) => clockInput(e, true));
     m.addEventListener('input', (e) => {
       if (e.target.matches('[data-demosec]')) m.querySelector('.nvm-range output').textContent = T('full.demoSec', { n: e.target.value });
     });
@@ -10221,7 +10657,7 @@ const vizWinPanel = (cls, inner, data = '') => `<div class="pop-panel an-panel $
 const vizWinCss = `
   .pop-panel { flex: 1; min-height: 0; width: 100%; position: relative; }
   .pop-panel > canvas, .pop-panel > .ext-box, .pop-panel .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
-  html:not(.wf) .viz-tools, html:not(.wf) .viz-name, html:not(.wf) #vizInfo, html:not(.wf) #vizFullMenu { display: none !important; }
+  html:not(.wf) .viz-tools, html:not(.wf) .viz-name, html:not(.wf) #vizInfo, html:not(.wf) #vizClock, html:not(.wf) #vizFullMenu { display: none !important; }
   html.wf body > .top, html.wf body > .bar, html.wf body > .float, html.wf body > .pin { display: none !important; }
   .wf-icons { display: none; }`;
 const vizWinIcon = (id) => `<svg viewBox="0 0 24 24">${$(`#${id}`).innerHTML}</svg>`;
@@ -10297,6 +10733,8 @@ function vizWin(o) {
       extTicker.window(doc);
       this.info.on = modern;
       this.info.el().classList.toggle('hidden', !modern);
+      this.clock.set(true);
+      this.zones.sync();
       if (!modern) return;
       this.info.title = vizInfo.title;
       this.info.artist = vizInfo.artist;
@@ -10335,6 +10773,7 @@ function vizWin(o) {
       panel.classList.remove('viz-full', 'cursor-idle', 'menu-open');
       vizTools.cursor(panel, false);
       this.info.on = false;
+      this.clock.set(false);
       this.dress(false);
       vizStart();
       await this.native(false);
@@ -10355,19 +10794,22 @@ function vizWin(o) {
       if (!vizWins.has(f)) return;
       this.demo.stop();
       this.closeSettings();
+      this.clock.set(false);
       this.el = null;
       vizWins.delete(f);
     }
   };
   const mine = (proto, more) => Object.assign(Object.create(proto, { full: { value: f } }), more);
   f.info = mine(vizInfo, { on: false, ro: null, el: () => doc.querySelector('#vizInfo') });
+  f.clock = mine(vizClock, { on: false, t: 0, ro: null, pixels: false, el: () => doc.querySelector('#vizClock'), below: () => (f.info.on ? '#vizInfo .vi-row' : '') });
+  f.zones = mine(vizZones, { t: 0, at: 0, last: { x: 0, y: 0 }, todo: null, closing: false, down: null });
   f.demo = mine(vizDemo, { tag: `w${++vizWinN}-`, t: 0, gen: 0, cover: false, page: null, next: null, none: new Set(), bag: [], types: {}, changed: null });
-  f.menu = mine(vizFullMenu, { open: false, btn: null, box: () => doc.querySelector('#vizFullMenu') });
+  f.menu = mine(vizFullMenu, { open: false, page: '', btn: null, box: () => doc.querySelector('#vizFullMenu') });
 
   const btn = (cls, icon, tip) => `<button type="button" class="icon-btn ${cls}" title="${esc(T(tip))}" aria-label="${esc(T(tip))}"><svg><use href="#${icon}"/></svg></button>`;
   panel.insertAdjacentHTML('beforeend', `<div class="viz-tools idle">${o.step ? btn('now-viz-step prev', 'i-chev', 'now.viz.prev') + btn('now-viz-step next', 'i-chev', 'now.viz.next') : ''}${btn('viz-set-btn', 'i-gear', 'full.settings')}${btn('viz-full-btn', 'i-fullscreen-exit', 'an.fullscreenExit')}${btn('viz-pop-btn', 'i-popin', 'an.popInTip')}</div>`);
   const icons = ['i-chev', 'i-gear', 'i-fullscreen-exit', 'i-popin', 'i-music', 'i-list', 'i-popout'].map((id) => $(`#${id}`).outerHTML).join('');
-  doc.body.insertAdjacentHTML('beforeend', `${$('#vizInfo').outerHTML}<div class="now-viz-menu viz-full-menu hidden" id="vizFullMenu" role="menu"></div><svg class="wf-icons">${icons}</svg>`);
+  doc.body.insertAdjacentHTML('beforeend', `${$('#vizInfo').outerHTML}${$('#vizClock').outerHTML}<div class="now-viz-menu viz-full-menu hidden" id="vizFullMenu" role="menu"></div><svg class="wf-icons">${icons}</svg>`);
   const keep = doc.createElement('style');
   keep.className = 'wf-keep';
   keep.textContent = vizWinCss;
@@ -10393,6 +10835,7 @@ function vizWin(o) {
     });
   }
   f.menu.bind();
+  f.zones.bind();
   const poke = () => f.el && vizTools.poke(panel);
   for (const type of ['pointermove', 'pointerdown', 'focusin']) panel.addEventListener(type, poke);
   doc.addEventListener('pointerdown', (e) => {
@@ -10402,6 +10845,12 @@ function vizWin(o) {
     if (e.key !== 'Escape') {
       // the player's shortcuts work in this window too
       const typed = e.target.closest && e.target.closest('input, select, textarea');
+      if (/^f$/i.test(e.key) && !e.ctrlKey && !e.metaKey) { // its own full screen
+        if (e.defaultPrevented || e.altKey || typed || e.repeat) return;
+        e.preventDefault();
+        f.toggle(panel);
+        return;
+      }
       if (!e.defaultPrevented && !e.altKey && !f.menu.open && !typed && playerKey({ key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey })) e.preventDefault();
       return;
     }
@@ -15399,6 +15848,7 @@ window.modmeloBack = () => {
       search.value = '';
       state.filter = '';
       search.blur();
+      searchBox.sync();
       renderPlaylist();
       return 'handled';
     }
@@ -15425,6 +15875,27 @@ window.modmeloBack = () => {
   backNav.hintAt = now;
   toast(T('app.backAgain'));
   return 'hint';
+};
+
+// The search in the top bar: a magnifier, which a click or Ctrl/Cmd+F opens into the field. It
+// closes when it is left empty; with a word in it it stays, as the playlist is filtered by it.
+const searchBox = {
+  show(on) {
+    $('#searchBox').classList.toggle('open', on);
+    $('#btnSearch').classList.toggle('open', on);
+    $('#btnSearch').setAttribute('aria-expanded', String(on));
+  },
+
+  open() {
+    this.show(true);
+    $('#searchInput').focus();
+    $('#searchInput').select();
+  },
+
+  sync() {
+    const input = $('#searchInput');
+    this.show(!!input.value || document.activeElement === input);
+  }
 };
 
 function showView(view) {
@@ -15923,8 +16394,12 @@ function bindEvents() {
       state.filter = '';
       renderPlaylist();
       search.blur();
+      searchBox.sync();
     }
   });
+  search.addEventListener('blur', () => searchBox.sync());
+  $('#btnSearch').addEventListener('click', () => searchBox.open());
+  $('#btnNowFull').addEventListener('click', () => vizFull.now());
 
   // Player controls
   $('#btnPlay').addEventListener('click', togglePlay);
@@ -16259,6 +16734,7 @@ function bindEvents() {
   nowViz.bind();
   miniViz.bind();
   vizFullMenu.bind();
+  vizZones.bind();
   extPlugins.bind();
   bindPlugTabs();
   vizClicks($('#specCanvas'), () => stepVisType('spec', 1));
@@ -16427,15 +16903,15 @@ function bindEvents() {
   });
 
   // Keyboard shortcuts (in the lists – Archives, Playlist, Radio – a letter jumps to the first
-  // item starting with it, see typeJump; the toggles M S R L are Shift+letter there)
+  // item starting with it, see typeJump; the toggles M S R L and F, the full
+  // screen, are Shift+letter there)
   window.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (mod && key === 'f') {
       e.preventDefault();
-      $('#searchInput').focus();
-      $('#searchInput').select();
+      searchBox.open();
       return;
     }
     if (mod && key === 'm' && e.shiftKey && api.setStrip) {
@@ -16509,12 +16985,15 @@ function bindEvents() {
       changeSubsong(e.key === '.' ? 1 : -1);
     } else if (!mod && /^[1-8]$/.test(e.key)) {
       showView((simpleMode.on ? SIMPLE_VIEWS : VIEW_ORDER)[Number(e.key) - 1]);
-    } else if (!mod && !e.altKey && !(e.shiftKey && 'msrl'.includes(key)) && typeJump.key(e)) {
+    } else if (!mod && !e.altKey && key === 'f' && vizFull.el) {
+      if (!e.repeat) vizFull.exit(); // no list is seen under it
+    } else if (!mod && !e.altKey && !(e.shiftKey && 'msrlf'.includes(key)) && typeJump.key(e)) {
       e.preventDefault();
     } else if (!mod && key === 'm') toggleMute();
     else if (!mod && key === 's') toggleShuffle();
     else if (!mod && key === 'r') cycleRepeat();
     else if (!mod && key === 'l') toggleFavorite();
+    else if (!mod && !e.altKey && key === 'f' && !e.repeat && !state.mini && !state.strip) vizFull.now();
   });
 
   // Android notification / lock screen / headset buttons

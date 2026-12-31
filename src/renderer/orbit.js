@@ -228,6 +228,7 @@ const orbit = {
     this.fit();
     this.draw(0);
     vizStart();
+    vizClock.place(); // in the middle of the ring
   },
 
   // ------------------------------------------------------------------ the song

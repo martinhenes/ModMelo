@@ -212,6 +212,7 @@ const extTicker = {
     this.scroll(el, full && show);
     this.measure();
     if (typeof orbit !== 'undefined') orbit.layout();
+    if (typeof vizClock !== 'undefined') vizClock.place(); // under the headlines
     if (typeof vizWins !== 'undefined') for (const f of vizWins) if (f.el) this.window(f.doc);
   },
   // the same over the full screen of a window of its own (vizWin): a copy of it
@@ -1553,6 +1554,13 @@ const extPlugins = {
 
   // Settings opened over a full-screen visualization go with a click beside them (outside the
   // full screen they stay, so the player can be used next to them). True when some were open
+  // a place in a plugin's page (0 to 1) in the pixels of the window it is in (Orbit: the page is
+  // only the round window)
+  pageX(p, x) {
+    const r = p.frame.getBoundingClientRect();
+    return r.left + Math.min(1, Math.max(0, x)) * r.width;
+  },
+
   closeSettings() {
     const open = Object.values(this.wins).filter((p) => p.mode === 'settings');
     for (const p of open) this.close(p.key);
@@ -1635,14 +1643,24 @@ const extPlugins = {
     } else if (d.type === 'ticker' && p.mode === 'background' && this.may(p.id, 'ticker')) extTicker.set(p.id, d.items, d);
     else if (d.type === 'output') {
       if (extOutput.uses(this.rec(p.id))) extOutput.request(p, d);
-    } else if (d.type === 'activity' && p.el) vizTools.poke(p.el);
+    } else if (d.type === 'activity' && p.el) {
+      if (p.mode === 'view' && vizFullOf(p.el).el === p.el && Number.isFinite(d.x)) vizFullOf(p.el).zones.over(this.pageX(p, d.x));
+      vizTools.poke(p.el);
+    }
     // a click into the page, which the player does not see: as one on its iframe, so what closes
     // with a click elsewhere (menus, a plugin's settings over the full screen) closes
     else if (d.type === 'press' && p.el) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
     // a double click into a visualization: as its button of the full screen
     else if (d.type === 'full' && p.mode === 'view' && p.el && p.el.querySelector('.viz-full-btn')) vizFullOf(p.el).toggle(p.el);
+    // a single click into a full-screen one: the song before, play or pause, the next (vizZones)
+    else if (d.type === 'click' && p.mode === 'view' && p.el && vizFullOf(p.el).el === p.el && Number.isFinite(d.x)) vizFullOf(p.el).zones.click(this.pageX(p, d.x), (Number(d.y) || 0) * p.frame.clientHeight);
     // a shortcut pressed after a click into the page: as one pressed in the player
-    else if (d.type === 'key' && p.mode === 'view') playerKey(d);
+    // (F in a window of its own: that window's full screen)
+    else if (d.type === 'key' && p.mode === 'view') {
+      const full = p.el ? vizFullOf(p.el) : vizFull;
+      if (full !== vizFull && /^f$/i.test(d.key) && !d.ctrl && !d.meta) full.toggle(p.el);
+      else playerKey(d);
+    }
     else if (d.type === 'escape' && p.mode === 'settings') this.close(p.key);
     else if (d.type === 'swipe' && p.panel && vizFull.el === p.el && (d.down || Number.isFinite(d.dx))) vizFull.swipe(d.dx, !!d.down);
     else if (d.type === 'escape' && p.el && vizFullOf(p.el).el === p.el) vizFullOf(p.el).exit();

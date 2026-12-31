@@ -187,11 +187,11 @@
   // mouse over this page: so a word when it moves (at most every 300 ms), and the Escape key
   // (back from a full-screen panel)
   let moved = 0;
-  const activity = () => {
+  const activity = (e) => {
     const now = Date.now();
     if (now - moved < 300) return;
     moved = now;
-    post('activity');
+    post('activity', { x: e.clientX / Math.max(1, window.innerWidth) });
   };
   window.addEventListener('pointermove', activity, true);
   window.addEventListener('pointerdown', activity, true);
@@ -205,6 +205,17 @@
     post('full');
   }, true);
   window.addEventListener('pointerdown', () => post('press'), true); // what is open in the player closes
+  // A single click into a visualization, for the player: over the full screen its left part is the
+  // last song, the middle play and pause, the right part the next song. Not one on a control of the
+  // plugin's own, one the plugin took itself (preventDefault) or the end of a drag
+  let down = null;
+  window.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; }, true);
+  window.addEventListener('click', (e) => {
+    if (!B || B.mode !== 'view' || e.defaultPrevented || e.button) return;
+    if (e.target.closest && e.target.closest('button, input, select, textarea, a, label')) return;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) return;
+    post('click', { x: e.clientX / Math.max(1, window.innerWidth), y: e.clientY / Math.max(1, window.innerHeight) });
+  });
   // a quick swipe of a finger, for the player (in full screen: sideways the next or the last song,
   // down back from it). Touch events: a pointer's are cancelled once the browser takes an upright
   // move for scrolling
@@ -229,7 +240,8 @@
   // the volume…) go on to it, but not what is typed into a field or a key the plugin took itself
   window.addEventListener('keydown', (e) => {
     if (!B || B.mode !== 'view' || e.defaultPrevented || e.altKey) return;
-    if (!/^( |Arrow(Left|Right|Up|Down)|[1-8,.msrl])$/i.test(e.key)) return;
+    if (!/^( |Arrow(Left|Right|Up|Down)|[1-8,.msrlf])$/i.test(e.key)) return;
+    if (e.repeat && /^f$/i.test(e.key)) return; // held down it would go in and out
     if ((e.ctrlKey || e.metaKey) && !/^Arrow(Left|Right)$/.test(e.key)) return;
     const t = e.target;
     if (t.isContentEditable || (t.closest && t.closest('textarea, select, input:not([type=checkbox]):not([type=button])'))) return;
