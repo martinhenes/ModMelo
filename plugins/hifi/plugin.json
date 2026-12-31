@@ -4,6 +4,7 @@
   "type": "theme",
   "version": "1.2.0",
   "api": 4,
+  "draft": true,
   "author": "ModMelo",
   "license": "MIT",
   "main": "theme.css",
