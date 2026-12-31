@@ -210,8 +210,9 @@ html.ext-theme body .brand-name {
   background-clip: text;
   color: transparent;
 }
+/* calc(): the player's text size leaves these alone; the colours are cut to 16 px letters */
 html.ext-theme body .brand .brand-name,
-html.ext-theme body .brand .brand-name span { font-size: 32px !important; line-height: 32px; }
+html.ext-theme body .brand .brand-name span { font-size: calc(32px) !important; line-height: calc(32px); }
 html.ext-theme body .brand .brand-name { height: 32px; margin: -8px 0; transform: scaleY(.5); }
 html.ext-theme body .brand-name span { color: transparent; }
 html.ext-theme body .app.rail .brand::after { left: 0; right: 0; }
@@ -234,7 +235,7 @@ html.ext-theme body .sidebar .spacer::after { content: ""; position: absolute; l
 
 /* ---------------------------------------------------------------- titles */
 /* the view's name in wide letters, white above, through dither, to light blue; two lines after */
-html.ext-theme body .vh-text h1 { display: flex; align-items: center; gap: 12px; height: 18px; text-transform: uppercase; }
+html.ext-theme body .vh-text h1 { display: flex; align-items: center; gap: 12px; height: calc(18px * var(--fs, 1)); text-transform: uppercase; }
 html.ext-theme body .vh-text h1 > span {
   flex: none;
   font-size: 32px !important;

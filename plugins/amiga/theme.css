@@ -38,7 +38,7 @@ html.ext-theme body {
 
   --accent: var(--wb-blue);
   --accent-2: #20407a;
-  --accent-soft: var(--wb-blue);
+  --accent-soft: #b9c8e4; /* light: dark and blue text stands on it */
   --on-accent: #ffffff;
 
   --radius: 0px;
@@ -205,6 +205,10 @@ html.ext-theme body .row.selected,
 html.ext-theme body .row.selected:hover { background: var(--wb-blue); }
 html.ext-theme body .row.selected *,
 html.ext-theme body .row.playing.selected .r-title { color: var(--wb-light) !important; }
+/* the chosen archive, the station on: white on blue too */
+html.ext-theme body .rl-item.active,
+html.ext-theme body .rl-item.active:hover { background: var(--wb-blue); }
+html.ext-theme body .rl-item.active .rl-text * { color: var(--wb-light); }
 /* what plays: white on blue, as the player's own list did */
 html.ext-theme body .row.playing { background: var(--wb-blue); }
 html.ext-theme body .row.playing * { color: var(--wb-light) !important; }
