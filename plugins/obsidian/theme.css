@@ -47,7 +47,7 @@ html.ext-theme body {
   --on-accent: var(--ob-on-accent);
 
   --tb-h: 42px;
-  --pl-h: 72px;
+  --pl-h: 86px;
   --side-w: 212px;
   --row-h: 54px;
   --thumb: 36px;
@@ -67,7 +67,7 @@ html.ext-theme {
   background: #0b0d12;
 }
 html.ext-theme body.density-compact {
-  --pl-h: 62px;
+  --pl-h: 74px;
   --row-h: 40px;
   --thumb: 28px;
   --gap: 14px;
@@ -894,8 +894,10 @@ html.ext-theme body .player {
   position: relative;
   background: var(--ob-surface);
   border-top: 1px solid var(--ob-border);
-  padding: 0 20px 0 14px;
-  gap: 20px;
+}
+/* only the wide bar: a narrow window has rows of its own */
+@media (min-width: 761px) and (min-height: 241px) {
+  html.ext-theme body .player { padding: 0 20px 0 14px; gap: 20px; }
 }
 html.ext-theme body .pl-cover {
   border-radius: var(--radius-sm);
