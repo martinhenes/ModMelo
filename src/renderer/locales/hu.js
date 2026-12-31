@@ -450,6 +450,8 @@ I18N.add('hu', {
   'set.turnOn': 'Bekapcsolás',
   'set.clear': 'Törlés',
   'set.accent': 'Kiemelőszín',
+  'set.textSize': 'Betűméret',
+  'set.textSizeHint': 'Az egész alkalmazásban',
   'set.density': 'Sűrűség',
   'set.densityHint': 'A tömör nézet kisebb helyen több sort mutat',
   'set.comfortable': 'Kényelmes',

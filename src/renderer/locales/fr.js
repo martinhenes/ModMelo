@@ -436,6 +436,8 @@ I18N.add('fr', {
   'set.turnOn': 'Activer',
   'set.clear': 'Vider',
   'set.accent': 'Couleur d’accent',
+  'set.textSize': 'Taille du texte',
+  'set.textSizeHint': 'Dans toute l’application',
   'set.density': 'Densité',
   'set.densityHint': 'Compact affiche plus de lignes dans moins d’espace',
   'set.comfortable': 'Confortable',

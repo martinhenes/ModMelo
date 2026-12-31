@@ -42,6 +42,7 @@ const state = {
   settings: {
     accent: 'blue',
     density: 'comfortable',
+    textSize: 1, // the text of the whole app, times this (TEXT_SIZES); of this device, not synced
     fade: true,
     barVu: true,
     smoothAnim: false,
@@ -10593,7 +10594,7 @@ const vizFullMenu = {
         m.querySelector('[data-clock]')?.focus({ preventScroll: true });
         return;
       }
-      const scr = e.target.closest('[data-screen]');
+      const scr = e.target.closest('button[data-screen]'); // (the body has a data-screen too: showView)
       if (scr) {
         this.close();
         this.full.move(Number(scr.dataset.screen));
@@ -15965,6 +15966,9 @@ function toggleSidebar() {
   scheduleSave();
 }
 
+const TEXT_SIZES = [0.9, 1, 1.15, 1.3];
+const textSize = () => (TEXT_SIZES.includes(state.settings.textSize) ? state.settings.textSize : 1);
+
 function applySettings() {
   if ($('.col-split')) colSplits.apply(); // widths that came with synced settings
   const s = state.settings;
@@ -15972,6 +15976,12 @@ function applySettings() {
   for (const c of [...body.classList]) if (c.startsWith('accent-') || c.startsWith('density-')) body.classList.remove(c);
   if (s.accent !== 'blue') body.classList.add(`accent-${s.accent}`);
   body.classList.add(`density-${s.density}`);
+  document.documentElement.style.setProperty('--fs', textSize());
+  $$('#textSizeSeg button').forEach((b) => {
+    const on = Number(b.dataset.size) === textSize();
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
   body.classList.toggle('no-bar-vu', !s.barVu);
   simpleMode.apply();
   $('#npTech').classList.toggle('hidden', !s.techOpen);
@@ -16830,6 +16840,7 @@ function bindEvents() {
     $$('.tab-page').forEach((p) => p.classList.toggle('active', p.dataset.page === tab.dataset.tab));
   }));
   $$('.swatch').forEach((b) => b.addEventListener('click', () => setSetting('accent', b.dataset.accent)));
+  $$('#textSizeSeg button').forEach((b) => b.addEventListener('click', () => setSetting('textSize', Number(b.dataset.size))));
   $$('#densitySeg button').forEach((b) => b.addEventListener('click', () => setSetting('density', b.dataset.density)));
   $$('#chipLenSeg button').forEach((b) => b.addEventListener('click', () => {
     setSetting('chipLength', Number(b.dataset.len));

@@ -39,7 +39,7 @@ body:not(.simple) .sidebar .ui-mode {
   backdrop-filter: blur(14px);
 }
 
-body.simple .nav-item { height: 40px; font-size: 14px; }
+body.simple .nav-item { height: 40px; font-size: calc(14px * var(--fs)); }
 
 /* ---------------------------------------------------------------- Home */
 #view-home { overflow-y: auto; }
@@ -52,8 +52,8 @@ body.simple .nav-item { height: 40px; font-size: 14px; }
   flex-direction: column;
   gap: 26px;
 }
-.home h1 { font-size: 24px; font-weight: 750; margin-bottom: 14px; }
-.home h2 { font-size: 15px; font-weight: 700; }
+.home h1 { font-size: calc(24px * var(--fs)); font-weight: 750; margin-bottom: 14px; }
+.home h2 { font-size: calc(15px * var(--fs)); font-weight: 700; }
 .home-search { position: relative; }
 .home-search input {
   width: 100%;
@@ -63,13 +63,13 @@ body.simple .nav-item { height: 40px; font-size: 14px; }
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text);
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   user-select: text;
 }
 .home-search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .home-search .icon-btn { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); }
 .home-try { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.home-try .chip { padding: 5px 13px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 13px; white-space: nowrap; }
+.home-try .chip { padding: 5px 13px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: calc(13px * var(--fs)); white-space: nowrap; }
 .home-try .chip:hover { background: var(--hover); }
 
 /* the whole card is the button */
@@ -91,8 +91,8 @@ body.simple .nav-item { height: 40px; font-size: 14px; }
 .home-card:hover { background: var(--hover); }
 .home-card svg { width: 22px; height: 22px; flex: none; }
 .home-card span { min-width: 0; }
-.home-card b { display: block; font-size: 15px; font-weight: 700; }
-.home-card small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-2); }
+.home-card b { display: block; font-size: calc(15px * var(--fs)); font-weight: 700; }
+.home-card small { display: block; margin-top: 2px; font-size: calc(13px * var(--fs)); color: var(--text-2); }
 .home-card.primary, .home-card.primary.busy { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .home-card.primary:hover { filter: brightness(1.08); }
 .home-card.primary small { color: inherit; }
@@ -115,7 +115,7 @@ body.simple .nav-item { height: 40px; font-size: 14px; }
 
 @container main (max-width: 560px) {
   .home { padding-top: 18px; gap: 20px; }
-  .home h1 { font-size: 20px; }
+  .home h1 { font-size: calc(20px * var(--fs)); }
   .home-cards { grid-template-columns: minmax(0, 1fr); }
   .home-radio:nth-child(n+4) { display: none; } /* the rest: All */
 }
@@ -147,83 +147,83 @@ body.simple .ar-size { display: none; }
 /* ---------------------------------------------------------------- larger for fingers */
 /* "touch" (simple.js): the phone apps, and the web player on a touch screen. Text of 14 to 17 px
    and buttons of 44 px and more on the screens the simple view has */
-body.simple.touch { --tb-h: 48px; --row-h: 64px; --thumb: 44px; font-size: 15px; }
+body.simple.touch { --tb-h: 48px; --row-h: 64px; --thumb: 44px; font-size: calc(15px * var(--fs)); }
 .simple.touch :is(.tb-btn, .icon-btn) { width: 44px; height: 44px; }
 .simple.touch :is(.tb-btn, .icon-btn) > svg { width: 21px; height: 21px; }
-.simple.touch .tb-title { font-size: 16px; }
-.simple.touch .btn { height: 44px; padding: 0 16px; font-size: 15px; }
+.simple.touch .tb-title { font-size: calc(16px * var(--fs)); }
+.simple.touch .btn { height: 44px; padding: 0 16px; font-size: calc(15px * var(--fs)); }
 .simple.touch .btn svg { width: 18px; height: 18px; }
-.simple.touch .link-btn { min-width: 44px; min-height: 44px; padding: 0 4px; font-size: 15px; }
+.simple.touch .link-btn { min-width: 44px; min-height: 44px; padding: 0 4px; font-size: calc(15px * var(--fs)); }
 .simple.touch a.link-btn { display: inline-flex; align-items: center; }
-.simple.touch .select { height: 44px; font-size: 15px; }
-.simple.touch .segmented button { min-height: 44px; padding: 4px 12px; font-size: 14px; }
-.simple.touch .toast { font-size: 14px; }
-.simple.touch .ctx-menu button { min-height: 48px; justify-content: center; font-size: 16px; }
-.simple.touch .ctx-menu .ctx-hint { font-size: 13px; }
-.simple.touch .nav-item { height: 48px; font-size: 16px; }
+.simple.touch .select { height: 44px; font-size: calc(15px * var(--fs)); }
+.simple.touch .segmented button { min-height: 44px; padding: 4px 12px; font-size: calc(14px * var(--fs)); }
+.simple.touch .toast { font-size: calc(14px * var(--fs)); }
+.simple.touch .ctx-menu button { min-height: 48px; justify-content: center; font-size: calc(16px * var(--fs)); }
+.simple.touch .ctx-menu .ctx-hint { font-size: calc(13px * var(--fs)); }
+.simple.touch .nav-item { height: 48px; font-size: calc(16px * var(--fs)); }
 .simple.touch .nav-item svg { width: 21px; height: 21px; }
-.simple.touch .vh-text h1, .simple.touch .home h1 { font-size: 23px; }
-.simple.touch .vh-text p { font-size: 14px; }
+.simple.touch .vh-text h1, .simple.touch .home h1 { font-size: calc(23px * var(--fs)); }
+.simple.touch .vh-text p { font-size: calc(14px * var(--fs)); }
 
-.simple.touch .home h2 { font-size: 18px; }
-.simple.touch .home-search input { height: 54px; font-size: 17px; }
+.simple.touch .home h2 { font-size: calc(18px * var(--fs)); }
+.simple.touch .home-search input { height: 54px; font-size: calc(17px * var(--fs)); }
 .simple.touch .home-try { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--gap) - 8px); }
 .simple.touch .home-try::-webkit-scrollbar { display: none; }
-.simple.touch .home-try .chip { flex: none; height: 44px; padding: 0 15px; font-size: 15px; }
-.simple.touch .home-card b { font-size: 17px; }
-.simple.touch .home-card small { font-size: 14px; }
+.simple.touch .home-try .chip { flex: none; height: 44px; padding: 0 15px; font-size: calc(15px * var(--fs)); }
+.simple.touch .home-card b { font-size: calc(17px * var(--fs)); }
+.simple.touch .home-card small { font-size: calc(14px * var(--fs)); }
 .simple.touch .home-head { align-items: center; margin-bottom: 4px; }
 
 /* the radios, on Home and their own screen */
-.simple.touch .rl-logo { width: 44px; height: 44px; font-size: 14px; }
-.simple.touch .rl-name { font-size: 16px; }
-.simple.touch .rl-line { font-size: 14px; color: var(--text-2); }
+.simple.touch .rl-logo { width: 44px; height: 44px; font-size: calc(14px * var(--fs)); }
+.simple.touch .rl-name { font-size: calc(16px * var(--fs)); }
+.simple.touch .rl-line { font-size: calc(14px * var(--fs)); color: var(--text-2); }
 .simple.touch .rl-play { width: 44px; height: 44px; }
 .simple.touch .rl-play svg { width: 17px; height: 17px; }
 .simple.touch .radio-list .rl-item { width: 230px; }
-.simple.touch .rd-name { font-size: 18px; }
-.simple.touch :is(.rd-tag, .radio-meta, .radio-side, .rs-artist, .rs-req, .rs-time, .rs-dur, .rd-status) { font-size: 14px; }
-.simple.touch :is(.radio-artist, .rs-title) { font-size: 16px; }
-.simple.touch .rd-channels .chip { height: 44px; padding: 0 15px; border-radius: 22px; font-size: 15px; }
+.simple.touch .rd-name { font-size: calc(18px * var(--fs)); }
+.simple.touch :is(.rd-tag, .radio-meta, .radio-side, .rs-artist, .rs-req, .rs-time, .rs-dur, .rd-status) { font-size: calc(14px * var(--fs)); }
+.simple.touch :is(.radio-artist, .rs-title) { font-size: calc(16px * var(--fs)); }
+.simple.touch .rd-channels .chip { height: 44px; padding: 0 15px; border-radius: 22px; font-size: calc(15px * var(--fs)); }
 
 /* what a search found */
-.simple.touch .ar-search input[type="search"] { height: 48px; font-size: 16px; }
+.simple.touch .ar-search input[type="search"] { height: 48px; font-size: calc(16px * var(--fs)); }
 .simple.touch .ar-row { min-height: 60px; }
-.simple.touch .ar-name { font-size: 16px; }
-.simple.touch :is(.ar-info, .ar-crumb, .ar-status, .ar-pager) { font-size: 14px; }
+.simple.touch .ar-name { font-size: calc(16px * var(--fs)); }
+.simple.touch :is(.ar-info, .ar-crumb, .ar-status, .ar-pager) { font-size: calc(14px * var(--fs)); }
 .simple.touch .ar-info { color: var(--text-2); }
-.simple.touch .ar-score { font-size: 13px; }
+.simple.touch .ar-score { font-size: calc(13px * var(--fs)); }
 
 /* the playlist and Up next */
 .simple.touch .row { grid-template-columns: var(--thumb) minmax(0, 1fr) auto 44px; gap: 10px; padding-right: 0; }
 .simple.touch .row .r-num { display: none; }
 .simple.touch .row :is(.r-album) { display: none; }
-.simple.touch :is(.r-title, .un-title) { font-size: 16px; }
-.simple.touch :is(.r-sub, .r-dur, .un-artist, .un-dur, .upnext-empty) { font-size: 14px; color: var(--text-2); }
+.simple.touch :is(.r-title, .un-title) { font-size: calc(16px * var(--fs)); }
+.simple.touch :is(.r-sub, .r-dur, .un-artist, .un-dur, .upnext-empty) { font-size: calc(14px * var(--fs)); color: var(--text-2); }
 .simple.touch :is(.r-rm, .un-rm) { width: 44px; height: 44px; }
 .simple.touch :is(.r-rm, .un-rm) svg { width: 17px; height: 17px; }
 .simple.touch .upnext-list li { grid-template-columns: minmax(0, 1fr) auto 44px; padding-right: 0; }
 .simple.touch .upnext-toggle { min-height: 44px; }
-.simple.touch .upnext-head h3 { font-size: 18px; }
-.simple.touch .np-title { font-size: 25px; }
-.simple.touch .np-artist { font-size: 18px; }
-.simple.touch :is(.np-album, .np-about) { font-size: 15px; }
-.simple.touch :is(.now-empty, .list-empty) p { font-size: 15px; }
+.simple.touch .upnext-head h3 { font-size: calc(18px * var(--fs)); }
+.simple.touch .np-title { font-size: calc(25px * var(--fs)); }
+.simple.touch .np-artist { font-size: calc(18px * var(--fs)); }
+.simple.touch :is(.np-album, .np-about) { font-size: calc(15px * var(--fs)); }
+.simple.touch :is(.now-empty, .list-empty) p { font-size: calc(15px * var(--fs)); }
 
-.simple.touch :is(.badge, .tab-n, .label-sm) { font-size: 13px; }
+.simple.touch :is(.badge, .tab-n, .label-sm) { font-size: calc(13px * var(--fs)); }
 
 /* Settings */
-.simple.touch .tab { min-height: 48px; font-size: 16px; }
-.simple.touch .set-label { font-size: 16px; }
-.simple.touch :is(.set-hint, .sync-what, .sync-notes, .sync-state .muted) { font-size: 14px; color: var(--text-2); }
+.simple.touch .tab { min-height: 48px; font-size: calc(16px * var(--fs)); }
+.simple.touch .set-label { font-size: calc(16px * var(--fs)); }
+.simple.touch :is(.set-hint, .sync-what, .sync-notes, .sync-state .muted) { font-size: calc(14px * var(--fs)); color: var(--text-2); }
 .simple.touch .set-row { min-height: 60px; }
 .simple.touch .switch::before { content: ''; position: absolute; inset: -11px -3px; } /* the finger's area */
 .simple.touch .switch input { inset: -11px -3px; width: 44px; height: 44px; }
 
 /* the player */
-.simple.touch .pl-title { font-size: 16px; }
-.simple.touch .pl-artist { font-size: 14px; }
-.simple.touch .pl-seek .time { font-size: 13px; min-width: 40px; }
+.simple.touch .pl-title { font-size: calc(16px * var(--fs)); }
+.simple.touch .pl-artist { font-size: calc(14px * var(--fs)); }
+.simple.touch .pl-seek .time { font-size: calc(13px * var(--fs)); min-width: 40px; }
 @media (max-width: 560px) {
   body.simple.touch { --pl-h: 140px !important; }
   .simple.touch .player { --pl-h: 140px; }
@@ -235,7 +235,7 @@ body.simple.touch { --tb-h: 48px; --row-h: 64px; --thumb: 44px; font-size: 15px;
 }
 
 /* the offer of the simple view: shown over the advanced one, so with sizes of its own */
-#simpleDialog h2 { font-size: 20px; }
-#simpleDialog p { font-size: 16px; line-height: 1.45; margin-bottom: 18px; }
+#simpleDialog h2 { font-size: calc(20px * var(--fs)); }
+#simpleDialog p { font-size: calc(16px * var(--fs)); line-height: 1.45; margin-bottom: 18px; }
 #simpleDialog .dialog-actions { flex-wrap: wrap; }
-#simpleDialog .btn { flex: 1 1 auto; justify-content: center; height: 48px; padding: 0 16px; font-size: 16px; }
+#simpleDialog .btn { flex: 1 1 auto; justify-content: center; height: 48px; padding: 0 16px; font-size: calc(16px * var(--fs)); }

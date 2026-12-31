@@ -453,6 +453,8 @@ I18N.add('da', {
   'set.turnOn': 'Slå til',
   'set.clear': 'Ryd',
   'set.accent': 'Accentfarve',
+  'set.textSize': 'Tekststørrelse',
+  'set.textSizeHint': 'I hele appen',
   'set.density': 'Tæthed',
   'set.densityHint': 'Kompakt viser flere rækker på mindre plads',
   'set.comfortable': 'Luftig',

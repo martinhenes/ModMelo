@@ -453,6 +453,8 @@ I18N.add('nb', {
   'set.turnOn': 'Slå på',
   'set.clear': 'Tøm',
   'set.accent': 'Aksentfarge',
+  'set.textSize': 'Tekststørrelse',
+  'set.textSizeHint': 'I hele appen',
   'set.density': 'Tetthet',
   'set.densityHint': 'Kompakt viser flere rader på mindre plass',
   'set.comfortable': 'Romslig',

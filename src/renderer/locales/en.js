@@ -454,6 +454,8 @@ I18N.add('en', {
   'set.turnOn': 'Turn on',
   'set.clear': 'Clear',
   'set.accent': 'Accent colour',
+  'set.textSize': 'Text size',
+  'set.textSizeHint': 'In the whole app',
   'set.density': 'Density',
   'set.densityHint': 'Compact shows more rows in less space',
   'set.comfortable': 'Comfortable',

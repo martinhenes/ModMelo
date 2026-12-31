@@ -472,9 +472,11 @@
     // full (from ModMelo 1.9, which gives host.ticker.fonts): over a full-screen visualization as a
     // scroller of a demo: { font (one of fonts), size (px), colors (['#rrggbb', …] from the top),
     // cycle (they move), motion ('straight' | 'sine' | 'double' | 'letters'), wave, speed (px, px/s) }
+    // top (from ModMelo 1.9.2, which gives host.ticker.margin): the space over them there, 0 to 300 px
     ticker: {
-      set(items, o) { post('ticker', { items: Array.isArray(items) ? items : [], speed: o && o.speed, full: o && o.full }); },
+      set(items, o) { post('ticker', { items: Array.isArray(items) ? items : [], speed: o && o.speed, top: o && o.top, full: o && o.full }); },
       fonts: ['amiga', 'c64', 'demo', 'block', 'text'],
+      margin: true,
       clear() { post('ticker', { items: [] }); }
     },
     t: txt,

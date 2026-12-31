@@ -118,6 +118,7 @@ const extTicker = {
   owner: '',
   items: [],
   speed: 60,
+  top: 0, // the space over them over a full-screen visualization, px
   look: null, // over a full-screen visualization as a scroller of a demo (demoscroll.js)
   el: null,
   bind() {
@@ -145,6 +146,7 @@ const extTicker = {
     this.owner = id;
     this.items = clean;
     this.speed = Math.min(300, Math.max(15, Number(o.speed) || 60));
+    this.top = Math.min(300, Math.max(0, Number(o.top) || 0));
     this.look = demoScroll.clean(o.full);
     if (same) this.place(); // another look only: it goes on running
     else this.render();
@@ -204,6 +206,7 @@ const extTicker = {
     el.classList.toggle('hidden', !show);
     document.body.classList.toggle('has-ticker', show);
     el.classList.toggle('full', full);
+    this.margin(document);
     if (full && el.parentNode !== document.body) document.body.appendChild(el);
     else if (!full) {
       const title = document.getElementById('viewTitle');
@@ -215,12 +218,17 @@ const extTicker = {
     if (typeof vizClock !== 'undefined') vizClock.place(); // under the headlines
     if (typeof vizWins !== 'undefined') for (const f of vizWins) if (f.el) this.window(f.doc);
   },
+  // the space over the headlines in full screen; at most half of a low window
+  margin(doc) {
+    doc.body.style.setProperty('--tk-top', `min(${this.top}px, 50vh)`);
+  },
   // the same over the full screen of a window of its own (vizWin): a copy of it
   window(doc) {
     const src = this.bind();
     let el = doc.querySelector('.ext-ticker');
     const show = !!src && this.items.length > 0 && state.settings.vizTicker !== false;
     doc.body.classList.toggle('has-ticker', show);
+    this.margin(doc);
     if (!show) {
       if (el) {
         this.scroll(el, false);
@@ -403,10 +411,12 @@ const EXT_CSS = `
   body.settings { overflow: auto; }
   #mm-root { position: absolute; inset: 0; }
   body.settings #mm-root { position: static; padding: 14px 16px 24px; }
-  .mm-form { display: flex; flex-direction: column; gap: 2px; }
+  /* one column, in a wide window two or three: read from left to right, each group under its heading */
+  .mm-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(340px, 100%), (100% - 64px) / 3), 1fr)); gap: 2px 32px; }
   .mm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
   .mm-row[hidden] { display: none; }
   .mm-heading { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); padding: 16px 0 4px; border: 0; }
+  .mm-heading { grid-column: 1 / -1; }
   .mm-heading:first-child { padding-top: 0; }
   .mm-label { flex: 1; min-width: 0; }
   .mm-hint { font-size: 11.5px; color: var(--text-2); margin-top: 2px; }
@@ -553,12 +563,12 @@ const extPlugins = {
     // the four kinds as tabs (the last one picked is kept; at first the first one with plugins)
     let tab = state.settings.extTab;
     if (!EXT_TYPES.includes(tab)) tab = EXT_TYPES.find((t) => all.some((p) => p.type === t)) || 'visualizer';
-    let html = `<div class="tabs ext-tabs" role="tablist">${EXT_TYPES.map((type) => {
+    $('#extTabs').innerHTML = EXT_TYPES.map((type) => {
       const n = all.filter((p) => p.type === type).length;
       return `<button type="button" class="tab${type === tab ? ' active' : ''}" role="tab" aria-selected="${type === tab}" data-ext-tab="${type}">${esc(T(`ext.type.${type}`))}${n ? ` <span class="tab-n">${n}</span>` : ''}</button>`;
-    }).join('')}</div>`;
+    }).join('');
     const items = all.filter((p) => p.type === tab);
-    html += `<section class="ext-sec"><p class="ext-sec-hint muted tiny">${esc(T(`ext.type.${tab}Hint`))}</p>`;
+    let html = `<section class="ext-sec"><p class="ext-sec-hint muted tiny">${esc(T(`ext.type.${tab}Hint`))}</p>`;
     if (!items.length) html += `<div class="ext-empty muted tiny">${esc(T(this.list || Object.keys(inst).length ? 'ext.none' : 'ext.loading'))}</div>`;
     for (const p of items) html += this.cardHtml(p, inst[p.id], byId.get(p.id));
     html += '</section>';
@@ -636,18 +646,19 @@ const extPlugins = {
       e.preventDefault();
       extOpenUrl(this.indexUrl());
     });
+    $('#extTabs').addEventListener('click', (e) => {
+      const tb = e.target.closest('[data-ext-tab]');
+      if (!tb) return;
+      setSetting('extTab', tb.dataset.extTab);
+      this.render();
+      $('#extList').closest('.scroll').scrollTop = 0; // another list: from its start
+    });
     $('#extList').addEventListener('click', (e) => {
       const mb = e.target.closest('[data-ext-more]');
       if (mb) {
         this.descOpen ||= new Set();
         const id = mb.dataset.extMore;
         if (!this.descOpen.delete(id)) this.descOpen.add(id);
-        this.render();
-        return;
-      }
-      const tb = e.target.closest('[data-ext-tab]');
-      if (tb) {
-        setSetting('extTab', tb.dataset.extTab);
         this.render();
         return;
       }
@@ -1072,7 +1083,8 @@ const extPlugins = {
         el.id = 'ext-theme';
         document.head.appendChild(el);
       }
-      el.textContent = css;
+      // its sizes of text and lines follow the setting too (--fs); the hi-fi's set has a place for each
+      el.textContent = on[1].layout === 'hifi' ? css : css.replace(/(font-size|line-height):\s*([\d.]+px)/g, '$1: calc($2 * var(--fs))');
     } else if (el) el.remove();
     document.documentElement.classList.toggle('ext-theme', !!css);
     document.documentElement.dataset.theme = css ? on[0] : '';
@@ -1415,7 +1427,7 @@ const extPlugins = {
     const r = id ? this.rec(id) : null;
     const sites = extHosts(r && r.network).map((h) => ` https://${h}`).join('');
     const csp = `default-src 'none'; script-src 'sha256-${this.bootHash}' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:${sites}; media-src data: blob:; font-src data:; connect-src${sites || " 'none'"}; worker-src blob:`;
-    const vars = `:root{--accent:${th.accent};--bg:${th.bg};--panel:${th.panel};--panel-2:${th.panel2};--line:${th.line};--line-2:${th.line2};--text:${th.text};--text-2:${th.text2};--text-3:${th.text3};--danger:${th.danger};--font:${th.font}}`;
+    const vars = `:root{--accent:${th.accent};--bg:${th.bg};--panel:${th.panel};--panel-2:${th.panel2};--line:${th.line};--line-2:${th.line2};--text:${th.text};--text-2:${th.text2};--text-3:${th.text3};--danger:${th.danger};--font:${th.font}}body.settings{zoom:${textSize()}}`;
     return `<!DOCTYPE html><html lang="${esc(I18N.lang)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${esc(csp)}"><style>${vars}${EXT_CSS}</style></head><body class="${mode}"><div id="mm-root"></div><script>${bootJs}</script></body></html>`;
   },
 

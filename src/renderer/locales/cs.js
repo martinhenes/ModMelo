@@ -439,6 +439,8 @@ I18N.add('cs', {
   'set.turnOn': 'Zapnout',
   'set.clear': 'Vyprázdnit',
   'set.accent': 'Barva zvýraznění',
+  'set.textSize': 'Velikost písma',
+  'set.textSizeHint': 'V celé aplikaci',
   'set.density': 'Hustota',
   'set.densityHint': 'Kompaktní zobrazí víc řádků na menší ploše',
   'set.comfortable': 'Komfortní',

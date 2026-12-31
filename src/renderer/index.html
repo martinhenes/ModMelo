@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-JXxF+O6rybHeHyUCQxDz6eE8p8G+FZXFPxtvDtR83h0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-4OOoKgopVVqO4SzZymWq3sbY8c7sREmCLC8a0rQUfBg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: sampl: http: https:; media-src 'self' sampl: blob: data: http: https:; connect-src 'self' sampl: blob: data: http: https:; frame-src 'self' https://sampl.cz; worker-src 'self' blob:; font-src 'self' data:;" />
   <title>ModMelo</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="simple.css" />
@@ -613,11 +613,17 @@
             <h1><span data-i18n="nav.plugins">Plugins</span></h1>
             <p class="muted"><span class="plug-sub" data-plug="builtin" data-i18n="fx.sub">Built-in audio effects</span><span class="plug-sub hidden" data-plug="external" data-i18n="ext.sub">Plugins from the ModMelo website</span></p>
           </div>
+          <div class="ext-head plug-sub hidden" data-plug="external">
+            <p class="set-hint"><span data-i18n="ext.hint">Plugins from the ModMelo website. Each runs in a window of its own, apart from the rest of the player.</span> <a href="#" id="extSource" data-i18n="ext.source">List of plugins</a></p>
+            <button type="button" class="btn" id="extRefresh"><span data-i18n="ext.refresh">Refresh</span></button>
+          </div>
         </header>
         <div class="tabs" id="plugTabs">
           <button class="tab active" data-plug="builtin"><span data-i18n="plug.tabBuiltin">Built-in</span></button>
           <button class="tab" data-plug="external"><span data-i18n="plug.tabExternal">External plugins</span></button>
         </div>
+        <!-- the kinds of external plugins (extPlugins.render): above the list, so they stay while it scrolls -->
+        <div class="tabs ext-tabs plug-sub hidden" id="extTabs" data-plug="external" role="tablist"></div>
         <div class="scroll pad settings plug-page active" data-plug="builtin">
           <div class="fx-page">
             <div class="set-row">
@@ -633,10 +639,6 @@
         </div>
         <div class="scroll pad settings plug-page" data-plug="external">
           <div class="fx-page">
-            <div class="set-row">
-              <div><div class="set-label"><span data-i18n="plug.tabExternal">External plugins</span></div><div class="set-hint"><span data-i18n="ext.hint">Plugins from the ModMelo website. Each runs in a window of its own, apart from the rest of the player.</span> <a href="#" id="extSource" data-i18n="ext.source">List of plugins</a></div></div>
-              <button type="button" class="btn" id="extRefresh"><span data-i18n="ext.refresh">Refresh</span></button>
-            </div>
             <div class="ep-note fx-note hidden" id="extNote"></div>
             <div class="ext-list" id="extList"></div>
             <!-- For plugin developers: a plugin from the user's own files (extPlugins.importOwn) -->
@@ -763,6 +765,15 @@
                 <button class="swatch" data-accent="green" style="--c:#1fd28f" title="Green" data-i18n-title="color.green"></button>
                 <button class="swatch" data-accent="violet" style="--c:#a66bff" title="Violet" data-i18n-title="color.violet"></button>
                 <button class="swatch" data-accent="pink" style="--c:#ff5c93" title="Pink" data-i18n-title="color.pink"></button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div><div class="set-label"><span data-i18n="set.textSize">Text size</span></div><div class="set-hint"><span data-i18n="set.textSizeHint">In the whole app</span></div></div>
+              <div class="segmented" id="textSizeSeg">
+                <button data-size="0.9">90 %</button>
+                <button data-size="1">100 %</button>
+                <button data-size="1.15">115 %</button>
+                <button data-size="1.3">130 %</button>
               </div>
             </div>
             <div class="set-row adv">

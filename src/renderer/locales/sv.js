@@ -453,6 +453,8 @@ I18N.add('sv', {
   'set.turnOn': 'Slå på',
   'set.clear': 'Rensa',
   'set.accent': 'Accentfärg',
+  'set.textSize': 'Textstorlek',
+  'set.textSizeHint': 'I hela appen',
   'set.density': 'Täthet',
   'set.densityHint': 'Kompakt visar fler rader på mindre yta',
   'set.comfortable': 'Bekväm',

@@ -450,6 +450,8 @@ I18N.add('el', {
   'set.turnOn': 'Ενεργοποίηση',
   'set.clear': 'Εκκαθάριση',
   'set.accent': 'Χρώμα έμφασης',
+  'set.textSize': 'Μέγεθος κειμένου',
+  'set.textSizeHint': 'Σε όλη την εφαρμογή',
   'set.density': 'Πυκνότητα',
   'set.densityHint': 'Η συμπαγής προβολή δείχνει περισσότερες γραμμές σε λιγότερο χώρο',
   'set.comfortable': 'Άνετη',
