@@ -101,6 +101,7 @@
       speed: 60,
       tags: true,
       // over a full-screen visualization (LOOKS)
+      top: 0,
       look: 'plain',
       font: 'amiga',
       size: 48,
@@ -110,8 +111,7 @@
       c3: '#ffffff',
       cycle: false,
       motion: 'sine',
-      wave: 36,
-      fspeed: 200
+      wave: 36
     },
     Object.fromEntries(FEEDS.map((f) => [`f_${f.id}`, f.on]))
   );
@@ -308,17 +308,18 @@
   // whole looks: what each sets
   const LOOKS = {
     plain: {},
-    amiga: { font: 'amiga', size: 64, bars: 'copper', cycle: false, motion: 'sine', wave: 44, fspeed: 240 },
-    c64: { font: 'c64', size: 48, bars: 'c64', cycle: true, motion: 'letters', wave: 20, fspeed: 180 },
-    cracktro: { font: 'demo', size: 80, bars: 'chrome', cycle: false, motion: 'straight', wave: 0, fspeed: 300 },
-    rainbow: { font: 'demo', size: 64, bars: 'rainbow', cycle: true, motion: 'double', wave: 60, fspeed: 260 },
+    amiga: { font: 'amiga', size: 64, bars: 'copper', cycle: false, motion: 'sine', wave: 44 },
+    c64: { font: 'c64', size: 48, bars: 'c64', cycle: true, motion: 'letters', wave: 20 },
+    cracktro: { font: 'demo', size: 80, bars: 'chrome', cycle: false, motion: 'straight', wave: 0 },
+    rainbow: { font: 'demo', size: 64, bars: 'rainbow', cycle: true, motion: 'double', wave: 60 },
     custom: {}
   };
-  // what the player draws, or nothing for its own line of headlines
+  // what the player draws, or nothing for its own line of headlines. One speed for both: big letters
+  // go as many times faster as they are bigger, so they run as fast to the eye as those in the top bar
   function fullLook(s) {
     if (!LOOKS[s.look] || s.look === 'plain') return null;
     const colors = BARS[s.bars] || [s.c1, s.c2, s.c3];
-    return { font: s.font, size: Number(s.size), colors, cycle: !!s.cycle, motion: s.motion, wave: Number(s.wave), speed: Number(s.fspeed) };
+    return { font: s.font, size: Number(s.size), colors, cycle: !!s.cycle, motion: s.motion, wave: Number(s.wave), speed: ((Number(s.speed) || 60) * Number(s.size)) / 16 };
   }
 
   // ------------------------------------------------------------------ settings
@@ -326,6 +327,7 @@
   const toggles = (group) => FEEDS.filter((f) => f.group === group).map((f) => ({ key: `f_${f.id}`, type: 'toggle', label: f.label }));
   const FEED_FIELDS = [{ type: 'heading', label: L('SLAY Radio', 'SLAY Radio') }, ...toggles('slay'), { type: 'heading', label: L('CSDb – the C64 scene', 'CSDb – scéna C64') }, ...toggles('csdb')];
   const TICKER_FIELDS = [
+    { type: 'heading', label: L('For both: windowed player and full screen', 'Pro obojí: okno přehrávače i celá obrazovka') },
     { key: 'speed', type: 'range', label: L('Speed', 'Rychlost'), min: 20, max: 160, step: 5, format: (v) => `${v} px/s` },
     { key: 'perFeed', type: 'range', label: L('Items from each feed', 'Položek z každého kanálu'), min: 1, max: 20, step: 1, format: (v) => `${v}` },
     { key: 'days', type: 'range', label: L('No older than', 'Ne starší než'), min: 1, max: 90, step: 1, format: (v) => `${v} d`, hint: L('Items of feeds without dates always show', 'Položky kanálů bez data se ukazují vždy') },
@@ -338,11 +340,13 @@
   const own = (f) => Object.assign({ show: shown, apply: (v) => ({ [f.key]: v, look: 'custom' }) }, f);
   const colour = (key, en, cs) => own({ key, type: 'color', label: L(en, cs), show: (s) => shown(s) && s.bars === 'custom' });
   const FULL_FIELDS = [
-    { type: 'heading', label: L('Over a full-screen visualization', 'Přes vizualizaci v celé obrazovce') },
+    { type: 'heading', label: L('Only in full screen, over a visualization', 'Jen v celé obrazovce, přes vizualizaci') },
     {
       key: 'look', type: 'select', label: L('Look', 'Vzhled'), apply: (v) => Object.assign({ look: v }, LOOKS[v]),
       options: [opt('plain', 'Plain line', 'Obyčejný řádek'), opt('amiga', 'Amiga demo', 'Amiga demo'), opt('c64', 'C64 demo', 'C64 demo'), opt('cracktro', 'Cracktro', 'Cracktro'), opt('rainbow', 'Rainbow', 'Duha'), opt('custom', 'Custom', 'Vlastní')]
     },
+    // for every look (a player that knows it: host.ticker.margin, ModMelo 1.9.2)
+    { key: 'top', type: 'range', label: L('Top margin', 'Odsazení shora'), min: 0, max: 300, step: 10, format: (v) => `${v} px` },
     own({ key: 'font', type: 'select', label: L('Font', 'Písmo'), options: [opt('amiga', 'Amiga Topaz', 'Amiga Topaz'), opt('c64', 'Commodore 64', 'Commodore 64'), opt('demo', 'Demo (rounded)', 'Demo (zaoblené)'), opt('block', 'Block letters', 'Tučné hůlkové'), opt('text', 'Plain', 'Obyčejné')] }),
     own({ key: 'size', type: 'range', label: L('Size', 'Velikost'), min: 16, max: 160, step: 16, format: (v) => `${v} px` }),
     own({ key: 'bars', type: 'select', label: L('Gradient', 'Přechod'), options: [opt('copper', 'Copper', 'Copper'), opt('c64', 'C64', 'C64'), opt('chrome', 'Chrome', 'Chrom'), opt('fire', 'Fire', 'Oheň'), opt('ice', 'Ice', 'Led'), opt('rainbow', 'Rainbow', 'Duha'), opt('white', 'White', 'Bílá'), opt('custom', 'Custom', 'Vlastní')] }),
@@ -351,18 +355,20 @@
     colour('c3', 'Bottom colour', 'Barva dole'),
     own({ key: 'cycle', type: 'toggle', label: L('Moving colours', 'Barvy v pohybu') }),
     own({ key: 'motion', type: 'select', label: L('Movement', 'Pohyb'), options: [opt('straight', 'Straight', 'Rovně'), opt('sine', 'Sine', 'Sinus'), opt('double', 'Double sine', 'Dvojitý sinus'), opt('letters', 'Bouncing letters', 'Skákající písmena')] }),
-    own({ key: 'wave', type: 'range', label: L('Height of the wave', 'Výška vlny'), min: 0, max: 160, step: 4, format: (v) => `${v} px`, show: (s) => shown(s) && s.motion !== 'straight' }),
-    own({ key: 'fspeed', type: 'range', label: L('Speed', 'Rychlost'), min: 60, max: 800, step: 20, format: (v) => `${v} px/s` })
+    own({ key: 'wave', type: 'range', label: L('Height of the wave', 'Výška vlny'), min: 0, max: 160, step: 4, format: (v) => `${v} px`, show: (s) => shown(s) && s.motion !== 'straight' })
   ];
 
   function style(host) {
     const th = host.theme || {};
     const css = document.createElement('style');
     css.textContent = `
-      .rs-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; margin: -14px -16px 12px; padding: 8px 16px 0; background: ${th.bg || '#0d0e12'}; border-bottom: 1px solid ${th.line || '#24272f'}; }
+      .rs-tabs { position: sticky; top: 0; z-index: 4; display: flex; gap: 4px; margin: -14px -16px 6px; padding: 8px 16px 0; background: ${th.bg || '#0d0e12'}; border-bottom: 1px solid ${th.line || '#24272f'}; }
       .rs-tabs button { flex: 1; padding: 8px 6px 9px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: ${th.text2 || '#a3a8b4'}; font: 600 13px ${th.font || 'system-ui'}; cursor: pointer; }
       .rs-tabs button[aria-selected=true] { color: ${th.text || '#eceef2'}; border-bottom-color: ${th.accent || '#2f7bff'}; }
       .rs-box > .rs-h:first-child { margin-top: 0; }
+      /* what a group of settings is for stays in sight under the tabs while its settings scroll */
+      .mm-form .mm-heading, .mm-form .mm-heading:first-child { position: sticky; top: var(--rs-bar, 42px); z-index: 3; margin: 0 -16px; padding: 10px 16px 6px; background: ${th.bg || '#0d0e12'}; }
+      .mm-form .mm-heading:not(:first-child) { margin-top: 10px; }
       .rs-more summary { padding: 8px 0; cursor: pointer; color: ${th.text2 || '#a3a8b4'}; font: 600 13px ${th.font || 'system-ui'}; }
       .rs-box { padding: 4px 0 14px; font: 13px/1.35 ${th.font || 'system-ui'}; color: ${th.text || '#eceef2'}; }
       .rs-h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: ${th.text3 || '#6b7080'}; margin: 14px 0 8px; }
@@ -414,7 +420,7 @@
       }
 
       function show() {
-        if (shownNow.length) host.ticker.set(shownNow, { speed: Number(S.speed) || 60, full: fullLook(S) });
+        if (shownNow.length) host.ticker.set(shownNow, { speed: Number(S.speed) || 60, top: Number(S.top) || 0, full: fullLook(S) });
         else host.ticker.clear();
       }
 
@@ -455,7 +461,7 @@
       let soon = 0;
       // what the feeds are read by; the rest is only the look, shown at once
       const what = (s) => JSON.stringify([chosen(s), s.perFeed, s.days, s.refresh, s.tags]);
-      const looksOf = (s) => JSON.stringify([s.speed, fullLook(s)]);
+      const looksOf = (s) => JSON.stringify([s.speed, s.top, fullLook(s)]);
       host.onSettings((s) => {
         const same = what(s) === what(S);
         const sameLook = looksOf(s) === looksOf(S);
@@ -510,10 +516,11 @@
         }
         window.scrollTo(0, 0);
       }
+      new ResizeObserver(() => document.documentElement.style.setProperty('--rs-bar', `${bar.offsetHeight - 1}px`)).observe(bar);
       const sources = tab(T('Sources', 'Zdroje'));
-      const look = host.ticker.fonts ? tab(T('Look', 'Vzhled')) : null;
+      const look = host.ticker.fonts ? tab(T('Full screen', 'Celá obrazovka')) : null;
       const ticker = tab(T('Ticker', 'Ticker'));
-      if (look) host.ui.form(look.page, FULL_FIELDS);
+      if (look) host.ui.form(look.page, FULL_FIELDS.filter((f) => f.key !== 'top' || host.ticker.margin));
       host.ui.form(ticker.page, TICKER_FIELDS);
       openTab(look && host.fullscreen ? look : sources);
 
