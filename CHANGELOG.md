@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.9.2 – 1 January 2027
+
+### New
+
+- **A simple view.** Home has one search over all archives, random songs, your own music and the radios, and the
+  menu has only five screens. It is the default for who starts with ModMelo; who had it before stays in the advanced
+  view. The switch is at the bottom of the menu.
+- **Larger text and buttons on phones** in the simple view. After the update ModMelo asks once, on a touch screen,
+  whether to try it.
+- **Text size.** Settings, Appearance: 90, 100, 115 or 130 % for the whole app, in every theme.
+- **SceneSat archive.** Recorded shows of SceneSat and its guest stations, streamed with seeking, with their
+  tracklists in Now playing.
+- **The time of day in full screen**, with its own font, size, colour, transparency and shadow.
+- **Control the full screen by clicks.** The left third plays the song before, the middle pauses, the right third
+  plays the next one. The F key opens and closes the full screen.
+
+### Changed
+
+- **VST3 is now a plugin.** Get it in Plugins, External plugins, Output. Your plug-ins, their order and settings are
+  kept; until you add the plugin they do not play.
+- **Plugin settings in columns** when their window is wide.
+- **The kinds of external plugins stay in sight** while the list scrolls, in a slimmer row.
+- **The player bar** is higher, with more room over the play button and for the song's title in a small window.
+- **The search** opens from a magnifier in the top bar; the sleep timer moved to the player's settings.
+
+### Fixed
+
+- **Scene.org works again**: it loads from another mirror first.
+- **Amiga Remix on phones** is no longer empty.
+- **Rows in the archives** are high enough for both lines of their text.
+
 ## 1.9.1 – 29 December 2026
 
 ### New

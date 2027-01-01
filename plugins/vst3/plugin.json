@@ -4,7 +4,6 @@
   "type": "output",
   "version": "1.0.0",
   "api": 8,
-  "draft": true,
   "author": "ModMelo",
   "license": "GPL-2.0-or-later",
   "main": "main.js",

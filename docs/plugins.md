@@ -402,7 +402,7 @@ hasEditor, editor, wasOpen }`, `keys` those whose parameters changed), `onParam(
   The library is changed in one place: the LEDs are filled one by one outside Chromium, as
   WebKit draws nothing for a dashed stroke in a gradient on a canvas on screen.
 - `vst3` (VST3): output plugin (API 8), the VST3 plug-ins of the user's own in the chain of effects;
-  a part of the player up to 1.9.1. A draft until the ModMelo that has API 8 is out.
+  a part of the player up to 1.9.1.
 - `artofnoise` (Art of Noise): input plugin for AON4 / AON8 modules, a JavaScript port of
   NostalgicPlayer's replayer (MIT) with a Paula-like mixer (`player.js`).
 - `renoise` (Renoise): input plugin for .xrns of Renoise 2.7+ (doc_version 37 and up):
