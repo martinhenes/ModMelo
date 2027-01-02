@@ -7,7 +7,8 @@
   How a frame is made: the letters in white on one line (mask), the gradient over them and a black
   shadow under them (line), then the line in narrow upright slices, each moved up or down (the
   wave). The letters of a pixel font are read from the font once at its own size, every pixel
-  either on or off, and drawn enlarged without smoothing.
+  either on or off, and drawn enlarged: at a multiple of its own size pixel by pixel, at any other
+  size enlarged to the next multiple and brought down from there, so its pixels stay alike.
 */
 const DEMO_FONTS = {
   // px: the size at which a pixel of the font is a pixel of the screen: 8 x 16 with each line of a
@@ -97,6 +98,21 @@ const demoScroll = {
     return g;
   },
 
+  // The letter enlarged pixel by pixel to at least H pixels high (kept for the size last drawn)
+  enlarged(g, H) {
+    const k = Math.ceil(H / g.c.height);
+    if (!g.big || g.big.k !== k) {
+      const c = document.createElement('canvas');
+      c.width = g.c.width * k;
+      c.height = g.c.height * k;
+      const x = c.getContext('2d');
+      x.imageSmoothingEnabled = false;
+      x.drawImage(g.c, 0, 0, c.width, c.height);
+      g.big = { k, c };
+    }
+    return g.big.c;
+  },
+
   // twice as fine with the corners of the slants filled (Scale2x)
   round(b) {
     const at = (y, x) => (b[y] && b[y][x]) || 0;
@@ -159,9 +175,8 @@ const demoScroll = {
       if (geo && geo.k === k) return;
       const f = DEMO_FONTS[look.font];
       let h = Math.min(look.size, vh * 0.25) * dpr;
-      // a line of the font: a whole number of the screen's pixels
-      const p = f.px ? Math.max(1, Math.round(h / 16)) : h / 16;
-      if (f.px) h = p * 16;
+      if (f.px) h = Math.max(16, Math.round(h));
+      const p = h / 16; // a line of the font
       const amp = look.motion === 'straight' ? 0 : Math.min(look.wave, vh * 0.25) * dpr;
       const lineH = Math.ceil(h * 1.5 + 2 * p);
       const full = Math.ceil(lineH + 2 * amp + 8 * dpr);
@@ -203,7 +218,8 @@ const demoScroll = {
       // the letters
       mask.globalCompositeOperation = 'source-over';
       mask.clearRect(0, 0, w, lineH);
-      mask.imageSmoothingEnabled = false;
+      const even = h % 16 === 0; // a pixel of the font is a whole number of the screen's
+      mask.imageSmoothingEnabled = !even;
       if (!f.px) {
         mask.font = `${f.weight} ${h}px ${f.family}`;
         mask.textBaseline = 'alphabetic';
@@ -230,7 +246,8 @@ const demoScroll = {
         if (c.ch === ' ') continue;
         if (f.px) {
           const g = demoScroll.glyph(look.font, c.ch);
-          mask.drawImage(g.c, x, 0, cw, Math.round(g.h * h));
+          const gh = Math.round(g.h * h);
+          mask.drawImage(even ? g.c : demoScroll.enlarged(g, gh), x, 0, cw, gh);
         } else mask.fillText(c.ch, x, h * 1.1);
       }
       canvas.seen = seen;

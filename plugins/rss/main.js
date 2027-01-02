@@ -348,7 +348,7 @@
     // for every look (a player that knows it: host.ticker.margin, ModMelo 1.9.2)
     { key: 'top', type: 'range', label: L('Top margin', 'Odsazení shora'), min: 0, max: 300, step: 10, format: (v) => `${v} px` },
     own({ key: 'font', type: 'select', label: L('Font', 'Písmo'), options: [opt('amiga', 'Amiga Topaz', 'Amiga Topaz'), opt('c64', 'Commodore 64', 'Commodore 64'), opt('demo', 'Demo (rounded)', 'Demo (zaoblené)'), opt('block', 'Block letters', 'Tučné hůlkové'), opt('text', 'Plain', 'Obyčejné')] }),
-    own({ key: 'size', type: 'range', label: L('Size', 'Velikost'), min: 16, max: 160, step: 16, format: (v) => `${v} px` }),
+    own({ key: 'size', type: 'range', label: L('Size', 'Velikost'), min: 16, max: 160, step: 1, format: (v) => `${v} px` }),
     own({ key: 'bars', type: 'select', label: L('Gradient', 'Přechod'), options: [opt('copper', 'Copper', 'Copper'), opt('c64', 'C64', 'C64'), opt('chrome', 'Chrome', 'Chrom'), opt('fire', 'Fire', 'Oheň'), opt('ice', 'Ice', 'Led'), opt('rainbow', 'Rainbow', 'Duha'), opt('white', 'White', 'Bílá'), opt('custom', 'Custom', 'Vlastní')] }),
     colour('c1', 'Top colour', 'Barva nahoře'),
     colour('c2', 'Middle colour', 'Barva uprostřed'),
