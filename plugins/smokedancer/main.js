@@ -64,7 +64,7 @@
   uniform sampler2D u_pos;
   uniform vec3 u_now[3], u_was[3], u_push[3];
   uniform vec4 u_lead[3]; // how loud, its beat, radius, size of the whirls
-  uniform float u_n, u_dt, u_time, u_whirl, u_detail, u_life, u_burst, u_start, u_calm;
+  uniform float u_n, u_dt, u_time, u_whirl, u_detail, u_life, u_burst, u_calm;
   uvec3 shuffle(uvec3 v) {
     v = v * 1664525u + 1013904223u;
     v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
@@ -95,34 +95,32 @@
     vec4 lead = u_lead[who];
     vec3 p = q.xyz;
     float life = q.w - u_dt / (1.7 * u_life) * mix(1.0, 0.45, u_calm);
-    if (u_start > 0.5) { life = r.x * 1.5; }
-    if (life < 0.0 || u_start > 0.5) {
-      // born around the dancer, spread over the way it made since the last picture
-      vec3 n = any3(ivec3(at, int(fract(u_time * 0.013) * 60000.0) + 11));
-      float a = n.x * ${TAU.toFixed(5)}, z = n.y * 2.0 - 1.0, s = sqrt(1.0 - z * z);
-      vec3 dir = vec3(cos(a) * s, z, sin(a) * s);
-      p = mix(was, now, n.z) + dir * lead.z * (0.55 + 0.45 * r.y);
-      if (u_start < 0.5) life = 0.5 + fract(r.z * 21.41 + n.x);
-    } else {
-      vec3 to = now - p;
-      float dist = length(to), young = clamp(life, 0.0, 1.0);
-      // a grain listens to one band; its whirl is as strong as that band
-      float lvl = hist(0.03 + 0.9 * r.y, min(dist * 0.12, 0.6)).r;
-      vec3 v = to * (0.16 + 0.8 * young * young) * (1.0 - smoothstep(1.2, 4.2, dist)) * mix(1.0, 0.5, u_calm);
-      float t = u_time * 0.16;
-      vec3 c = p * 1.9 * u_detail * lead.w;
-      vec3 w = curl(c + vec3(0.0, -t, t * 0.6)) + (0.32 + 0.45 * lvl) * curl(c.zxy * 2.3 + vec3(t * 1.7, 5.2, -t)) + (0.12 + 0.35 * (1.0 - young)) * curl(c.yzx * 5.1 + vec3(9.1, t * 2.6, 3.7));
-      v += w * 0.62 * u_whirl * (0.4 + 0.75 * lead.x + 0.9 * lvl);
-      // the beat blows the smoke off the dancer
-      vec3 off = -to / max(dist, 0.05);
-      v += (off * 1.5 + w * 0.7) * lead.y * u_burst * exp(-dist * dist * 2.6) * (0.35 + 1.3 * r.x);
-      v += u_push[who] * 0.16 * young * exp(-dist * 1.4);
-      v.y += 0.05 * u_calm;
-      p += v * u_dt;
-      float low = ${FLOOR.toFixed(2)} + 0.015 + 0.03 * r.z;
-      if (p.y < low) { p.y = low; }
-    }
-    o = vec4(p, life);
+    // Both ways are worked out and one is taken at the end, with no branch: when this was
+    // an if, the smoke went out on a Pixel 8 (Mali) as if no grain was ever born again.
+    // "Not alive" rather than "dead", so a grain that is not a number is born again too.
+    bool alive = life > 0.0 && dot(p, p) < 1e4;
+    // born around the dancer, spread over the way it made since the last picture
+    vec3 n = any3(ivec3(at, int(fract(u_time * 0.013) * 60000.0) + 11));
+    float a = n.x * ${TAU.toFixed(5)}, z = n.y * 2.0 - 1.0, s = sqrt(max(0.0, 1.0 - z * z));
+    vec4 born = vec4(mix(was, now, n.z) + vec3(cos(a) * s, z, sin(a) * s) * lead.z * (0.55 + 0.45 * r.y), 0.5 + fract(r.z * 21.41 + n.x));
+    vec3 to = now - p;
+    float dist = length(to), young = clamp(life, 0.0, 1.0);
+    // a grain listens to one band; its whirl is as strong as that band
+    float lvl = hist(0.03 + 0.9 * r.y, min(dist * 0.12, 0.6)).r;
+    vec3 v = to * (0.16 + 0.8 * young * young) * (1.0 - smoothstep(1.2, 4.2, dist)) * mix(1.0, 0.5, u_calm);
+    float t = u_time * 0.16;
+    vec3 c = p * 1.9 * u_detail * lead.w;
+    vec3 w = curl(c + vec3(0.0, -t, t * 0.6)) + (0.32 + 0.45 * lvl) * curl(c.zxy * 2.3 + vec3(t * 1.7, 5.2, -t)) + (0.12 + 0.35 * (1.0 - young)) * curl(c.yzx * 5.1 + vec3(9.1, t * 2.6, 3.7));
+    v += w * 0.62 * u_whirl * (0.4 + 0.75 * lead.x + 0.9 * lvl);
+    // the beat blows the smoke off the dancer
+    vec3 off = -to / max(dist, 0.05);
+    v += (off * 1.5 + w * 0.7) * lead.y * u_burst * exp(-dist * dist * 2.6) * (0.35 + 1.3 * r.x);
+    v += u_push[who] * 0.16 * young * exp(-dist * 1.4);
+    v.y += 0.05 * u_calm;
+    p += v * u_dt;
+    float low = ${FLOOR.toFixed(2)} + 0.015 + 0.03 * r.z;
+    p.y = max(p.y, low);
+    o = alive ? vec4(p, life) : born;
   }`;
 
   const LIT = `
@@ -243,20 +241,26 @@
     // ---- the grains live in two textures, read one and write the other
     let W = 0, H = 0, sets = [], inks = null, fresh = true;
     const kinds = [];
-    if (gl.getExtension('EXT_color_buffer_float')) kinds.push([gl.RGBA32F, gl.FLOAT]);
-    kinds.push([gl.RGBA16F, gl.HALF_FLOAT]);
-    function grains(bits) {
+    if (gl.getExtension('EXT_color_buffer_float')) kinds.push(gl.RGBA32F);
+    kinds.push(gl.RGBA16F);
+    function grains(bits, n) {
       const w = 1 << Math.ceil(bits / 2), h = 1 << Math.floor(bits / 2);
       if (w === W && h === H) return;
       W = w; H = h; fresh = true;
       if (inks) inks.free();
       inks = K.target(gl, w, h);
       for (const s of sets) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
-      for (const [form, type] of kinds) {
+      // the first grains: a ball around each dancer, of every age
+      const first = new Float32Array(w * h * 4);
+      for (let i = 0; i < w * h; i++) {
+        const t = troupe[((i % w) + Math.floor(i / w) * 2048) % n].x, a = rnd() * TAU, y = rnd() * 2 - 1, r = Math.sqrt(1 - y * y), far = 0.13 * (0.55 + 0.45 * rnd());
+        first.set([t[0] + Math.cos(a) * r * far, t[1] + y * far, t[2] + Math.sin(a) * r * far, rnd() * 1.5], i * 4);
+      }
+      for (const form of kinds) {
         sets = [0, 1].map(() => {
           const tex = gl.createTexture(), fb = gl.createFramebuffer();
           gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texImage2D(gl.TEXTURE_2D, 0, form, w, h, 0, gl.RGBA, type, null);
+          gl.texImage2D(gl.TEXTURE_2D, 0, form, w, h, 0, gl.RGBA, gl.FLOAT, first);
           for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
           gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
           gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -295,8 +299,8 @@
     let orbit = 0.4, push = 0, calm = 1, tip = 0;
 
     return ({ S, pal, dt, time, w, h, aspect, beat, snap, hist }) => {
-      grains(clamp(Math.round(S.amount), 14, 20));
       const n = clamp(Math.round(S.dancers), 1, 3);
+      grains(clamp(Math.round(S.amount), 14, 20), n);
       const still = music.level < 0.012;
       calm += ((still ? 1 : 0) - calm) * (1 - Math.exp(-dt * (still ? 1.2 : 6)));
       push += (beat - push) * (1 - Math.exp(-dt * 40));
@@ -346,7 +350,7 @@
       gl.viewport(0, 0, W, H);
       sets.reverse();
       gl.bindFramebuffer(gl.FRAMEBUFFER, sets[0].fb);
-      sim.use({ ...hist, u_pos: [0, sets[1].tex], u_now: now, u_was: was, u_push: rush, u_lead: lead, u_n: n, u_dt: Math.min(dt, 0.04), u_time: time, u_whirl: S.whirl, u_detail: S.detail, u_life: S.life, u_burst: S.burst, u_start: fresh ? 1 : 0, u_calm: calm });
+      sim.use({ ...hist, u_pos: [0, sets[1].tex], u_now: now, u_was: was, u_push: rush, u_lead: lead, u_n: n, u_dt: Math.min(dt, 0.04), u_time: time, u_whirl: S.whirl, u_detail: S.detail, u_life: S.life, u_burst: S.burst, u_calm: calm });
       post.quad();
       fresh = false;
 
