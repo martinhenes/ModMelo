@@ -2189,6 +2189,8 @@ kbd {
 .about-upd-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .about-upd-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .about-upd-auto { display: flex; align-items: center; gap: 10px; font-size: calc(12.5px * var(--fs)); color: var(--text-2); text-align: left; cursor: pointer; }
+/* both switches under each other when the one for release candidates is shown */
+.about-upd:has(#updRcRow:not(.hidden)) .about-upd-auto { align-self: stretch; }
 .about-link { margin-top: 14px; font-size: calc(13px * var(--fs)); color: var(--accent); text-decoration: none; }
 .about-link:hover { text-decoration: underline; }
 .upd-note {

@@ -885,6 +885,7 @@ I18N.add('da', {
   'about.audioLogTip': 'Til en fejlrapport: hvad lyden gjorde de seneste minutter',
   'upd.check': "Søg efter opdateringer",
   'upd.auto': "Hent og installer nye versioner automatisk",
+  'upd.rc': "Opdater til den nyeste release candidate (kan være ustabil)",
   'upd.autoWeb': "Indlæs en ny version automatisk",
   'upd.changelog': "Ændringslog",
   'upd.whatsNew': "Nyheder",

@@ -54,6 +54,14 @@ Testers get `X.Y.Z-rc.1`, `-rc.2` … before every release. All builds order ver
 X.Y.Z. On Android the versionCode must go up with every candidate and once more for the final release:
 Android refuses the same number. A candidate never goes into the public latest.json.
 
+Who wants them gets candidates as updates: seven clicks on the version in Settings → About show the switch
+"Update to the latest release candidate (may be unstable)" (setting `updateRc`, off by default, not synced;
+macOS, the Windows installer, AppImage, .deb and the APK). ModMelo then reads `downloads/rc.json` beside
+latest.json and offers the newer version of the two, so the final release follows by itself and an old
+rc.json does no harm. Switching it off forgets a candidate that is downloaded but not installed; an
+installed one stays until a newer release. `make-update.mjs` writes rc.json instead of latest.json for a
+version with `-rc.N`: upload it last, like latest.json.
+
 ## Testing
 
 A debug build ignores updates unless `MODMELO_UPDATE_URL` points at a manifest (http is allowed there):

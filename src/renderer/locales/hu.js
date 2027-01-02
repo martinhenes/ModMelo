@@ -882,6 +882,7 @@ I18N.add('hu', {
   'about.audioLogTip': 'Hibajelentéshez: mit csinált a hang az utolsó percekben',
   'upd.check': "Frissítések keresése",
   'upd.auto': "Új verziók automatikus letöltése és telepítése",
+  'upd.rc': "Frissítés a legújabb kiadásra jelölt változatra (instabil lehet)",
   'upd.autoWeb': "Új verzió automatikus betöltése",
   'upd.changelog': "Változásnapló",
   'upd.whatsNew': "Újdonságok",

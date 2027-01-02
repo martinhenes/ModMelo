@@ -7,6 +7,8 @@
 //     going); the new version starts with the next launch or a restart from the page
 //   * Windows (the installer's copy): the installer runs on "Restart" or when the app quits
 //   * Linux .deb: installed on "Restart" (asks for the password through pkexec)
+// With release candidates switched on (Settings, About: hidden until the version is clicked seven
+// times) downloads/rc.json is read too, and the newer of the two versions is offered.
 // Other copies only learn that a new version exists: the portable Windows program, a Linux
 // build of unknown origin, and the Mac App Store build (the store updates it: no check at all).
 use serde::Serialize;
@@ -17,10 +19,16 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const MANIFEST: &str = "https://sampl.cz/modmelo/downloads/latest.json";
 
+/// The release candidates' manifest, beside the releases' one.
+fn rc_url(releases: &str) -> String {
+    releases.replace("latest.json", "rc.json")
+}
+
 struct Ready {
     update: Update,
     bytes: Vec<u8>,
     installed: bool,
+    rc: bool,
 }
 
 #[derive(Default)]
@@ -84,8 +92,8 @@ fn deb() -> bool {
     false
 }
 
-fn updater<R: Runtime>(app: &AppHandle<R>, restart: bool) -> Result<tauri_plugin_updater::Updater, String> {
-    let url = manifest_url().parse().map_err(|e| format!("{e}"))?;
+fn updater<R: Runtime>(app: &AppHandle<R>, restart: bool, url: &str) -> Result<tauri_plugin_updater::Updater, String> {
+    let url = url.parse().map_err(|e| format!("{e}"))?;
     app.updater_builder()
         .endpoints(vec![url])
         .map_err(|e| e.to_string())?
@@ -93,6 +101,24 @@ fn updater<R: Runtime>(app: &AppHandle<R>, restart: bool) -> Result<tauri_plugin
         .restart_after_install(restart)
         .build()
         .map_err(|e| e.to_string())
+}
+
+/// The newer version on the server; with `rc` also among the release candidates. No candidate out
+/// (or a broken list of them) is no error: the releases count alone.
+async fn find<R: Runtime>(app: &AppHandle<R>, restart: bool, rc: bool) -> Result<Option<Update>, String> {
+    let releases = manifest_url();
+    let found = updater(app, restart, &releases)?.check().await.map_err(|e| e.to_string())?;
+    if !rc {
+        return Ok(found);
+    }
+    let candidate = match updater(app, restart, &rc_url(&releases)) {
+        Ok(u) => u.check().await.ok().flatten(),
+        Err(_) => None,
+    };
+    Ok(match (found, candidate) {
+        (Some(f), Some(c)) => Some(if newer(&c.version, &f.version) { c } else { f }),
+        (f, c) => f.or(c),
+    })
 }
 
 /// Whether version `a` is newer than `b`; a release candidate (1.9.3-rc.1) is older than its
@@ -117,10 +143,10 @@ pub fn update_kind() -> String {
 
 /// The newer version on the server, if there is one.
 #[tauri::command]
-pub async fn update_check<R: Runtime>(app: AppHandle<R>) -> Result<Option<Info>, String> {
+pub async fn update_check<R: Runtime>(app: AppHandle<R>, rc: bool) -> Result<Option<Info>, String> {
     match kind() {
         "auto" => {
-            let found = updater(&app, true)?.check().await.map_err(|e| e.to_string())?;
+            let found = find(&app, true, rc).await?;
             Ok(found.as_ref().map(info_of))
         }
         "manual" => tauri::async_runtime::spawn_blocking(|| {
@@ -153,14 +179,14 @@ pub async fn update_check<R: Runtime>(app: AppHandle<R>) -> Result<Option<Info>,
 /// that needs no one's attention, installs it. Answers "installed" or "ready" (to apply with
 /// update_apply), or "none" when there is nothing newer after all.
 #[tauri::command]
-pub async fn update_download<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+pub async fn update_download<R: Runtime>(app: AppHandle<R>, rc: bool) -> Result<String, String> {
     if kind() != "auto" {
         return Err("manual".into());
     }
     if let Some(r) = app.state::<Pending>().0.lock().unwrap().as_ref() {
         return Ok(if r.installed { "installed" } else { "ready" }.into());
     }
-    let Some(update) = updater(&app, true)?.check().await.map_err(|e| e.to_string())? else {
+    let Some(update) = find(&app, true, rc).await? else {
         return Ok("none".into());
     };
     let mut done = 0u64;
@@ -185,8 +211,18 @@ pub async fn update_download<R: Runtime>(app: AppHandle<R>) -> Result<String, St
         update.install(&bytes).map_err(|e| e.to_string())?;
         installed = true;
     }
-    *app.state::<Pending>().0.lock().unwrap() = Some(Ready { update, bytes, installed });
+    *app.state::<Pending>().0.lock().unwrap() = Some(Ready { update, bytes, installed, rc });
     Ok(if installed { "installed" } else { "ready" }.into())
+}
+
+/// Forgets a downloaded version that is not installed yet (release candidates switched off).
+#[tauri::command]
+pub fn update_discard<R: Runtime>(app: AppHandle<R>) {
+    let state = app.state::<Pending>();
+    let mut lock = state.0.lock().unwrap();
+    if lock.as_ref().is_some_and(|r| !r.installed) {
+        *lock = None;
+    }
 }
 
 /// Puts the downloaded version in place and starts it. On Windows the installer takes over
@@ -220,7 +256,7 @@ pub fn on_exit<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     // the same release, from an updater that does not restart the app
-    let found = updater(app, false).ok().and_then(|u| tauri::async_runtime::block_on(u.check()).ok().flatten());
+    let found = tauri::async_runtime::block_on(find(app, false, r.rc)).ok().flatten();
     if let Some(u) = found.filter(|u| u.version == r.update.version) {
         let _ = u.install(&r.bytes);
     }
@@ -228,7 +264,12 @@ pub fn on_exit<R: Runtime>(app: &AppHandle<R>) {
 
 #[cfg(test)]
 mod tests {
-    use super::newer;
+    use super::{newer, rc_url, MANIFEST};
+
+    #[test]
+    fn candidates_have_a_manifest_of_their_own() {
+        assert_eq!(rc_url(MANIFEST), "https://sampl.cz/modmelo/downloads/rc.json");
+    }
 
     #[test]
     fn release_candidates_are_older_than_the_release() {

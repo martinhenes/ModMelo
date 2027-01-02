@@ -1373,11 +1373,13 @@ window.api = {
   // New versions (src-tauri/src/update.rs; the page's updater in renderer.js decides when)
   update: {
     kind: () => invoke('update_kind'),
-    check: () => invoke('update_check'),
-    download: async (onProgress) => {
+    candidates: true, // can take release candidates (rc)
+    check: (rc) => invoke('update_check', { rc: !!rc }),
+    discard: () => invoke('update_discard'),
+    download: async (onProgress, rc) => {
       const stop = await listen('update-progress', (e) => onProgress && onProgress(e.payload[0], e.payload[1]));
       try {
-        return await invoke('update_download');
+        return await invoke('update_download', { rc: !!rc });
       } finally {
         stop();
       }

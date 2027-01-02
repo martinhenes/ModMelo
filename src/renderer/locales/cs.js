@@ -867,6 +867,7 @@ I18N.add('cs', {
   'about.audioLogTip': 'Pro hlášení chyby: co dělal zvuk v posledních minutách',
   'upd.check': "Zkontrolovat aktualizace",
   'upd.auto': "Stahovat a instalovat nové verze automaticky",
+  'upd.rc': "Aktualizovat na nejnovější release candidate (může být nestabilní)",
   'upd.autoWeb': "Načíst novou verzi automaticky",
   'upd.changelog': "Changelog",
   'upd.whatsNew': "Co je nového",

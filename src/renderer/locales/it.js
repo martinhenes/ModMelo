@@ -882,6 +882,7 @@ I18N.add('it', {
   'about.audioLogTip': 'Per una segnalazione: cosa ha fatto l’audio negli ultimi minuti',
   'upd.check': "Cerca aggiornamenti",
   'upd.auto': "Scarica e installa le nuove versioni automaticamente",
+  'upd.rc': "Aggiorna all’ultima release candidate (può essere instabile)",
   'upd.autoWeb': "Carica una nuova versione automaticamente",
   'upd.changelog': "Registro delle modifiche",
   'upd.whatsNew': "Novità",

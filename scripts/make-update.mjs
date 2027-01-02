@@ -3,7 +3,8 @@
 // ModMelo checks: the desktop apps through tauri-plugin-updater (src-tauri/src/update.rs), the
 // Android app through Updater.java. Run it on the folder of release files, then upload the
 // folder's contents (packages, .sig files and latest.json) to sampl.cz/modmelo/downloads/,
-// latest.json last.
+// latest.json last. A release candidate (X.Y.Z-rc.N) gets rc.json instead: only those who switched
+// candidates on read it, and latest.json stays as it is.
 //
 //   node scripts/make-update.mjs <folder> [--version X.Y.Z] [--base URL]
 //
@@ -76,7 +77,9 @@ for (const [k, file] of Object.entries(PLATFORMS)) {
 // The release notes: the version's section of CHANGELOG.md, as plain text
 function notes() {
   const text = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-  const start = text.indexOf(`\n## ${version} `);
+  // a candidate: the section of the version it is for, or what is not released yet
+  const heads = version.includes('-') ? [`${version} `, `${version.split('-')[0]} `, 'Unreleased'] : [`${version} `];
+  const start = heads.map((h) => text.indexOf(`\n## ${h}`)).find((i) => i >= 0) ?? -1;
   if (start < 0) return '';
   const end = text.indexOf('\n## ', start + 4);
   return text
@@ -100,5 +103,6 @@ if (fs.existsSync(path.join(dir, apk))) {
 } else {
   console.warn(`– android: ${apk} missing, left out`);
 }
-fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`latest.json for ${version}: ${Object.keys(platforms).length} desktop entries${manifest.android ? ' + Android' : ''}`);
+const out = version.includes('-') ? 'rc.json' : 'latest.json';
+fs.writeFileSync(path.join(dir, out), JSON.stringify(manifest, null, 2) + '\n');
+console.log(`${out} for ${version}: ${Object.keys(platforms).length} desktop entries${manifest.android ? ' + Android' : ''}`);

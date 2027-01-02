@@ -76,21 +76,32 @@ async function httpGet(url, responseType) {
 const UPDATE_MANIFEST = /^http:\/\/127\.0\.0\.1:\d+\//.test(localStorage.getItem('modmelo.updateUrl') || '')
   ? localStorage.getItem('modmelo.updateUrl')
   : 'https://sampl.cz/modmelo/downloads/latest.json';
+const UPDATE_RC = UPDATE_MANIFEST.replace('latest.json', 'rc.json'); // release candidates, when switched on
 let updateRelease = null;
+async function readManifest(url) {
+  const m = await httpGet(`${url}?t=${Date.now()}`, 'json');
+  return typeof m === 'string' ? JSON.parse(m) : m;
+}
 const androidUpdate = {
   // the Google Play build updates from the store (SamplPlugin.info: store)
   kind: async () => ((await Sampl.info().catch(() => ({}))).store ? 'store' : 'auto'),
   whenIdle: true,
-  check: async () => {
-    let m = await httpGet(`${UPDATE_MANIFEST}?t=${Date.now()}`, 'json');
-    if (typeof m === 'string') m = JSON.parse(m);
+  candidates: true,
+  check: async (rc) => {
+    let m = await readManifest(UPDATE_MANIFEST);
+    // the newer of the two; no candidate out is no error
+    const c = rc ? await readManifest(UPDATE_RC).catch(() => null) : null;
+    if (c && c.android && c.android.url && (!m || newerVersion(c.version, m.version))) m = c;
     const mine = (await Sampl.info().catch(() => ({}))).version || '';
     if (!m || !m.android || !m.android.url || !newerVersion(m.version, mine)) return null;
     updateRelease = m;
     return { version: m.version, notes: m.notes || '', date: m.pub_date || '' };
   },
-  download: async (onProgress) => {
-    if (!updateRelease && !(await androidUpdate.check())) return 'none';
+  discard: async () => {
+    updateRelease = null;
+  },
+  download: async (onProgress, rc) => {
+    if (!updateRelease && !(await androidUpdate.check(rc))) return 'none';
     const a = updateRelease.android;
     const sub = await Sampl.addListener('updateProgress', (e) => onProgress && onProgress(e.done, e.total));
     try {

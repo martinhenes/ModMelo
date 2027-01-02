@@ -1306,6 +1306,7 @@ fn main() {
             update::update_kind,
             update::update_check,
             update::update_download,
+            update::update_discard,
             update::update_apply
         ])
         .build(tauri::generate_context!())

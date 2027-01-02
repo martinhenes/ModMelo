@@ -90,6 +90,7 @@ const state = {
     ratingCollapsed: false, // Now Playing: the rating and reviews are folded away
     upNextCollapsed: false, // Now Playing: the Up next list is folded away
     autoUpdate: true, // new versions download and install by themselves (updater)
+    updateRc: false, // release candidates too (updater; the switch is hidden until asked for)
     radioStreams: {}, // "radioId:channelId" -> the stream (quality) last chosen or played there
     techOpen: false, // Now Playing: all the details of the song are shown (More), not only the format line
     modStereo: 100,
@@ -16407,6 +16408,8 @@ const updater = {
   noteClosed: '',
   applying: false,
   needsTap: false,
+  rcShown: false, // the switch for release candidates: seven clicks on the version
+  rcClicks: 0,
 
   async init() {
     const u = api.update;
@@ -16422,6 +16425,22 @@ const updater = {
       setSetting('autoUpdate', e.target.checked);
       if (e.target.checked && this.state === 'available' && this.kind !== 'manual') this.download();
       else this.whenIdle();
+    });
+    let last = 0;
+    $('#aboutInfo').addEventListener('click', () => {
+      const now = Date.now();
+      this.rcClicks = now - last < 1500 ? this.rcClicks + 1 : 1;
+      last = now;
+      if (this.rcClicks < 7 || this.rcShown || !(api.update && api.update.candidates) || this.kind !== 'auto') return;
+      this.rcShown = true;
+      getSelection().removeAllRanges(); // quick clicks select the text
+      this.render();
+      $('#updRcRow').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    $('#updRc').addEventListener('change', (e) => {
+      setSetting('updateRc', e.target.checked);
+      this.rcShown = true;
+      this.recheck();
     });
     if (u && u.onStatus) {
       u.onStatus((st, msg) => {
@@ -16446,6 +16465,20 @@ const updater = {
 
   playing: () => !media.paused && !media.ended,
 
+  // Release candidates on or off: look again. A candidate not installed yet is dropped when they
+  // are off; a download under way is looked at once it is done (download)
+  async recheck() {
+    if (['checking', 'downloading'].includes(this.state) || this.applying || this.state === 'installed') return;
+    if (this.state === 'ready' && (state.settings.updateRc || !this.unwanted())) return;
+    if (api.update.discard) await api.update.discard().catch(() => {});
+    this.state = 'idle';
+    this.info = null;
+    await this.check(false);
+  },
+  unwanted() {
+    return !state.settings.updateRc && !!this.info && /-/.test(this.info.version);
+  },
+
   async check(byHand) {
     if (!['auto', 'reload', 'manual'].includes(this.kind)) return;
     if (['checking', 'downloading'].includes(this.state) || this.applying) return;
@@ -16457,7 +16490,13 @@ const updater = {
     this.error = '';
     this.render();
     try {
-      const info = await api.update.check();
+      const rc = !!state.settings.updateRc;
+      const info = await api.update.check(rc);
+      // switched meanwhile: what was found is of the other kind
+      if (rc !== !!state.settings.updateRc) {
+        this.state = 'idle';
+        return this.recheck();
+      }
       if (!info) {
         this.state = 'latest';
         this.render();
@@ -16484,8 +16523,9 @@ const updater = {
       const r = await api.update.download((done, total) => {
         this.progress = total > 0 ? Math.min(1, done / total) : 0;
         this.renderProgress();
-      });
+      }, !!state.settings.updateRc);
       this.state = r === 'none' ? 'latest' : r === 'installed' ? 'installed' : 'ready';
+      if (this.state === 'ready' && this.unwanted()) return this.recheck();
       this.render();
       this.whenIdle();
     } catch (e) {
@@ -16570,6 +16610,8 @@ const updater = {
     $('#updCheck').disabled = ['checking', 'downloading'].includes(this.state) || this.applying;
     $('#updAutoRow').classList.toggle('hidden', !on || k === 'manual');
     $('#updAuto').checked = !!state.settings.autoUpdate;
+    $('#updRcRow').classList.toggle('hidden', k !== 'auto' || !(api.update && api.update.candidates) || !(this.rcShown || state.settings.updateRc));
+    $('#updRc').checked = !!state.settings.updateRc;
     $('#updAutoLabel').textContent = T(k === 'reload' ? 'upd.autoWeb' : 'upd.auto');
     this.renderProgress();
     if (k === 'store') $('#updState').textContent = T({ android: 'upd.play', ios: 'upd.appstore' }[api.platform] || 'upd.store');
