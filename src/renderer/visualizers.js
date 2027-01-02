@@ -374,16 +374,27 @@
   })();
 
   function spectrogram(c, env) {
-    const { w, h, dpr, g, resized } = fit(c);
-    const padL = env.compact ? 0 : 30 * dpr;
+    const { w, h, dpr, g } = fit(c);
+    if (h < 8) return; // a panel folded for a moment would squash the history
+    // whole pixels: with a fractional dpr (Android 2.625, Windows 125 %) the buffer's width would
+    // never equal pw and it would be made anew on every frame
+    const padL = env.compact ? 0 : Math.round(30 * dpr);
     const pw = Math.max(1, w - padL);
-    const m = env.mem('sg', () => ({ buf: document.createElement('canvas'), t: 0 }));
-    if (resized || m.buf.width !== pw || m.buf.height !== h) {
-      m.buf.width = pw;
+    const m = env.mem('sg', () => ({ buf: null, t: 0 }));
+    // Another size (the phone turned, full screen): the history moves over, the newest at the right,
+    // stretched to the new height so that the frequencies still fit the scale. The buffer never gets
+    // narrower, so what a narrow view cuts off is back when it widens again.
+    if (!m.buf || m.buf.width < pw || m.buf.height !== h) {
+      const old = m.buf;
+      m.buf = document.createElement('canvas');
+      m.buf.width = Math.max(pw, old ? old.width : 0);
       m.buf.height = h;
-      m.buf.getContext('2d').fillStyle = '#000';
-      m.buf.getContext('2d').fillRect(0, 0, pw, h);
+      const ng = m.buf.getContext('2d');
+      ng.fillStyle = '#000';
+      ng.fillRect(0, 0, m.buf.width, h);
+      if (old) ng.drawImage(old, m.buf.width - old.width, 0, old.width, h);
     }
+    const bw = m.buf.width;
     const bg = m.buf.getContext('2d');
     if (env.playing || env.now - m.t < 1200) {
       if (env.playing) m.t = env.now;
@@ -406,10 +417,10 @@
           col.data[o + 3] = 255;
         }
       }
-      bg.putImageData(col, pw - stepX, 0);
+      bg.putImageData(col, bw - stepX, 0);
     }
     g.clearRect(0, 0, w, h);
-    g.drawImage(m.buf, padL, 0);
+    g.drawImage(m.buf, bw - pw, 0, pw, h, padL, 0, pw, h);
     if (env.compact) return;
     g.font = `${10 * dpr}px ui-monospace, Menlo, monospace`;
     g.textAlign = 'right';
