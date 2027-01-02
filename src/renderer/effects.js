@@ -868,6 +868,8 @@ const FX = (() => {
 
   function bindKnobs(list) {
     let drag = null;
+    let last = null; // the last press that did not turn a knob: { knob, t }
+    const nameOf = (inp) => `${inp.closest('.fx-card').dataset.fx}.${inp.dataset.k}`;
     const fire = (inp, type) => inp.dispatchEvent(new Event(type, { bubbles: true }));
     const setTo = (inp, x) => {
       const min = +inp.min;
@@ -877,6 +879,13 @@ const FX = (() => {
       if (+inp.value === v) return;
       inp.value = v;
       fire(inp, 'input');
+    };
+    const reset = (inp) => {
+      const d = paramOf(inp);
+      if (!d) return;
+      inp.value = toSlider(d, d.def);
+      fire(inp, 'input');
+      fire(inp, 'change');
     };
     list.addEventListener('pointerdown', (ev) => {
       const dial = ev.target.closest('.fx-knob-dial');
@@ -897,8 +906,11 @@ const FX = (() => {
       const { inp } = drag;
       // 180 px of travel for the whole range, ten times finer with Shift
       const range = +inp.max - +inp.min;
+      // a hand that shakes a little on a click (or a double one) does not turn it
+      const way = drag.y - ev.clientY;
+      if (!drag.moved && Math.abs(way) < 4) return;
+      if (!drag.moved) Object.assign(drag, { moved: true, y: drag.y - Math.sign(way) * 3 });
       const dy = drag.y - ev.clientY;
-      if (Math.abs(dy) > 1) drag.moved = true;
       setTo(inp, drag.x0 + (dy / 180) * range * (ev.shiftKey ? 0.1 : 1));
     });
     const end = (ev) => {
@@ -906,7 +918,16 @@ const FX = (() => {
       const { inp, dial, moved } = drag;
       drag = null;
       dial.classList.remove('turning');
-      if (moved) fire(inp, 'change');
+      if (moved) {
+        last = null;
+        return fire(inp, 'change');
+      }
+      if (!ev || ev.type !== 'pointerup') return;
+      // counted here and not by the browser, which gives no double click to some fingers
+      const knobName = nameOf(inp);
+      const twice = last && last.knob === knobName && ev.timeStamp - last.t < 450;
+      last = twice ? null : { knob: knobName, t: ev.timeStamp };
+      if (twice) reset(inp);
     };
     list.addEventListener('pointerup', end);
     list.addEventListener('pointercancel', end);
@@ -928,16 +949,6 @@ const FX = (() => {
     list.addEventListener('keydown', (ev) => {
       if (!ev.target.classList.contains('fx-knob-input')) return;
       if (/^(Arrow|Page|Home|End)/.test(ev.key)) ev.stopPropagation();
-    });
-    list.addEventListener('dblclick', (ev) => {
-      const dial = ev.target.closest('.fx-knob-dial');
-      if (!dial) return;
-      const inp = dial.querySelector('.fx-knob-input');
-      const d = paramOf(inp);
-      if (!d) return;
-      inp.value = toSlider(d, d.def);
-      fire(inp, 'input');
-      fire(inp, 'change');
     });
   }
 

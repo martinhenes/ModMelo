@@ -919,11 +919,33 @@ body.viz-full-on .toasts { z-index: 9030; }
 .now-viz-menu [aria-checked="true"] .nvm-dot { background: var(--accent); border-color: var(--accent); }
 /* the time of day's look (vizClock): the gear beside its switch, and the page it opens */
 .nvm-row { display: flex; align-items: center; gap: 2px; }
-.nvm-row > button:first-child { flex: 1; min-width: 0; }
-.now-viz-menu .nvm-gear { flex: none; width: 30px; height: 28px; padding: 0; justify-content: center; color: var(--text-2); }
-.nvm-gear svg { width: 15px; height: 15px; }
-.nvm-back svg { width: 13px; height: 13px; flex: none; transform: rotate(90deg); }
-.viz-full-menu.clock-look { width: 268px; }
+.now-viz-menu .nvm-row [data-clock] { flex: 1; min-width: 0; padding-left: 2px; }
+.now-viz-menu .nvm-gear { flex: none; width: auto; align-self: stretch; padding: 0 4px 0 8px; }
+.nvm-row .nvm-check, .sheet .nvm-check { margin-left: auto; }
+/* the settings pages of the full screen's menu: half the screen with a cross, as a plugin's
+   settings (.ext-overlay.half), and the visualization in the other half */
+.now-viz-menu.viz-full-menu.sheet {
+  inset: 50% 0 0; z-index: 9020; min-width: 0; padding: 0 var(--safe-area-inset-right, 0px) calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) var(--safe-area-inset-left, 0px);
+  border: 0; border-top: 1px solid var(--line-2); border-radius: 14px 14px 0 0; background: var(--bg); box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); overscroll-behavior: contain;
+}
+body:has(> .viz-full-menu.sheet:not(.hidden)) .viz-full { bottom: 50%; }
+.nvm-title { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; height: 48px; margin-bottom: 6px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: calc(13px * var(--fs)); font-weight: 650; }
+.nvm-title span { flex: 1; }
+.now-viz-menu .nvm-x { width: 32px; height: 32px; padding: 0; justify-content: center; color: var(--text-2); }
+.nvm-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sheet > :not(.nvm-title) { margin: 0 16px; }
+.now-viz-menu.sheet > button { width: calc(100% - 32px); padding: 11px 0; border-bottom: 1px solid var(--line); border-radius: 0; font-size: calc(13px * var(--fs)); }
+.sheet .nvm-range { grid-template-columns: 1fr minmax(0, 168px) 48px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: calc(13px * var(--fs)); }
+.sheet .nvm-range input { grid-area: 1 / 2; }
+.sheet .nvm-range output { grid-area: 1 / 3; text-align: right; }
+.sheet .nvm-lab { padding: 10px 0 0; font-size: calc(13px * var(--fs)); }
+.sheet .nvm-sw, .sheet .nvm-fonts { max-width: 420px; padding: 8px 0 10px; }
+.sheet .nvm-check { width: 17px; height: 17px; }
+@media (orientation: landscape) {
+  .now-viz-menu.viz-full-menu.sheet { inset: 0 0 0 auto; width: min(50%, 480px); border-top: 0; border-left: 1px solid var(--line-2); border-radius: 0; }
+  body:has(> .viz-full-menu.sheet:not(.hidden)) .viz-full { bottom: 0; right: min(50%, 480px); }
+  .nvm-title { height: calc(48px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))); padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }
+}
 .nvm-lab { padding: 6px 8px 0; font-size: calc(12.5px * var(--fs)); color: var(--text); }
 .nvm-sw { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 6px 8px; }
 .now-viz-menu .nvm-sw button { width: 24px; height: 24px; flex: none; padding: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .6); }

@@ -422,6 +422,12 @@ const EXT_CSS = `
   .mm-hint { font-size: 11.5px; color: var(--text-2); margin-top: 2px; }
   .mm-ctl { display: flex; align-items: center; gap: 8px; flex: none; }
   select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 8px; font: inherit; max-width: 190px; }
+  .mm-select .mm-ctl { gap: 6px; flex: 0 1 auto; min-width: 0; }
+  .mm-select select { min-width: 0; flex: 0 1 auto; text-overflow: ellipsis; }
+  .mm-select .mm-label { flex: 1 0 76px; }
+  .mm-step { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); color: var(--text-2); cursor: pointer; }
+  .mm-step:hover { color: var(--text); }
+  .mm-step svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   input[type=range] { width: 130px; accent-color: var(--accent); }
   input[type=color] { width: 40px; height: 26px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; }
   output { min-width: 42px; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }

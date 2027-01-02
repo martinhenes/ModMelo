@@ -315,7 +315,8 @@ second.
 
 Fields: `heading`, `select` (`options`), `toggle`, `range` (`min`, `max`, `step`, `format(v)`),
 `color`; each may have `hint`, `show(settings)` (shown only when true) and `apply(value)` (more
-settings to change with it, e.g. a preset).
+settings to change with it, e.g. a preset; `loRes`, the lower resolution, stays as the user set it).
+A `select` has arrows beside it for the option before and after.
 
 ## Themes
 

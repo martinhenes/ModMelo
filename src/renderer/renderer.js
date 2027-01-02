@@ -4391,7 +4391,21 @@ async function loadChip(track, sub, engine = track.engine) {
   }
 }
 
-async function playTrack(id, { fromHistory = false } = {}) {
+// Next (the button, the full screen, the end of a song) goes over songs that cannot play: each
+// says why, and the one after it is tried, up to SKIP_MAX in a row (the network may be down). A
+// song picked by hand stays, with its message.
+const SKIP_MAX = 10;
+let skipping = null; // { id, auto, n }: the song next() started, until it plays
+
+function skipFailed() {
+  const s = skipping;
+  skipping = null;
+  if (!s || s.id !== state.currentId || s.n >= Math.min(SKIP_MAX, state.playlist.length - 1)) return;
+  next(s.auto, s.n + 1);
+}
+
+async function playTrack(id, { fromHistory = false, skip = null } = {}) {
+  skipping = skip && { id, ...skip };
   streamRetryTake(); // a stream waiting to reconnect: something else plays now
   const track = state.playlist.find((t) => t.id === id) || (isLoose(id) ? looseTrack : null);
   if (!track) return;
@@ -4426,6 +4440,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
       track.error = true;
       updateRow(track);
       toast(T('err.cantPlay', { name: track.title }) + ' ' + ((err && err.message) || ''), 'error');
+      skipFailed();
       return;
     }
     if (state.currentId !== id) return;
@@ -4448,6 +4463,7 @@ async function playTrack(id, { fromHistory = false } = {}) {
         updateRow(track);
         updatePlayButton();
         toast(T('err.noAccess', { name: track.title || fileNameOf(track) }), 'error');
+        skipFailed();
         return;
       }
       console.warn('ensureFile', track.title, err);
@@ -4858,6 +4874,7 @@ function playbackErrorToast(detail) {
   else if (code === 2) msg += ` ${T('err.network')}`;
   else if (detail && !/no supported source/i.test(detail)) msg += ` ${detail}`;
   toast(msg, 'error');
+  skipFailed();
 }
 
 // Mac App Store build: the folders to allow (after an import, or for a song that could not be
@@ -5105,7 +5122,8 @@ function shuffleAhead() {
   return ids.slice();
 }
 
-function next(auto = false) {
+// skipped: how many songs in a row could not play (skipFailed)
+function next(auto = false, skipped = 0) {
   if (auto && sleepTimer.atSongEnd()) return; // the sleep timer's "end of this song"
   if (auto && state.repeat === 'one' && state.currentId) {
     // (the end is heard here only when the song could not go on over it, see syncLoop)
@@ -5156,7 +5174,7 @@ function next(auto = false) {
       return;
     }
   }
-  playTrack(nextId);
+  playTrack(nextId, { skip: { auto, n: skipped } });
 }
 
 // A live stream (a radio station, an internet stream in the playlist) has no end: when it
@@ -10123,9 +10141,19 @@ const vizClock = {
     return [(tools ? tools.getBoundingClientRect().top : 20) + 60, (under ? under.getBoundingClientRect().top : win.innerHeight) - 14];
   },
 
+  // the part of the window left free by a settings sheet, the lower or the right half
+  area() {
+    const { win, doc } = this.full;
+    const [W, H] = [win.innerWidth, win.innerHeight];
+    const sheet = doc.querySelector('body > .ext-overlay.half, body > .viz-full-menu.sheet:not(.hidden)');
+    if (!sheet) return [W, H];
+    const r = sheet.getBoundingClientRect();
+    return W > H ? [r.left, H] : [W, r.top];
+  },
+
+  // in the middle of the screen; higher or lower only where it would not fit there
   place() {
     if (!this.on || !this.full.el) return;
-    const { win } = this.full;
     const s = this.el().style;
     // as high as asked for, less where it would not fit
     const put = (x, y, h) => {
@@ -10140,12 +10168,12 @@ const vizClock = {
       const u = orbit.u;
       return put(orbit.cx, orbit.cy, Math.min(191 * this.size, 690 * this.ratio, 420) * u);
     }
-    const W = win.innerWidth;
-    const H = win.innerHeight;
-    const [top, bottom] = this.room();
+    const [W, H] = this.area();
+    const [top, low] = this.room();
+    const bottom = Math.min(low, H - 14);
     const wish = Math.min(H * 0.45, Math.max(420, W * 0.6) * 0.29) * this.size;
     const h = Math.max(0, Math.min(bottom - top, wish, (W - 24) * this.ratio));
-    put(W / 2, Math.max(top + h / 2, Math.min(bottom - h / 2, H * 0.41)), h);
+    put(W / 2, Math.max(top + h / 2, Math.min(bottom - h / 2, H / 2)), h);
   }
 };
 
@@ -10499,6 +10527,11 @@ const vizFullMenu = {
     return k.startsWith('ext:') ? k.slice(4) : '';
   },
 
+  tick: '<span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span>',
+  // the settings pages are sheets over half the screen with a cross, as a plugin's settings
+  // (.ext-overlay.half): their title
+  head: (key) => `<header class="nvm-title"><span>${esc(T(key))}</span><button type="button" class="nvm-x" data-sheetclose aria-label="${esc(T('tip.close'))}"><svg viewBox="0 0 24 24">${EXT_ICON_X}</svg></button></header>`,
+
   // the look of the time of day (vizClock.LOOK), opened by the gear beside its switch
   renderClock() {
     const o = vizClock.look();
@@ -10507,15 +10540,15 @@ const vizFullMenu = {
       return `<label class="nvm-range"><span>${esc(T(label))}</span><output>${show(o[k])}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${o[k]}" data-ck="${k}"></label>`;
     };
     const pc = (v) => `${v} %`;
-    const check = (k, label) => `<button type="button" role="menuitemcheckbox" aria-checked="${o[k]}" data-cc="${k}"><span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span><span>${esc(T(label))}</span></button>`;
+    const check = (k, label) => `<button type="button" role="menuitemcheckbox" aria-checked="${o[k]}" data-cc="${k}"><span>${esc(T(label))}</span>${this.tick}</button>`;
     this.box().innerHTML =
-      `<button type="button" role="menuitem" class="nvm-back" data-clockback><svg><use href="#i-chev"/></svg><span>${esc(T('ar.back'))}</span></button><div class="nvm-sep"></div>` +
+      this.head('full.clockSet') +
       `<div class="nvm-lab">${esc(T('full.clockColor'))}</div><div class="nvm-sw">${vizClock.COLORS.map((c) => `<button type="button" role="menuitemradio" aria-checked="${c === o.color}" aria-label="${c}" data-cv="${c}" style="--c:${c}"></button>`).join('')}<input type="color" value="${o.color}" data-ck="color" aria-label="${esc(T('full.clockColor'))}"></div>` +
       range('clear', 'full.clockClear', pc) + range('shadow', 'full.clockShadow', pc) + range('soft', 'full.clockSoft', pc) +
       `<div class="nvm-lab">${esc(T('full.clockFont'))}</div><div class="nvm-fonts">${Object.entries(vizClock.FONTS).map(([k, [name, family, px]]) => `<button type="button" role="menuitemradio" class="${px ? 'px' : ''}" aria-checked="${k === o.font}" title="${name}" aria-label="${name}" data-cf="${k}" style="font-family:${esc(family)} !important">12:45</button>`).join('')}</div>` +
       (vizClock.FONTS[o.font][2] ? '' : range('weight', 'full.clockWeight', String)) + range('size', 'full.clockSize', pc) +
       check('secs', 'full.clockSecs') + check('h12', 'full.clock12') +
-      `<div class="nvm-sep"></div><button type="button" role="menuitem" data-clockreset><span>${esc(T('ep.reset'))}</span></button>`;
+      `<button type="button" role="menuitem" data-clockreset><span>${esc(T('ep.reset'))}</span></button>`;
     vizClock.loadFonts.call(this.full.clock); // their samples
   },
 
@@ -10525,15 +10558,15 @@ const vizFullMenu = {
     const range = (key, label, [lo, hi, by], v, show) =>
       `<label class="nvm-range"><span>${esc(T(label))}</span><output>${esc(show)}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${v}" data-tool="${key}"></label>`;
     this.box().innerHTML =
-      `<button type="button" role="menuitem" class="nvm-back" data-toolsback><svg><use href="#i-chev"/></svg><span>${esc(T('ar.back'))}</span></button><div class="nvm-sep"></div>` +
+      this.head('full.tools') +
       range('vizToolsSec', 'full.toolsSec', vizTools.SECS, vizTools.secs(), this.toolShow('vizToolsSec', vizTools.secs())) +
-      `<button type="button" role="menuitemcheckbox" aria-checked="${keep}" data-toolskeep><span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span><span>${esc(T('full.toolsKeep'))}</span></button>` +
+      `<button type="button" role="menuitemcheckbox" aria-checked="${keep}" data-toolskeep><span>${esc(T('full.toolsKeep'))}</span>${this.tick}</button>` +
       (keep ? range('vizToolsClear', 'full.toolsClear', vizTools.CLEAR, vizTools.clear(), this.toolShow('vizToolsClear', vizTools.clear())) : '');
   },
   toolShow: (key, v) => (key === 'vizToolsSec' ? T('full.demoSec', { n: v }) : `${v} %`),
 
   render() {
-    this.box().classList.toggle('clock-look', this.page === 'clock');
+    this.box().classList.toggle('sheet', !!this.page);
     if (this.page === 'clock') return this.renderClock();
     if (this.page === 'tools') return this.renderTools();
     // a window of its own has no player bar for the classic look
@@ -10555,7 +10588,7 @@ const vizFullMenu = {
       item('modern', 'full.modern') + (own ? '' : item('classic', 'full.classic') + item('orbit', 'full.orbit')) + item('none', 'full.none') +
       plugs.map((p) => `<button type="button" role="menuitemradio" aria-checked="${cur === `ext:${p.id}`}" data-ov="ext:${esc(p.id)}"><span class="nvm-dot"></span><span>${esc(p.name)}</span></button>`).join('');
     // a plugin only for the full screen is a picture of its own: no clock goes over it (vizClock)
-    const clock = only ? '' : `<div class="nvm-sep"></div><div class="nvm-row"><button type="button" role="menuitemcheckbox" aria-checked="${!!state.settings.vizClock}" data-clock><span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span><span>${esc(T('full.clock'))}</span></button><button type="button" role="menuitem" class="nvm-gear" data-clockset title="${esc(T('full.clockSet'))}" aria-label="${esc(T('full.clockSet'))}"><svg><use href="#i-gear"/></svg></button></div>`;
+    const clock = only ? '' : `<div class="nvm-sep"></div><div class="nvm-row"><button type="button" role="menuitem" class="nvm-gear" data-clockset title="${esc(T('full.clockSet'))}" aria-label="${esc(T('full.clockSet'))}"><svg class="nvm-ico"><use href="#i-gear"/></svg></button><button type="button" role="menuitemcheckbox" aria-checked="${!!state.settings.vizClock}" data-clock><span>${esc(T('full.clock'))}</span>${this.tick}</button></div>`;
     const tools = `<div class="nvm-sep"></div><button type="button" role="menuitem" data-tools><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.tools'))}</span></button>`;
     // the demo mode is the visualization's: under its settings, last
     const auto = only ? '' : `${id ? '' : '<div class="nvm-sep"></div>'}<div class="nvm-head">${esc(T('full.demo'))}</div>` +
@@ -10590,10 +10623,9 @@ const vizFullMenu = {
     const m = this.box();
     const r = this.btn.getBoundingClientRect();
     m.style.left = '';
-    // on a phone held upright the clock's look comes at the bottom, so the clock is seen over it
-    if (this.page === 'clock' && this.full.win.innerWidth < 640 && this.full.win.innerHeight > this.full.win.innerWidth) {
-      const c = this.full.clock.el().getBoundingClientRect();
-      Object.assign(m.style, { left: 'auto', right: `${(this.full.win.innerWidth - m.offsetWidth) / 2}px`, top: 'auto', bottom: '10px', maxHeight: `${Math.max(200, this.full.win.innerHeight - Math.max(c.bottom, r.bottom) - 26)}px` });
+    this.full.clock.place(); // in the half a sheet leaves, or back in the middle
+    if (this.page) {
+      Object.assign(m.style, { right: '', top: '', bottom: '', maxHeight: '' }); // styles.css: .sheet
       return;
     }
     m.style.right = `${Math.max(8, this.full.win.innerWidth - r.right)}px`;
@@ -10612,6 +10644,7 @@ const vizFullMenu = {
     if (!this.open) return;
     this.open = false;
     this.box().classList.add('hidden');
+    this.full.clock.place();
     if (this.btn) this.btn.setAttribute('aria-expanded', 'false');
     for (const p of this.full.doc.querySelectorAll('.menu-open')) if (!p.matches('.now-viz') || !nowViz.open) p.classList.remove('menu-open');
     if (this.full.el) vizTools.poke(this.full.el);
@@ -10663,19 +10696,14 @@ const vizFullMenu = {
       if (e.target.closest('[data-clockset]')) {
         this.page = 'clock';
         if (!state.settings.vizClock) setSetting('vizClock', true); // to see what changes
-        return again('[data-clockback]');
+        m.scrollTop = 0;
+        return again('[data-sheetclose]');
       }
-      if (e.target.closest('[data-clockback]')) {
-        this.page = '';
-        return again('[data-clockset]');
-      }
+      if (e.target.closest('[data-sheetclose]')) return this.close();
       if (e.target.closest('[data-tools]')) {
         this.page = 'tools';
-        return again('[data-toolsback]');
-      }
-      if (e.target.closest('[data-toolsback]')) {
-        this.page = '';
-        return again('[data-tools]');
+        m.scrollTop = 0;
+        return again('[data-sheetclose]');
       }
       if (e.target.closest('[data-toolskeep]')) {
         setSetting('vizToolsKeep', !state.settings.vizToolsKeep);
@@ -16598,6 +16626,7 @@ function bindEvents() {
   on('pause', () => (callPause.pauseAt = Date.now()));
   on('playing', () => {
     setLoading(false);
+    skipping = null;
     streamPlaying();
     vizAttach();
     if (state.view === 'pattern') patternView.show(); // live analysis of ordinary audio

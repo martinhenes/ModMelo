@@ -256,6 +256,13 @@
   // The demo mode of the full screen (vizDemo in renderer.js): the plugin's variants are the
   // options of its field "variant" (or "preset"); one is shown without being saved. Returns how
   // many there are
+  // What an option changes besides itself. The lower resolution is about the device, not the look:
+  // a variant or a preset leaves it as it is
+  const applied = (f, v) => {
+    const patch = f.apply ? Object.assign({}, f.apply(v)) : {};
+    if (f.key !== 'loRes') delete patch.loRes;
+    return patch;
+  };
   const variantField = () => Array.isArray(def.settings) && def.settings.find((x) => x.type === 'select' && (x.key === 'variant' || x.key === 'preset'));
   let told;
   // the name of the variant shown, without the number of its place in the list ("1 · ")
@@ -274,7 +281,7 @@
       const cur = settings[f.key];
       const from = pick === 'next' ? [all[(all.indexOf(cur) + 1) % all.length]] : pick === 'other' ? all.filter((v) => v !== cur) : all;
       const v = from[Math.floor(Math.random() * from.length)];
-      settings = Object.assign({}, settings, f.apply ? f.apply(v) : null, { [f.key]: v });
+      settings = Object.assign({}, settings, applied(f, v), { [f.key]: v });
     }
     post('demo', { n: all.length, value: f ? settings[f.key] : null });
     return all.length;
@@ -341,8 +348,9 @@
       row.appendChild(lab);
       let input;
       let out = null;
+      const steps = [];
       const set = (v) => {
-        const patch = f.apply ? Object.assign({}, f.apply(v)) : {};
+        const patch = applied(f, v);
         if (f.key && !(f.key in patch)) patch[f.key] = v;
         host.set(patch);
       };
@@ -358,6 +366,24 @@
           const o = (f.options || []).find((x) => String(x.value) === input.value);
           set(o ? o.value : input.value);
         };
+        // arrows beside it: the option before and after, seen at once without opening the list
+        for (const d of [-1, 1]) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mm-step';
+          b.setAttribute('aria-label', `${txt(f.label)} ${d < 0 ? '−' : '+'}`);
+          b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
+          b.onclick = () => {
+            // "own settings" are no variant to look at, as in the demo mode
+            const all = (f.options || []).map((o) => o.value).filter((v) => v !== 'custom' || (f.key !== 'variant' && f.key !== 'preset'));
+            const at = all.findIndex((v) => String(v) === input.value);
+            if (!all.length) return;
+            const v = all[at < 0 ? (d < 0 ? all.length - 1 : 0) : (at + d + all.length) % all.length];
+            input.value = String(v);
+            set(v);
+          };
+          steps.push(b);
+        }
       } else if (f.type === 'toggle') {
         input = document.createElement('input');
         input.type = 'checkbox';
@@ -384,6 +410,7 @@
         wrap.className = 'mm-ctl';
         wrap.appendChild(input);
         if (out) wrap.appendChild(out);
+        for (const b of steps) wrap.appendChild(b);
         row.appendChild(wrap);
       }
       el.appendChild(row);
