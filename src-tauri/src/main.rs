@@ -7,6 +7,7 @@
 // see src/tauri/tauri-api.js.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod datadir;
 mod sandbox;
 mod update;
 mod vsthost;
@@ -684,7 +685,7 @@ fn set_window_buttons(window: tauri::WebviewWindow, visible: bool) {
 // MODMELO_USER_DIR=<folder> keeps a test run away from the real playlists and settings
 #[tauri::command]
 fn user_dir_override() -> Option<String> {
-    std::env::var("MODMELO_USER_DIR").ok().filter(|s| !s.is_empty())
+    datadir::user_dir().map(|d| d.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -1082,7 +1083,13 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
     };
     let handle = app.handle().clone();
     let count = std::sync::atomic::AtomicUsize::new(0);
-    let win = tauri::WebviewWindowBuilder::from_config(app, &config)?
+    let mut win = tauri::WebviewWindowBuilder::from_config(app, &config)?;
+    // a data folder of the user's choice has the webview's storage too (datadir.rs)
+    let web = datadir::place().and_then(|p| p.web.clone());
+    if let Some(d) = &web {
+        win = win.data_directory(d.clone());
+    }
+    let win = win
         // The Visualizer's Source: a microphone or another audio input, asked for by the page
         // only when the user chooses it (the system asks once more: Info.plist on macOS, the
         // privacy settings on Windows)
@@ -1110,6 +1117,10 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
             .on_document_title_changed(|w, title| {
                 let _ = w.set_title(&title);
             });
+            let built = match &web {
+                Some(d) => built.data_directory(d.clone()), // as the window that opens it
+                None => built,
+            };
             // the player's kind of title bar: the system's buttons over the page, which draws
             // a bar of its own (title, pin) and moves the window by it (drag_view)
             #[cfg(target_os = "macos")]
@@ -1171,7 +1182,7 @@ fn main() {
     // One running copy; a second start focuses it. A test run with its own data folder
     // (MODMELO_USER_DIR) may run next to the installed app. In the sandbox (Mac App Store)
     // the plugin's socket in /tmp is out of reach, and macOS keeps a single copy by itself.
-    if std::env::var_os("MODMELO_USER_DIR").is_none() && !sandbox::sandboxed() {
+    if std::env::var_os("MODMELO_USER_DIR").is_none() && datadir::test_home().is_none() && !sandbox::sandboxed() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -1215,10 +1226,7 @@ fn main() {
             // (~/.config/ModMelo has a ".config"), so that folder is allowed by its exact path.
             {
                 use tauri_plugin_fs::FsExt;
-                let dir = std::env::var("MODMELO_USER_DIR")
-                    .ok()
-                    .filter(|s| !s.is_empty())
-                    .map(PathBuf::from)
+                let dir = datadir::user_dir()
                     .or_else(|| _app.path().config_dir().ok().map(|d| d.join("ModMelo")));
                 if let Some(d) = dir {
                     let _ = _app.fs_scope().allow_directory(&d, true);
@@ -1286,6 +1294,9 @@ fn main() {
             cancel_download,
             test_log,
             user_dir_override,
+            datadir::data_folder,
+            datadir::data_folder_check,
+            datadir::data_folder_set,
             vsthost::vst_host,
             vsthost::vst_stop,
             vsthost::vst_pick,

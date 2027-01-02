@@ -60,6 +60,19 @@ async function readJson(file) {
   }
 }
 
+// The state keeps the folder it was saved in: with the data moved elsewhere (datadir.rs), or on a
+// USB stick that got another letter, the paths of the songs in it (the archive cache) move along
+function movedPaths(s, from, to) {
+  const was = from + SEP;
+  const walk = (v) => {
+    if (typeof v === 'string') return v.startsWith(was) ? to + SEP + v.slice(was.length) : v;
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [walk(k), walk(x)]));
+    return v;
+  };
+  return walk(s);
+}
+
 async function writeJson(file, data) {
   const dir = await userDir();
   await mkdir(dir, { recursive: true }).catch(() => {});
@@ -634,6 +647,7 @@ const STR = {
   'dlg.importData': 'The data folder of ModMelo from the website',
   'dlg.allowFolder': 'Allow ModMelo to read this folder',
   'dlg.syncFolder': 'Folder to sync with',
+  'dlg.dataFolder': 'Folder for the data of ModMelo',
   'dlg.addFiles': 'Add tracks',
   'dlg.addFolder': 'Add a music folder',
   'dlg.exportFolder': 'Choose where to save the tracks',
@@ -1335,10 +1349,14 @@ window.api = {
     await rename(`${f}.part`, f);
     return true;
   },
-  loadState: () => readJson('state.json'),
+  loadState: async () => {
+    const s = await readJson('state.json');
+    const dir = await userDir();
+    return s && typeof s.dataDir === 'string' && s.dataDir && s.dataDir !== dir ? movedPaths(s, s.dataDir, dir) : s;
+  },
   saveState: async (s) => {
     try {
-      await writeJson('state.json', s);
+      await writeJson('state.json', { ...s, dataDir: await userDir() });
       return true;
     } catch {
       return false;
@@ -1363,6 +1381,13 @@ window.api = {
       }
     },
     apply: () => invoke('update_apply')
+  },
+  // Windows: the folder of all the data (src-tauri/src/datadir.rs); get: null elsewhere
+  dataFolder: {
+    get: () => invoke('data_folder').catch(() => null),
+    pick: () => openDialog({ title: STR['dlg.dataFolder'], directory: true, multiple: false }),
+    check: (dir) => invoke('data_folder_check', { dir }),
+    set: (dir) => invoke('data_folder_set', { dir }) // the app starts again; false: nothing to change
   },
   appInfo: async () => ({ version: VERSION, electron: '', chrome: '', platform: PLATFORM, arch: '', userData: await userDir() }),
   companions,
@@ -1428,6 +1453,7 @@ window.api = {
   // archive search indexes and the Google account come along. The page reloads after it.
   importOldDataCommit: async (dir, state) => {
     const target = await userDir();
+    delete state.dataDir; // that folder's
     await writeJson('state.json', state);
     try {
       await writeFile(join(target, G_ACCOUNT), await readBytes(join(dir, G_ACCOUNT)));

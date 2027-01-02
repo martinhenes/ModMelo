@@ -681,6 +681,15 @@
               <div><div class="set-label"><span data-i18n="set.importData">Data from the website version</span></div><div class="set-hint"><span data-i18n="set.importDataHint">Playlists, settings, statistics and favourites of ModMelo installed from sampl.cz. You pick its data folder; the data here is replaced.</span></div></div>
               <button class="btn" type="button" id="btnImportData"><span data-i18n="set.importBtn">Import…</span></button>
             </div>
+            <!-- Windows: where the data are (dataFolder in renderer.js) -->
+            <div class="set-row hidden" id="dataRow">
+              <div><div class="set-label"><span data-i18n="set.data">Data folder</span></div><div class="set-hint"><span data-i18n="set.dataHint">Playlists, settings, plugins and downloaded songs. ModMelo moves them and starts again.</span><br><span id="dataDir" style="overflow-wrap:anywhere"></span></div></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">
+                <button class="btn hidden" type="button" id="btnDataDefault"><span data-i18n="set.dataDefault">Default</span></button>
+                <button class="btn hidden" type="button" id="btnDataBeside"><span data-i18n="set.dataBeside">Beside the program</span></button>
+                <button class="btn" type="button" id="btnDataPick"><span data-i18n="set.dataPick">Change…</span></button>
+              </div>
+            </div>
             <div class="set-row">
               <div><div class="set-label"><span data-i18n="set.fade">Smooth pause</span></div><div class="set-hint"><span data-i18n="set.fadeHint">Short fade-out and fade-in when pausing and playing</span></div></div>
               <label class="switch"><input type="checkbox" id="setFade" /><span></span></label>

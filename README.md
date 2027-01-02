@@ -183,6 +183,9 @@ build/icon.png       app icon
 The app state is stored in `state.json` in the app's user folder
 (macOS `~/Library/Application Support/ModMelo`, Windows `%APPDATA%\ModMelo`, Linux `~/.config/ModMelo`),
 the same place as in the earlier Electron versions, so playlists and settings carry over.
+On Windows the folder can be changed in Settings → General → Data folder, for the portable version also to
+one beside the program (`src-tauri/src/datadir.rs`); the webview's storage
+(`%LOCALAPPDATA%\cz.sampl.modmelo`) goes there too.
 
 ### How the analyzer works
 

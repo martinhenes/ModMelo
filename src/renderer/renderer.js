@@ -4939,6 +4939,52 @@ const accessDlg = {
   }
 };
 
+// Windows: Settings → Data folder (src-tauri/src/datadir.rs): the default one, one beside the
+// portable program or any other
+const dataFolder = {
+  busy: false,
+
+  async init() {
+    if (!api.dataFolder) return;
+    const d = await api.dataFolder.get();
+    if (!d) return;
+    $('#dataRow').classList.remove('hidden');
+    $('#dataDir').textContent = d.dir;
+    $('#btnDataDefault').classList.toggle('hidden', !d.custom && !d.missing);
+    $('#btnDataBeside').classList.toggle('hidden', !d.beside);
+    $('#btnDataDefault').addEventListener('click', () => this.change(null));
+    $('#btnDataBeside').addEventListener('click', () => this.change(d.beside));
+    $('#btnDataPick').addEventListener('click', async () => {
+      const dir = await api.dataFolder.pick();
+      if (typeof dir === 'string' && dir) this.change(dir);
+    });
+    if (d.missing) toast(T('data.missing', { dir: d.missing }), 'error');
+  },
+
+  async change(dir) {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const to = await api.dataFolder.check(dir);
+      if (!to || !(await ask(T(to.has ? 'data.use' : 'data.move', { dir: to.dir })))) return;
+      // all saved first; then nothing is written to the old place any more
+      clearTimeout(saveTimer);
+      await api.saveState(stateSnapshot());
+      saveBlocked = true;
+      toast(T('data.moving'));
+      if (await api.dataFolder.set(dir === null ? null : to.dir)) return; // it starts again
+      $('#btnDataDefault').classList.add('hidden');
+    } catch (err) {
+      const why = String((err && err.message) || err);
+      toast(why === 'inside' || why === 'busy' ? T('data.other') : T('data.fail', { err: why }), 'error');
+    } finally {
+      this.busy = false;
+    }
+    saveBlocked = false;
+    scheduleSave();
+  }
+};
+
 // Mac App Store build: Settings → import of the data of the version from the website
 async function importOldData() {
   const res = await api.importOldData();
@@ -16453,7 +16499,7 @@ function fillLanguageSelect() {
   sel.value = I18N.lang;
 }
 
-const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'dlg.syncFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
+const MAIN_STRING_KEYS = ['dlg.addFiles', 'dlg.addFolder', 'dlg.exportFolder', 'dlg.importData', 'dlg.allowFolder', 'dlg.syncFolder', 'dlg.dataFolder', 'flt.all', 'flt.modules', 'flt.chip', 'flt.cd', 'flt.any', 'cue.track'];
 
 // Re-render everything that was built from translated strings
 function applyLanguage() {
@@ -16625,6 +16671,7 @@ function bindEvents() {
     $('#importRow').classList.remove('hidden');
     $('#btnImportData').addEventListener('click', importOldData);
   }
+  dataFolder.init();
 
   const vol = $('#volumeBar');
   vol.addEventListener('input', () => setVolume(vol.value / 100));
