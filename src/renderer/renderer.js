@@ -10180,8 +10180,8 @@ const vizClock = {
 // A click on a full-screen visualization, whatever draws it and whichever look goes over it: on its
 // left third the song before, in the middle play or pause, on its right third the next song. Thin
 // signs in the three parts show with the panel's buttons (vizTools): the middle one what a click
-// does now, play, pause, or stop for a radio. Orbit has buttons of its own, there are no signs
-// then. A click waits a moment, as a double one ends the full screen; one that only closes a menu
+// does now, play, pause, or stop for a radio. Orbit has buttons of its own: no signs there, and a
+// click beside its buttons does nothing. A click waits a moment, as a double one ends the full screen; one that only closes a menu
 // does nothing more. A finger has no hover to show the signs first: its tap only shows them, and
 // one while they show does it. Not over a plugin made only for the full screen, it has its own controls.
 const vizZones = {
@@ -10219,11 +10219,13 @@ const vizZones = {
     }
     const now = this.now();
     if (el.dataset.now !== now) el.dataset.now = now;
-    const [top, bottom] = this.full.clock.room();
-    const { innerWidth: W, innerHeight: H } = this.full.win;
+    // in the middle, as the clock they take the place of
+    const [W, H] = this.full.clock.area();
+    const [top, low] = this.full.clock.room();
+    const bottom = Math.min(low, H - 14);
     const h = Math.max(0, Math.min(bottom - top, H * 0.22, W * 0.2));
     el.style.setProperty('--h', `${h}px`);
-    el.style.setProperty('--y', `${Math.max(top, Math.min(bottom - h, H * 0.36 - h / 2))}px`);
+    el.style.setProperty('--y', `${Math.max(top, Math.min(bottom - h, H / 2 - h / 2))}px`);
   },
 
   // x: in the window's pixels
@@ -10246,6 +10248,7 @@ const vizZones = {
     const second = Math.hypot(x - this.last.x, y - this.last.y) < 25 && now - this.at < VIZ_DBL;
     this.at = second ? 0 : now;
     this.last = { x, y };
+    if (orbit.on && this.full === vizFull) return vizTools.poke(panel);
     if (second) { // a double click: the full screen ends
       clearTimeout(this.t);
       this.todo = null;
