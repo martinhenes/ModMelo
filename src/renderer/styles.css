@@ -733,6 +733,13 @@ body.has-winbar #btnStrip, body.has-winbar #btnStripMini, body.has-winbar #btnMi
 .vi-line i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p, 0%); border-radius: 2px; background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .55); }
 .vi-line i::after { content: ''; position: absolute; right: -4px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .8); }
 .viz-info.live .vi-line i, .viz-info.live .vi-cur { visibility: hidden; }
+/* pressed or dragged it seeks (vizInfo.bind): easy to hit, as high as a finger */
+.viz-info:not(.live) .vi-line { pointer-events: auto; cursor: pointer; touch-action: none; }
+.vi-line::before { content: ''; position: absolute; inset: -20px -7px; }
+.vi-line i { pointer-events: none; }
+.vi-line i::after { transition: transform .15s; }
+.vi-line.held i::after { transform: scale(2); }
+@media (hover: hover) { .vi-line:hover i::after { transform: scale(1.6); } .vi-line.held i::after { transform: scale(2); } }
 /* the time of day over any of them (vizClock in renderer.js, which sets its place): see-through
    white digits with a dark glow around them (the filter in index.html), so they stand out on a
    light picture as on a dark one */

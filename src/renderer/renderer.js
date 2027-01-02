@@ -9974,8 +9974,56 @@ const vizInfo = {
     t.classList.toggle('marquee', over > 0);
   },
 
+  get full() {
+    return vizFull;
+  },
+  drag: null, // the line held: { id: the pointer, song, p: where, 0–1 }
+
+  // The line pressed or dragged: the time there shows, the song goes there when it is let go.
+  // #vizInfo lets clicks through to the visualization, only the line takes them (styles.css)
+  bind() {
+    const line = this.el().querySelector('.vi-line');
+    const length = () => (isLive() || !(media.duration > 0) ? 0 : media.duration);
+    const at = (e) => {
+      const r = line.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
+    };
+    const show = () => {
+      vizTools.poke(this.full.el); // the buttons stay meanwhile
+      this.paintTime(this.drag.p * length(), length(), false);
+    };
+    const end = (go) => (e) => {
+      const d = this.drag;
+      if (!d || e.pointerId !== d.id) return;
+      this.drag = null;
+      line.classList.remove('held');
+      // not in another song that began meanwhile
+      if (go && length() && d.song === state.currentId) media.currentTime = d.p * length();
+      updateTime();
+    };
+    line.addEventListener('pointerdown', (e) => {
+      if (this.drag || e.button || !length()) return;
+      e.preventDefault();
+      line.setPointerCapture(e.pointerId);
+      line.classList.add('held');
+      this.drag = { id: e.pointerId, song: state.currentId, p: at(e) };
+      show();
+    });
+    line.addEventListener('pointermove', (e) => {
+      if (!this.drag) return vizTools.poke(this.full.el);
+      if (e.pointerId !== this.drag.id) return;
+      this.drag.p = at(e);
+      show();
+    });
+    line.addEventListener('pointerup', end(true));
+    line.addEventListener('pointercancel', end(false));
+  },
+
   time(cur, dur, live) {
-    if (!this.on) return;
+    if (this.on && !this.drag) this.paintTime(cur, dur, live);
+  },
+
+  paintTime(cur, dur, live) {
     const el = this.el();
     setText(el.querySelector('.vi-cur'), fmtTime(cur));
     setText(el.querySelector('.vi-dur'), live ? T('time.live') : fmtTime(dur));
@@ -10947,7 +10995,7 @@ function vizWin(o) {
     }
   };
   const mine = (proto, more) => Object.assign(Object.create(proto, { full: { value: f } }), more);
-  f.info = mine(vizInfo, { on: false, ro: null, el: () => doc.querySelector('#vizInfo') });
+  f.info = mine(vizInfo, { on: false, ro: null, drag: null, el: () => doc.querySelector('#vizInfo') });
   f.clock = mine(vizClock, { on: false, t: 0, ro: null, pixels: false, el: () => doc.querySelector('#vizClock'), below: () => (f.info.on ? '#vizInfo .vi-row' : '') });
   f.zones = mine(vizZones, { t: 0, at: 0, last: { x: 0, y: 0 }, todo: null, closing: false, blind: false, down: null });
   f.demo = mine(vizDemo, { tag: `w${++vizWinN}-`, t: 0, gen: 0, cover: false, page: null, next: null, none: new Set(), bag: [], types: {}, changed: null });
@@ -10983,6 +11031,7 @@ function vizWin(o) {
   }
   f.menu.bind();
   f.zones.bind();
+  f.info.bind();
   const poke = () => f.el && vizTools.poke(panel);
   for (const type of ['pointermove', 'pointerdown', 'focusin']) panel.addEventListener(type, poke);
   doc.addEventListener('pointerdown', (e) => {
@@ -16893,6 +16942,7 @@ function bindEvents() {
   miniViz.bind();
   vizFullMenu.bind();
   vizZones.bind();
+  vizInfo.bind();
   extPlugins.bind();
   bindPlugTabs();
   vizClicks($('#specCanvas'), () => stepVisType('spec', 1));
