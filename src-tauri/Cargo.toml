@@ -27,6 +27,7 @@ vst3 = "0.3"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 libloading = "0.9"
 tauri-plugin-updater = "2"
+semver = "1"
 
 [profile.release]
 codegen-units = 1

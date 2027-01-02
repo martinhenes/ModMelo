@@ -15,6 +15,7 @@ import createArchives from '../archives/index.js';
 import createServices from '../services/index.js';
 import { unpackMusic, playableName } from '../archives/unpack.js';
 import { merge as syncMerge, same as syncSame } from '../shared/sync-merge.js';
+import { newerVersion } from '../shared/version.js';
 
 const Sampl = registerPlugin('Sampl');
 const IOS = Capacitor.getPlatform() === 'ios';
@@ -75,13 +76,6 @@ async function httpGet(url, responseType) {
 const UPDATE_MANIFEST = /^http:\/\/127\.0\.0\.1:\d+\//.test(localStorage.getItem('modmelo.updateUrl') || '')
   ? localStorage.getItem('modmelo.updateUrl')
   : 'https://sampl.cz/modmelo/downloads/latest.json';
-const versionParts = (v) => String(v || '').replace(/^v/, '').split(/[.+-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0);
-const newerThan = (a, b) => {
-  const x = versionParts(a);
-  const y = versionParts(b);
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-  return false;
-};
 let updateRelease = null;
 const androidUpdate = {
   // the Google Play build updates from the store (SamplPlugin.info: store)
@@ -91,7 +85,7 @@ const androidUpdate = {
     let m = await httpGet(`${UPDATE_MANIFEST}?t=${Date.now()}`, 'json');
     if (typeof m === 'string') m = JSON.parse(m);
     const mine = (await Sampl.info().catch(() => ({}))).version || '';
-    if (!m || !m.android || !m.android.url || !newerThan(m.version, mine)) return null;
+    if (!m || !m.android || !m.android.url || !newerVersion(m.version, mine)) return null;
     updateRelease = m;
     return { version: m.version, notes: m.notes || '', date: m.pub_date || '' };
   },

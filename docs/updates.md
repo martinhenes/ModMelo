@@ -47,6 +47,13 @@ signs the packages (`*.sig`) and writes `latest.json` with the notes from the ve
 Upload the packages and .sig files with the others, **latest.json last** (only once every file it names is
 on the server), and the web player with its version.json.
 
+## Release candidates
+
+Testers get `X.Y.Z-rc.1`, `-rc.2` … before every release. All builds order versions as semver does
+(src/shared/version.js, `newer` in src-tauri/src/update.rs), so a release candidate is offered the final
+X.Y.Z. On Android the versionCode must go up with every candidate and once more for the final release:
+Android refuses the same number. A candidate never goes into the public latest.json.
+
 ## Testing
 
 A debug build ignores updates unless `MODMELO_UPDATE_URL` points at a manifest (http is allowed there):

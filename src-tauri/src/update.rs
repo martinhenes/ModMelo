@@ -95,8 +95,11 @@ fn updater<R: Runtime>(app: &AppHandle<R>, restart: bool) -> Result<tauri_plugin
         .map_err(|e| e.to_string())
 }
 
-fn numbers(v: &str) -> Vec<u64> {
-    v.trim_start_matches('v').split(['.', '-', '+']).take(3).map(|p| p.parse().unwrap_or(0)).collect()
+/// Whether version `a` is newer than `b`; a release candidate (1.9.3-rc.1) is older than its
+/// final release, as in the updater plugin.
+fn newer(a: &str, b: &str) -> bool {
+    let parse = |v: &str| semver::Version::parse(v.trim_start_matches('v')).ok();
+    matches!((parse(a), parse(b)), (Some(a), Some(b)) if a > b)
 }
 
 fn info_of(update: &Update) -> Info {
@@ -131,7 +134,7 @@ pub async fn update_check<R: Runtime>(app: AppHandle<R>) -> Result<Option<Info>,
                 .map_err(|e| e.to_string())?;
             let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
             let version = v["version"].as_str().unwrap_or("").to_string();
-            if numbers(&version) <= numbers(env!("CARGO_PKG_VERSION")) {
+            if !newer(&version, env!("CARGO_PKG_VERSION")) {
                 return Ok(None);
             }
             Ok(Some(Info {
@@ -220,5 +223,22 @@ pub fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     let found = updater(app, false).ok().and_then(|u| tauri::async_runtime::block_on(u.check()).ok().flatten());
     if let Some(u) = found.filter(|u| u.version == r.update.version) {
         let _ = u.install(&r.bytes);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newer;
+
+    #[test]
+    fn release_candidates_are_older_than_the_release() {
+        assert!(newer("1.9.3", "1.9.3-rc.1"));
+        assert!(newer("1.9.3-rc.10", "1.9.3-rc.2"));
+        assert!(newer("1.9.3-rc.1", "1.9.2"));
+        assert!(newer("1.9.10", "1.9.9"));
+        assert!(!newer("1.9.3-rc.1", "1.9.3"));
+        assert!(!newer("1.9.3", "1.9.3"));
+        assert!(!newer("1.9.2", "1.9.3-rc.1"));
+        assert!(!newer("", "1.9.3"));
     }
 }

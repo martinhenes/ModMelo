@@ -11,6 +11,7 @@
 import { parseBuffer, selectCover } from 'music-metadata';
 import formats from '../shared/formats.js';
 import { allTags } from '../shared/tags.js';
+import { newerVersion } from '../shared/version.js';
 import createRegistry from '../radio/index.js';
 import { createWebIndexStore } from '../mobile/indexstore-web.js';
 import createArchives from '../archives/index.js';
@@ -492,11 +493,7 @@ window.api = {
       const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!r.ok) return null;
       const { version } = await r.json();
-      const parts = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
-      const [a, b] = [parts(version), parts(VERSION)];
-      let newer = false;
-      for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) { newer = (a[i] || 0) > (b[i] || 0); break; }
-      if (!newer || sessionStorage.getItem('modmelo.reloadedFor') === version) return null;
+      if (!newerVersion(version, VERSION) || sessionStorage.getItem('modmelo.reloadedFor') === version) return null;
       return { version, notes: '', date: '' };
     },
     download: async () => 'ready',
