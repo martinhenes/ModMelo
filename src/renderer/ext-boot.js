@@ -193,6 +193,9 @@
     moved = now;
     post('activity', { x: e.clientX / Math.max(1, window.innerWidth) });
   };
+  // What is open in the player closes. Before the activity, which shows the controls: a finger's tap
+  // does something only if they showed already
+  window.addEventListener('pointerdown', (e) => post('press', { touch: e.pointerType === 'touch' }), true);
   window.addEventListener('pointermove', activity, true);
   window.addEventListener('pointerdown', activity, true);
   // A double click into a visualization is the button of the full screen: the player's own full
@@ -204,7 +207,6 @@
     e.preventDefault();
     post('full');
   }, true);
-  window.addEventListener('pointerdown', () => post('press'), true); // what is open in the player closes
   // A single click into a visualization, for the player: over the full screen its left part is the
   // last song, the middle play and pause, the right part the next song. Not one on a control of the
   // plugin's own, one the plugin took itself (preventDefault) or the end of a drag

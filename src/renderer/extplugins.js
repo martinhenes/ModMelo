@@ -1661,7 +1661,7 @@ const extPlugins = {
     }
     // a click into the page, which the player does not see: as one on its iframe, so what closes
     // with a click elsewhere (menus, a plugin's settings over the full screen) closes
-    else if (d.type === 'press' && p.el) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    else if (d.type === 'press' && p.el) p.frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, pointerType: d.touch ? 'touch' : 'mouse' }));
     // a double click into a visualization: as its button of the full screen
     else if (d.type === 'full' && p.mode === 'view' && p.el && p.el.querySelector('.viz-full-btn')) vizFullOf(p.el).toggle(p.el);
     // a single click into a full-screen one: the song before, play or pause, the next (vizZones)

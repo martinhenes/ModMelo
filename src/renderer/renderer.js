@@ -9505,6 +9505,7 @@ function vizDblClick(doc, toggle) {
 // says when the mouse moves over it (extPlugins: 'activity'), as its events stay in its iframe
 const vizTools = {
   IDLE: 1000,
+  IDLE_TOUCH: 3000, // in full screen after a finger's tap: time to tap one of the signs (vizZones)
   finger: false, // the last touch of the screen was a finger's
 
   poke(panel) {
@@ -9531,7 +9532,7 @@ const vizTools = {
         panel.classList.add('cursor-idle');
         this.cursor(panel, true);
       }
-    }, this.IDLE);
+    }, this.finger && panel.classList.contains('viz-full') ? this.IDLE_TOUCH : this.IDLE);
   },
 
   // the pointer over a plugin's page: only that page can hide it
@@ -10088,7 +10089,8 @@ const vizClock = {
 // signs in the three parts show with the panel's buttons (vizTools): the middle one what a click
 // does now, play, pause, or stop for a radio. Orbit has buttons of its own, there are no signs
 // then. A click waits a moment, as a double one ends the full screen; one that only closes a menu
-// does nothing more. Not over a plugin made only for the full screen, it has its own controls.
+// does nothing more. A finger has no hover to show the signs first: its tap only shows them, and
+// one while they show does it. Not over a plugin made only for the full screen, it has its own controls.
 const vizZones = {
   get full() {
     return vizFull;
@@ -10098,6 +10100,7 @@ const vizZones = {
   last: { x: 0, y: 0 }, // and where
   todo: null, // what it does, once no second one came
   closing: false, // the press closes something open
+  blind: false, // a finger's press while the signs were hidden: it only shows them
   down: null,
 
   now() {
@@ -10156,6 +10159,10 @@ const vizZones = {
       return;
     }
     this.run(); // one still waiting is not lost with the next one
+    if (this.blind) {
+      vizTools.poke(panel);
+      return;
+    }
     // seen at once, before the wait for a second click is over
     const el = panel.querySelector(':scope > .viz-zones');
     if (el && el.children[part].animate) el.children[part].animate([{ backgroundColor: 'rgba(255, 255, 255, .22)' }, { backgroundColor: 'rgba(255, 255, 255, 0)' }], 450);
@@ -10183,6 +10190,9 @@ const vizZones = {
     // before what is open closes with this press (capture)
     doc.addEventListener('pointerdown', (e) => {
       this.down = { x: e.clientX, y: e.clientY };
+      // and before the press shows the signs (vizTools)
+      const signs = this.full.el && this.full.el.querySelector(':scope > .viz-zones');
+      this.blind = e.pointerType === 'touch' && !!signs && signs.classList.contains('idle');
       this.closing = this.full.menu.open || Object.values(extPlugins.wins).some((p) => p.mode === 'settings' && (this.full === vizFull || p.full === this.full)) || !!doc.querySelector('.ctx-menu:not(.hidden), .engine-pop:not(.hidden), .pal-pop:not(.hidden)');
     }, true);
     doc.addEventListener('click', (e) => {
@@ -10807,7 +10817,7 @@ function vizWin(o) {
   const mine = (proto, more) => Object.assign(Object.create(proto, { full: { value: f } }), more);
   f.info = mine(vizInfo, { on: false, ro: null, el: () => doc.querySelector('#vizInfo') });
   f.clock = mine(vizClock, { on: false, t: 0, ro: null, pixels: false, el: () => doc.querySelector('#vizClock'), below: () => (f.info.on ? '#vizInfo .vi-row' : '') });
-  f.zones = mine(vizZones, { t: 0, at: 0, last: { x: 0, y: 0 }, todo: null, closing: false, down: null });
+  f.zones = mine(vizZones, { t: 0, at: 0, last: { x: 0, y: 0 }, todo: null, closing: false, blind: false, down: null });
   f.demo = mine(vizDemo, { tag: `w${++vizWinN}-`, t: 0, gen: 0, cover: false, page: null, next: null, none: new Set(), bag: [], types: {}, changed: null });
   f.menu = mine(vizFullMenu, { open: false, page: '', btn: null, box: () => doc.querySelector('#vizFullMenu') });
 

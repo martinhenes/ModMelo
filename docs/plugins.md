@@ -265,7 +265,8 @@ visualization. The fonts are in `src/renderer/fonts`, unchanged, with their lice
 
 A click into a full-screen visualizer is a control of the player: on the left third of the screen the
 song before, in the middle play or pause, on the right third the next one (`vizZones`; the runtime
-posts `click`). Left to the plugin: a click on a button, an input, a link or a label, one whose
+posts `click`). On a touch screen the first tap only shows the three signs; a tap while they show is the
+control. Left to the plugin: a click on a button, an input, a link or a label, one whose
 handler called `preventDefault()`, and the end of a drag. A visualizer with `"layout": "fullscreen"`
 has its own controls and gets none of this.
 
