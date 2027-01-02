@@ -989,6 +989,7 @@ I18N.add('es', {
   'eng.tfmx': "Hippel, Future Composer y TFMX de Hülsbeck con mezclador Paula",
   'eng.pt3': "Reproductor de Pro Tracker 3 con el emulador AY/YM Ayumi",
   'eng.ayreg': "Volcados de registros AY de ZX Spectrum (PSG, VTX) y el FXM de Fuxoft en el emulador Ayumi",
+  'eng.zxtune': "Módulos de trackers de ZX Spectrum (Pro Tracker 1 y 2, Sound Tracker, ASC Sound Master, SQ Tracker y otros), leídos por ZXTune y tocados en el emulador Ayumi",
   'eng.hively': "El reproductor de HivelyTracker / AHX",
   'eng.soundmon': "SoundMon 1, 2 y 3 de Brian Postma (port del reproductor de NostalgicPlayer) con mezclador Paula",
   'eng.stsound': "Volcados de registros YM del Atari ST",

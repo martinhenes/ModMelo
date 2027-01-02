@@ -8,7 +8,7 @@
   A tune plays from its original file when ModMelo has a player for the format
   (Pro Tracker 3 / Vortex Tracker, TurboSound included, AY, the PSG and VTX register dumps and
   Fuxoft's FXM, which the API lists without a type); every other format
-  (PT2, STC, ASC, SQT, beeper, SAA, FM…) plays the OGG recording ZXArt made of it.
+  (beeper, SAA, FM…) plays the OGG recording ZXArt made of it.
 */
 const API = 'https://zxart.ee/api/';
 const PAGE = 100;
@@ -26,7 +26,8 @@ const NATIVE = {
   AY: [['ay'], 'ay'],
   PSG: [['psg'], 'psg'],
   VTX: [['vtx'], 'vtx'],
-  FXM: [['fxm'], 'fxm']
+  FXM: [['fxm'], 'fxm'],
+  ...Object.fromEntries(['pt1', 'pt2', 'stc', 'st3', 'stp', 'asc', 'sqt', 'psc', 'ftc', 'gtr'].map((x) => [x.toUpperCase(), [[x], x]]))
 };
 
 // The API reads "name:value" segments and "a=b;c=d" filters: those characters cannot be in a value

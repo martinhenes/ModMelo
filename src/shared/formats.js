@@ -24,6 +24,8 @@ const ENGINE_FORMATS = {
   pt3: 'pt3',
   // ZX Spectrum AY register dumps and Fuxoft AY Language
   ayreg: 'psg vtx fxm',
+  // ZX Spectrum tracker modules (Pro Sound Maker's .psm is left to Epic's PSM)
+  zxtune: 'pt1 pt2 stc st1 st3 st13 stp stp2 asc as0 sqt psc ftc gtr',
   psgplay: 'sndh',
   decoders: 'mp1 mp2 wv spx qoa'
 };
@@ -84,7 +86,12 @@ const FORMAT_NAMES = {
   vgm: 'Video Game Music', vgz: 'Video Game Music', ay: 'ZX Spectrum AY', ym: 'Atari ST YM',
   sndh: 'Atari ST SNDH', hvl: 'HivelyTracker', ahx: 'AHX', mp1: 'MPEG-1 Layer I',
   mp2: 'MPEG-1 Layer II', wv: 'WavPack', spx: 'Speex', qoa: 'QOA',
-  pt3: 'Pro Tracker 3 (ZX Spectrum)', psg: 'ZX Spectrum PSG', vtx: 'Vortex VTX', fxm: 'Fuxoft AY Language', tfx: 'TFMX', tfm: 'TFMX', mdat: 'TFMX', tfmx: 'TFMX', dns: 'Dynamic Synthesizer', mcmd: 'MCMD',
+  pt3: 'Pro Tracker 3 (ZX Spectrum)', psg: 'ZX Spectrum PSG', vtx: 'Vortex VTX', fxm: 'Fuxoft AY Language',
+  pt1: 'Pro Tracker 1 (ZX Spectrum)', pt2: 'Pro Tracker 2 (ZX Spectrum)', stc: 'Sound Tracker (ZX Spectrum)', st1: 'Sound Tracker (ZX Spectrum)',
+  st3: 'Sound Tracker 3 (ZX Spectrum)', st13: 'Sound Tracker 3 (ZX Spectrum)', stp: 'Sound Tracker Pro (ZX Spectrum)', stp2: 'Sound Tracker Pro (ZX Spectrum)',
+  asc: 'ASC Sound Master (ZX Spectrum)', as0: 'ASC Sound Master (ZX Spectrum)', sqt: 'SQ Tracker (ZX Spectrum)', psc: 'Pro Sound Creator (ZX Spectrum)',
+  ftc: 'Fast Tracker (ZX Spectrum)', gtr: 'Global Tracker (ZX Spectrum)',
+  tfx: 'TFMX', tfm: 'TFMX', mdat: 'TFMX', tfmx: 'TFMX', dns: 'Dynamic Synthesizer', mcmd: 'MCMD',
   hip: 'Hippel TFMX', sog: 'Hippel TFMX', hipc: 'Hippel COSO', soc: 'Hippel COSO', hip7: 'Hippel 7V', s7g: 'Hippel 7V',
   fc: 'Future Composer', fc3: 'Future Composer', fc4: 'Future Composer', fc13: 'Future Composer', fc14: 'Future Composer', smod: 'Future Composer'
 };
@@ -99,7 +106,7 @@ const FORMAT_GROUPS = Object.entries({
   pc: 'xm,s3m,it mptm,mo3,stm,mtm,669,ult,far,ams,amf,dmf,mdl,ptm,wow,umx,dsm,psm,gdm,mt2,c67,uni',
   c64: 'sid psid rsid',
   atari: 'sap,cmc cm3 cmr cms dmc,dlt,mpt mpd,md1 md2,rmt,tmc tm8 tm2,ym,sndh,tcb,gt2 gtk,musx,coco,dsym',
-  zx: 'pt3,ay,psg,vtx,fxm,zxrec',
+  zx: 'pt3,pt2,pt1,stc st1 st3 st13,stp stp2,asc as0,sqt,psc,ftc,gtr,ay,psg,vtx,fxm,zxrec',
   console: 'nsf nsfe,spc,gbs,gym,vgm vgz,hes,kss',
   adlib: 'opl,mid mdi,rol,imf wlf,adl,a2m a2t,rad,d00,cmf,hsc hsq hsp,amd,bam,bmf,cff,dfm,dmo,dro,dtm,got,sqx,sdb,agd,ha2,adlib,jbm,ksm,lds,m,mad,sci,laa,mkj,msc,mtk,mtr,mus,mdy,ims,pis,plx,rac,raw,rix,mkf,sa2,sat,sng,sop,xad,xms,xsm',
   rec: 'mp3,ogg oga,flac,m4a mp4 aac,opus,wav,webm weba,mp1 mp2,wv,spx,qoa',
@@ -136,7 +143,7 @@ const FORMAT_ALIASES = {
 // Not music even when the name starts like a format ("it.txt", "mod.info")
 const NOT_MUSIC = new Set('txt nfo diz doc ini info md pdf htm html jpg jpeg png gif iff ilbm lha lzh zip exe samp smpl sam smp'.split(' '));
 // Extensions that are never an Amiga-style prefix ("uni.dat", "coco.names" are not music)
-const NO_PREFIX = new Set('dsym dsyn amf mo3 gt2 gtk c67 mms musx coco uni'.split(' '));
+const NO_PREFIX = new Set('dsym dsyn amf mo3 gt2 gtk c67 mms musx coco uni pt1 pt2 stc st1 st3 st13 stp stp2 asc as0 sqt psc ftc gtr'.split(' '));
 const knownFormat = (s) => (isAudioExt(s) ? s : FORMAT_ALIASES[s] || '');
 
 /**
@@ -162,13 +169,19 @@ function formatOf(name) {
 
 /**
  * A file whose name says a format the app plays, but which is another one: ".ftm" is Face The
- * Music (Amiga, played) and FamiTracker (NES, not played). mayBeOther(name): its content has to
+ * Music (Amiga, played) and FamiTracker (NES, not played), ".asc" is ASC Sound Master (ZX
+ * Spectrum) and plain text (signatures, AsciiDoc). mayBeOther(name): its content has to
  * be looked at; otherFormat(name, bytes): the first OTHER_HEAD bytes say it is the other one;
  * otherByUrl(url): an archive's folder says so before anything is downloaded.
  */
 const OTHER_HEAD = 32;
-const mayBeOther = (name) => formatOf(name) === 'ftm';
-const otherFormat = (name, bytes) => mayBeOther(name) && /^(Dn-)?FamiTracker /.test(latin1(bytes, 0, OTHER_HEAD));
+const mayBeOther = (name) => ['ftm', 'asc'].includes(formatOf(name));
+function otherFormat(name, bytes) {
+  if (!mayBeOther(name)) return false;
+  const head = latin1(bytes, 0, OTHER_HEAD);
+  // a module has its tempo and offsets there, never text alone
+  return formatOf(name) === 'ftm' ? /^(Dn-)?FamiTracker /.test(head) : /^[\t\n\r\x20-\xff]*$/.test(head);
+}
 const otherByUrl = (url) => /\/FamiTracker\/.*\.ftm$/i.test(String(url || ''));
 
 /**

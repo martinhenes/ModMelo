@@ -25,3 +25,4 @@ opus            https://github.com/xiph/opus.git                  v1.5.2
 vorbis          https://github.com/xiph/vorbis.git                v1.3.7
 faac            https://github.com/knik0/faac.git                 faac-2.2
 alac            https://github.com/macosforge/alac.git            c38887c5c5e64a4b31108733bd79ca9b2496d987
+zxtune          https://github.com/vitamin-caig/zxtune.git           c94a1d16da4386457a3a6a39a7c3e021669b1c1e

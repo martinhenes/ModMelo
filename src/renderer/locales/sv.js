@@ -992,6 +992,7 @@ I18N.add('sv', {
   'eng.tfmx': 'Hippel, Future Composer och Huelsbeck TFMX med Paula-mixer',
   'eng.pt3': 'Pro Tracker 3-replayer på AY/YM-emulatorn Ayumi',
   'eng.ayreg': 'AY-registerdumpar från ZX Spectrum (PSG, VTX) och Fuxofts FXM på emulatorn Ayumi',
+  'eng.zxtune': "Trackermoduler från ZX Spectrum (Pro Tracker 1 och 2, Sound Tracker, ASC Sound Master, SQ Tracker med flera), lästa av ZXTune och spelade på emulatorn Ayumi",
   'eng.hively': 'HivelyTracker / AHX-replayern',
   'eng.soundmon': 'Brian Postmas SoundMon 1, 2 och 3 (portad från NostalgicPlayer) med Paula-mixer',
   'eng.stsound': 'YM-registerdumpar från Atari ST',

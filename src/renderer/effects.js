@@ -245,7 +245,7 @@ const FX = (() => {
   // VST3 plug-ins: their list and their own state stay global, a profile switches them on
   // or off and has them in its order.
   // ---------------------------------------------------------------------------
-  const GROUP_OF_ENGINE = { sidplayfp: 'sid', pt3: 'ay', ayreg: 'ay', stsound: 'ym', psgplay: 'ym', asap: 'sap', gme: 'gme', adplug: 'opl', tfmx: 'tfmx', hively: 'tracker' };
+  const GROUP_OF_ENGINE = { sidplayfp: 'sid', pt3: 'ay', ayreg: 'ay', zxtune: 'ay', stsound: 'ym', psgplay: 'ym', asap: 'sap', gme: 'gme', adplug: 'opl', tfmx: 'tfmx', hively: 'tracker' };
   const GROUP_NAMES = { tracker: 'Tracker (MOD, XM, S3M, IT…)', sid: 'SID (C64)', ay: 'AY (ZX Spectrum, CPC)', ym: 'Atari ST (YM, SNDH)', sap: 'Atari 8-bit (SAP)', gme: 'GME (NES, SNES, Game Boy…)', opl: 'AdLib (OPL)', tfmx: 'TFMX (Amiga)' };
   const groupName = (g) => (g === 'audio' || g === 'radio' ? T(`fx.prof.${g}`) : GROUP_NAMES[g] || (typeof CHIP_ENGINES !== 'undefined' && CHIP_ENGINES[g] && CHIP_ENGINES[g].name) || g);
   let here = { song: null, title: '', group: null }; // what plays (or is chosen) now

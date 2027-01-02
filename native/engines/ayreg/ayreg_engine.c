@@ -1,6 +1,8 @@
 /* AY register dumps: ZX Spectrum .psg (PSG\x1a + frame commands) and .vtx (Vortex: a header
    and an LH5 packed stream of 14 register planes), played on Peter Sovetov's Ayumi (MIT).
    Also .fxm (Fuxoft AY Language, fxm.c), whose player is run ahead into the same frames.
+   With WITH_ZXTUNE it is the zxtune engine instead: tracker modules that ZXTune turns into the
+   same frames (../zxtune/zxtune.cpp); a file of its own, as ZXTune is LGPL-3.0.
 
    All are turned into one list of frames (14 registers each, R13 = 255 when the frame does
    not write the envelope shape) that drives the chip at the player rate (50 Hz). */
@@ -13,6 +15,11 @@
 
 int lzh_unpack(const uint8_t *src, int src_size, uint8_t *dst, int dst_size);   /* lzh.cpp */
 int fxm_render(const uint8_t *d, int size, uint8_t **out, int *n_out, int *loop, const char **err);   /* fxm.c */
+
+#ifdef WITH_ZXTUNE
+#include "zxtune.h"
+static const char *zx_format = "";
+#endif
 
 #define MAX_FRAMES (50 * 60 * 120)   /* two hours at 50 Hz */
 static const double GAIN = 0.42;
@@ -33,7 +40,7 @@ static int file_layout = 1;      /* VTX stereo: 0 mono, 1 ABC, 2 ACB, 3 BAC, 4 B
 static double file_clock = 1773400;
 static double file_hz = 50;    /* the file's player rate (VTX header; PSG none: 50 Hz) */
 static double player_hz = 50;
-enum { K_PSG, K_VTX, K_FXM };
+enum { K_PSG, K_VTX, K_FXM, K_ZX };
 static int kind = K_PSG;
 static int len_known = 1;     /* FXM: 0 when the song did not repeat within 30 minutes */
 static char title[128], artist[128], from[128], tracker[128], comment[256];
@@ -106,6 +113,7 @@ static int setup(void) {
   return 0;
 }
 
+#ifndef WITH_ZXTUNE
 /* ---- PSG ---- */
 
 static int push_frame(int *cap, const uint8_t *regs, int r13) {
@@ -232,6 +240,26 @@ static int load_fxm(const uint8_t *d, int size) {
   return 0;
 }
 
+#else
+static int load_zx(const uint8_t *d, int size, const char *ext) {
+  zx_song s;
+  if (zx_load(d, size, ext, &s) != 0) { err = "This file is not a ZX Spectrum module, or it is damaged"; return -1; }
+  frames = s.frames;
+  n_frames = s.n_frames;
+  loop_frame = s.loop;
+  file_ym = 0;
+  file_layout = 1;
+  file_clock = 1773400;
+  file_hz = s.hz;
+  zx_format = s.format;
+  snprintf(title, sizeof title, "%s", s.title);
+  snprintf(artist, sizeof artist, "%s", s.artist);
+  snprintf(tracker, sizeof tracker, "%s", s.tracker);
+  snprintf(comment, sizeof comment, "%s", s.comment);
+  return 0;
+}
+#endif
+
 int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
   eng_close();
   muted = 0;
@@ -241,11 +269,16 @@ int eng_open(const uint8_t *data, int size, const char *ext, int sample_rate) {
   kind = K_PSG;
   len_known = 1;
   int r;
+#ifdef WITH_ZXTUNE
+  kind = K_ZX;
+  r = load_zx(data, size, ext);
+#else
   if (size >= 4 && !memcmp(data, "PSG\x1a", 4)) r = load_psg(data, size);
   else if (size >= 4 && !memcmp(data, "FXSM", 4)) { kind = K_FXM; r = load_fxm(data, size); }
   else if (ext && !strcmp(ext, "psg")) { err = "Not a PSG file"; r = -1; }
   else if (ext && !strcmp(ext, "fxm")) { err = "Not an FXM file"; r = -1; }
   else { kind = K_VTX; r = load_vtx(data, size); }
+#endif
   if (r != 0 || setup() != 0) {
     if (r == 0) err = "This file cannot be played";
     eng_close();
@@ -299,6 +332,9 @@ static void json_str(const char *key, const char *src) {
     unsigned char c = (unsigned char)src[i];
     if (c == '"' || c == '\\') { v[n++] = '\\'; v[n++] = c; }
     else if (c >= 0x20 && c < 0x7f) v[n++] = c;
+#ifdef WITH_ZXTUNE
+    else if (c >= 0x80) v[n++] = c;   /* UTF-8 from ZXTune */
+#endif
   }
   while (n && v[n - 1] == ' ') n--;
   v[n] = 0;
@@ -308,8 +344,12 @@ static void json_str(const char *key, const char *src) {
 }
 
 const char *eng_info(void) {
+  const char *format = kind == K_VTX ? "VTX (AY register dump)" : kind == K_FXM ? "Fuxoft AY Language (FXM)" : "PSG (AY register dump)";
+#ifdef WITH_ZXTUNE
+  format = zx_format;
+#endif
   snprintf(info, sizeof info, "{\"system\":\"ZX Spectrum\",\"ay\":1,\"chip\":\"%s\",\"channels\":3,\"format\":\"%s\"",
-           chip_ym() ? "Yamaha YM2149" : "AY-3-8912", kind == K_VTX ? "VTX (AY register dump)" : kind == K_FXM ? "Fuxoft AY Language (FXM)" : "PSG (AY register dump)");
+           chip_ym() ? "Yamaha YM2149" : "AY-3-8912", format);
   if (frames) {
     json_str("title", title);
     json_str("artist", artist);

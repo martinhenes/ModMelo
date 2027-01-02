@@ -989,6 +989,7 @@ I18N.add('hu', {
   'eng.tfmx': "Hippel, Future Composer és Hülsbeck-féle TFMX Paula keverővel",
   'eng.pt3': "Pro Tracker 3 lejátszó az Ayumi AY/YM emulátorral",
   'eng.ayreg': "ZX Spectrum AY-regiszterfelvételek (PSG, VTX) és Fuxoft FXM-je az Ayumi emulátoron",
+  'eng.zxtune': "ZX Spectrum trackermodulok (Pro Tracker 1 és 2, Sound Tracker, ASC Sound Master, SQ Tracker és mások), a ZXTune olvassa be, az Ayumi emulátor szólaltatja meg",
   'eng.hively': "A HivelyTracker / AHX lejátszó",
   'eng.soundmon': "Brian Postma SoundMon 1, 2 és 3 formátuma (a NostalgicPlayer lejátszójának portja) Paula keverővel",
   'eng.stsound': "Atari ST YM regiszter-mentések",

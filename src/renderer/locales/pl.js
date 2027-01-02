@@ -989,6 +989,7 @@ I18N.add('pl', {
   'eng.tfmx': "Hippel, Future Composer i TFMX Hülsbecka z mikserem Pauli",
   'eng.pt3': "Odtwarzacz Pro Tracker 3 na emulatorze AY/YM Ayumi",
   'eng.ayreg': "Zrzuty rejestrów AY z ZX Spectrum (PSG, VTX) i FXM Fuxofta na emulatorze Ayumi",
+  'eng.zxtune': "Moduły trackerów z ZX Spectrum (Pro Tracker 1 i 2, Sound Tracker, ASC Sound Master, SQ Tracker i inne), czytane przez ZXTune i odtwarzane na emulatorze Ayumi",
   'eng.hively': "Odtwarzacz HivelyTracker / AHX",
   'eng.soundmon': "SoundMon 1, 2 i 3 Briana Postmy (port odtwarzacza z NostalgicPlayera) z mikserem Pauli",
   'eng.stsound': "Zrzuty rejestrów YM z Atari ST",

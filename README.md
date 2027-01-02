@@ -58,6 +58,7 @@ compiled to WebAssembly (see [native/](native/)).
 | Consoles and 8-bit computers | nsf nsfe gbs gym hes kss spc vgm vgz ay | Game Music Emu 0.6.5 |
 | Atari 8-bit | sap (incl. type D digimusic) cmc cm3 cmr cms dmc dlt mpt mpd md1 md2 rmt tmc tm8 tm2 | ASAP 8.0.1 |
 | ZX Spectrum | pt3 (incl. TurboSound) | Volutar's pt3player with the Ayumi AY emulator |
+| ZX Spectrum | pt1 pt2 (Pro Tracker) stc st1 st3 (Sound Tracker) stp (Sound Tracker Pro) asc as0 (ASC Sound Master) sqt (SQ Tracker) psc (Pro Sound Creator) ftc (Fast Tracker) gtr (Global Tracker) | ZXTune r5112 reads them, the Ayumi AY emulator plays them |
 | ZX Spectrum | psg vtx (AY register dumps), fxm (Fuxoft AY Language) | own players with the Ayumi AY emulator (VTX unpacked with StSound's LH5) |
 | AdLib / OPL2 / OPL3 | a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got hsc hsq sqx sdb agd ha2 hsp imf wlf adlib jbm ksm lds m mad mdi mid sci laa mkj msc mtk mtr mus mdy ims pis plx rac raw rad rix mkf rol sa2 sat sng sop xad xms xsm (+ OPL `.vgm`) | AdPlug 2.4 (Nuked OPL3) |
 | Atari ST | ym | StSound (Leonard) |
@@ -234,7 +235,7 @@ per format (`src/renderer/engines/enc-{flac,mp3,opus,vorbis,aac,alac}.js`, with 
 exported to that format. WAV and AIFF, and the MP4 (.m4a) container for AAC and ALAC, are written in
 `src/renderer/export-encode.js`.
 
-Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL-2.0-or-later, AdPlug, libbinio and Game Music Emu LGPL-2.1, libresidfp GPL-2.0,
+Licences: libsidplayfp and psgplay are GPL-2.0, libtfmxaudiodecoder and ASAP GPL-2.0-or-later, AdPlug, libbinio and Game Music Emu LGPL-2.1, ZXTune LGPL-3.0 (with fmt, MIT; in a file of its own, `engines/zxtune.js`), libresidfp GPL-2.0,
 the export encoders LAME 3.100 and FAAC 2.2 LGPL and Apple's ALAC encoder Apache-2.0, the rest
 (HivelyTracker, the SoundMon player from NostalgicPlayer, StSound, minimp3, WavPack, Speex, Ogg, QOA, libopenmpt, pt2-clone, pt3player, Ayumi, libFLAC, libopus, libvorbis) BSD/MIT/CC0. A distributed build of the app with these
 players is therefore subject to the GPL, and ModMelo itself is GPL-2.0-or-later (see [License](#license)).

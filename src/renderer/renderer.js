@@ -448,6 +448,7 @@ const ENGINE_LIBS = {
   asap: 'ASAP 8.0.1',
   pt3: 'pt3player (Volutar) · Ayumi',
   ayreg: 'Ayumi · LH5 (StSound)',
+  zxtune: 'ZXTune r5112 · Ayumi',
   psgplay: 'psgplay 1.0.1',
   decoders: 'minimp3 · WavPack 5.9 · Speex 1.2.1 · QOA'
 };
@@ -3791,6 +3792,17 @@ const CHIP_ENGINES = {
       { key: 'layout', id: 2, label: 'ep.layout', kind: 'select', def: 0, options: [[0, 'opt.song'], [1, '=ABC'], [2, '=ACB'], [3, '=BAC'], [4, 'opt.mono']], hint: 'ep.layoutHint' },
       { key: 'clock', id: 3, label: 'ep.chipClock', kind: 'select', def: 0, options: [[0, 'opt.song'], [1, '=ZX Spectrum 128 · 1.77 MHz'], [2, '=Pentagon · 1.75 MHz'], [3, '=Atari ST · 2 MHz']] },
       { key: 'rate', id: 4, label: 'ep.playerRate', kind: 'select', def: 0, options: [[0, 'opt.song'], [1, '=50 Hz'], [2, '=Pentagon · 48.83 Hz']], hint: 'ep.playerRateHint' }
+    ]
+  },
+  zxtune: {
+    name: 'ZXTune',
+    lib: ENGINE_LIBS.zxtune,
+    desc: 'eng.zxtune',
+    opts: [
+      { key: 'chip', id: 1, label: 'ep.psgChip', kind: 'select', def: 0, options: [[0, '=AY-3-8912'], [2, '=Yamaha YM2149']], hint: 'ep.psgChipHint' },
+      { key: 'layout', id: 2, label: 'ep.layout', kind: 'select', def: 0, options: [[0, '=ABC'], [2, '=ACB'], [3, '=BAC'], [4, 'opt.mono']], hint: 'ep.layoutHint' },
+      { key: 'clock', id: 3, label: 'ep.chipClock', kind: 'select', def: 0, options: [[0, '=ZX Spectrum 128 · 1.77 MHz'], [2, '=Pentagon · 1.75 MHz'], [3, '=Atari ST · 2 MHz']] },
+      { key: 'rate', id: 4, label: 'ep.playerRate', kind: 'select', def: 0, options: [[0, '=50 Hz'], [2, '=Pentagon · 48.83 Hz']], hint: 'ep.playerRateHint' }
     ]
   },
   hively: {

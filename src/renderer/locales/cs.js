@@ -974,6 +974,7 @@ I18N.add('cs', {
   'eng.tfmx': "Hippel, Future Composer a Hülsbeckovo TFMX s mixérem Pauly",
   'eng.pt3': "Přehrávač Pro Trackeru 3 s emulátorem AY/YM Ayumi",
   'eng.ayreg': "Záznamy registrů AY ze ZX Spectra (PSG, VTX) a Fuxoftovo FXM na emulátoru Ayumi",
+  'eng.zxtune': "Skladby z trackerů ZX Spectra (Pro Tracker 1 a 2, Sound Tracker, ASC Sound Master, SQ Tracker a další), čte je ZXTune a hrají na emulátoru Ayumi",
   'eng.hively': "Přehrávač HivelyTrackeru / AHX",
   'eng.soundmon': "SoundMon 1, 2 a 3 Briana Postmy (port přehrávače z NostalgicPlayeru) s mixérem Pauly",
   'eng.stsound': "Záznamy registrů YM z Atari ST",
