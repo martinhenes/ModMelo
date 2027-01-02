@@ -79,6 +79,7 @@ module.exports = {
   },
 
   canSearch: true,
+  items: ['mp3'], // the formats it has (archives: search)
   // By year: when the show was on the air
   canYear: true,
   // Title, host, station and description; shows with every word in the title come first

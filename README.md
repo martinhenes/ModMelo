@@ -33,7 +33,8 @@ small contribution – thank you to everyone who supports the project! ♥
   and the recorded shows of SceneSat and its guest stations (streamed, with seeking).
   Search one archive or several at once (tick them in the search options), optionally **by composer only**:
   music the artist wrote (artist folders and credits), and on the remix sites remixes *of* the artist's tunes,
-  not the remixes the artist made of others
+  not the remixes the artist made of others. The *Formats* button limits the search to platforms (Amiga, C64, Atari,
+  ZX Spectrum, consoles, PC…) or single formats, or leaves some out (recordings, for example)
 - **Google sync (optional)**: sign in with a Google account to keep favorites, saved playlists and settings the same
   on every computer, stored in the app's hidden folder on your own Google Drive – see [docs/google-sync.md](docs/google-sync.md)
   and [PRIVACY.md](PRIVACY.md)

@@ -20,6 +20,7 @@ module.exports = {
   },
 
   canSearch: true,
+  items: ['mp3'], // the formats it has (archives: search)
   // By composer: remixes of the composer's tunes ("Original by …"), not remixes the composer made
   canComposer: true,
   // By year: the date the remix was published here (lists are newest first)

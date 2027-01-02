@@ -89,6 +89,34 @@ const FORMAT_NAMES = {
   fc: 'Future Composer', fc3: 'Future Composer', fc4: 'Future Composer', fc13: 'Future Composer', fc14: 'Future Composer', smod: 'Future Composer'
 };
 
+// The formats by platform, for the filter of the archive search (renderer: archivesView). One item
+// is one or more extensions shown as its first one; its name there is the item's id. Every format
+// the app plays is in one of them. Ids that are no extension: zxrec (ZX-Art's recordings of tunes
+// no player here plays), opl (VGM logs of AdLib music), pack (archives with music inside) and
+// other (the rest: formats of the plugins, files the app does not play).
+const FORMAT_GROUPS = Object.entries({
+  amiga: 'mod nst,med,okt,sfx,dbm,digi,symmod,puma,gmc,prorunner,ftm,mms,ahx,hvl,bp bp1 bp2 bp3,tfx tfm mdat tfmx,hip sog,hipc soc,hip7 s7g,fc fc3 fc4 fc13 fc14 smod,mcmd,dns',
+  pc: 'xm,s3m,it mptm,mo3,stm,mtm,669,ult,far,ams,amf,dmf,mdl,ptm,wow,umx,dsm,psm,gdm,mt2,c67,uni',
+  c64: 'sid psid rsid',
+  atari: 'sap,cmc cm3 cmr cms dmc,dlt,mpt mpd,md1 md2,rmt,tmc tm8 tm2,ym,sndh,tcb,gt2 gtk,musx,coco,dsym',
+  zx: 'pt3,ay,psg,vtx,fxm,zxrec',
+  console: 'nsf nsfe,spc,gbs,gym,vgm vgz,hes,kss',
+  adlib: 'opl,mid mdi,rol,imf wlf,adl,a2m a2t,rad,d00,cmf,hsc hsq hsp,amd,bam,bmf,cff,dfm,dmo,dro,dtm,got,sqx,sdb,agd,ha2,adlib,jbm,ksm,lds,m,mad,sci,laa,mkj,msc,mtk,mtr,mus,mdy,ims,pis,plx,rac,raw,rix,mkf,sa2,sat,sng,sop,xad,xms,xsm',
+  rec: 'mp3,ogg oga,flac,m4a mp4 aac,opus,wav,webm weba,mp1 mp2,wv,spx,qoa',
+  other: 'other',
+  pack: 'pack'
+}).map(([id, list]) => ({ id, items: list.split(',').map((x) => x.split(' ')) }));
+const ITEM_OF = new Map(FORMAT_GROUPS.flatMap((g) => g.items.flatMap((x) => x.map((ext) => [ext, x[0]]))));
+
+/** The item of FORMAT_GROUPS an archive's entry (or a file's name) belongs to */
+function formatItem(e) {
+  if (typeof e === 'string') e = { name: e };
+  if (e.item) return e.item; // the archive knows better than the file's name
+  if (e.stream) return 'mp3'; // a whole show (SceneSat)
+  const name = e.fileName || e.name;
+  return ITEM_OF.get(formatOf(name)) || (isPackage(name) ? 'pack' : 'other');
+}
+
 /** Lowercase extension without the dot ("song.MOD" -> "mod"). */
 function extOf(name) {
   const m = /\.([^./\\]+)$/.exec(String(name || ''));
@@ -281,6 +309,8 @@ function parsePlaylistText(text) {
 }
 
 module.exports = {
+  FORMAT_GROUPS,
+  formatItem,
   ENGINE_FORMATS,
   NATIVE_AUDIO,
   ENGINE_BY_EXT,

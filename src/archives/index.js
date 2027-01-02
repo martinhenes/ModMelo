@@ -74,6 +74,8 @@ function createArchives(ctx) {
       return false;
     }
   };
+  // The formats an archive has (p.items; '@zx': all of a group), [] when it may have any
+  const itemsOf = (p) => (p.items || []).flatMap((x) => (x[0] === '@' ? formats.FORMAT_GROUPS.find((g) => g.id === x.slice(1)).items.map((i) => i[0]) : [x]));
   const cache = new Map();
   const rates = new Map(); // `${quick}|${id}|${url}` -> { at, data }
 
@@ -242,6 +244,9 @@ function createArchives(ctx) {
     // opts.composer: only music by a composer whose name matches (providers with canComposer)
     // opts.year: { from, to }, only music of those years (providers with canYear); with a
     // year the query may be empty (everything of those years)
+    // opts.off: formats to leave out (items of formats.FORMAT_GROUPS). An archive with a file list
+    // of its own is searched without them; one that has nothing else (p.items) is not asked. What
+    // the others send still has them: the caller leaves them out (renderer: filteredArchive)
     async search(id, query, page = 1, opts = {}) {
       const p = byId(id);
       if (!p || typeof p.search !== 'function') return { ok: false, error: 'search not available' };
@@ -250,10 +255,17 @@ function createArchives(ctx) {
       if (!q && !year) return { ok: true, archiveId: id, page: 1, pages: 1, entries: [] };
       const composer = !!q && !!(opts && opts.composer) && !!p.canComposer;
       const sopts = composer ? { composer, matches: matcher(q).test } : {};
+      const off = new Set(Array.isArray(opts && opts.off) ? opts.off : []);
+      if (off.size && itemsOf(p).every((x) => off.has(x)) && itemsOf(p).length) return { ok: true, archiveId: id, page: 1, pages: 1, entries: [] };
+      let sctx = ctx;
+      if (off.size) {
+        sctx = Object.create(ctx);
+        sctx.keepFile = (name) => !off.has(formats.formatItem(name));
+      }
       if (year) sopts.year = year;
       const yk = year ? `${year.from}-${year.to}` : '';
       try {
-        const res = clean(await cached(`${id}|?${q}|${composer ? 'c' : ''}|${yk}|${page}`, () => p.search(ctx, q, Number(page) || 1, sopts)), p);
+        const res = clean(await cached(`${id}|?${q}|${composer ? 'c' : ''}|${yk}|${page}|${[...off].sort()}`, () => p.search(sctx, q, Number(page) || 1, sopts)), p);
         // Sites that find any of the words (Amiga Remix) list by date: what has all the words
         // comes first, the rest keeps its order
         if (q && !composer && res.entries.length > 1) {

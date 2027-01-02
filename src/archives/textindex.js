@@ -115,6 +115,8 @@ async function searchIndex(ctx, spec, query, page, parse, opts) {
     const slash = rec.path.lastIndexOf('/');
     const name = rec.path.slice(slash + 1);
     const dir = slash > 0 ? rec.path.slice(0, slash) : '';
+    // ctx.keepFile(name): the formats searched for; a folder shows when it has one of them
+    if (ctx.keepFile && !ctx.keepFile(name)) continue;
 
     // The highest folder whose own path matches the whole query (an artist, a format…)
     if (opts.dirs && dirs.size < KEEP_DIRS && dir) {

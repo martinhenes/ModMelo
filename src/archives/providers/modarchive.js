@@ -41,6 +41,7 @@ module.exports = {
   color: '#4d7c0f',
   hosts: ['api.modarchive.org'],
   canSearch: true,
+  items: ['@amiga', '@pc', 'imf'], // the formats it has (archives: search)
   canComposer: true,
 
   async list(ctx, path = '', page = 1) {

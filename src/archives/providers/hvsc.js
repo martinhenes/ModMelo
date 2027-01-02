@@ -31,6 +31,7 @@ module.exports = {
   ...dirIndex({ bases: MIRRORS, fileFilter: (name) => /\.sid$/i.test(name) }),
 
   canSearch: true,
+  items: ['sid'], // the formats it has (archives: search)
   // the dice (index.js random): a sample of the whole index, through search
   randomFromIndex: true,
   canComposer: true,

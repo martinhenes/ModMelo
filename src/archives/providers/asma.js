@@ -38,6 +38,7 @@ module.exports = {
   },
 
   canSearch: true,
+  items: ['sap'], // the formats it has (archives: search)
   // the dice (index.js random): a sample of the whole index, through search
   randomFromIndex: true,
   canComposer: true,

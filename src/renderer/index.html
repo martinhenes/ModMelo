@@ -471,6 +471,11 @@
                 <input type="search" id="arQuery" autocomplete="off" list="arQueryHist" placeholder="Search…" data-i18n-placeholder="ar.searchPh" />
                 <datalist id="arQueryHist"></datalist>
                 <button type="button" class="icon-btn ar-scope-btn adv" id="arScopeBtn" title="Where to search" data-i18n-title="ar.scopeTip" aria-expanded="false"><svg><use href="#i-filter"/></svg><span class="ar-scope-n mono hidden" id="arScopeN"></span></button>
+                <button type="button" class="icon-btn ar-scope-btn adv" id="arFmtBtn" title="Which formats to search for" data-i18n-title="ar.formatsTip" aria-expanded="false"><svg><use href="#i-music"/></svg></button>
+                <div class="ar-scope hidden" id="arFmt">
+                  <div class="ar-scope-head"><div class="label-sm"><span data-i18n="ar.formats">Formats</span></div><span class="ar-scope-all"><button type="button" class="link-btn" data-fmt-all="1" data-i18n="ar.scopeAll">All</button><button type="button" class="link-btn" data-fmt-all="0" data-i18n="ar.scopeNone">None</button></span></div>
+                  <div class="ar-scope-list" id="arFmtList"></div>
+                </div>
                 <div class="ar-scope hidden" id="arScope">
                   <div class="ar-scope-head"><div class="label-sm"><span data-i18n="ar.searchIn">Search in</span></div><span class="ar-scope-all"><button type="button" class="link-btn" id="arScopeAll" data-i18n="ar.scopeAll">All</button><button type="button" class="link-btn" id="arScopeNone" data-i18n="ar.scopeNone">None</button></span></div>
                   <div class="ar-scope-list" id="arScopeList"></div>

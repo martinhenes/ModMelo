@@ -54,6 +54,7 @@ const state = {
     instDetect: false, // the instrument detection tab is offered (experimental; off: nothing of it runs)
     arScope: [], // archives ticked for searching (empty: the open archive)
     arComposer: false, // archive search by composer only
+    arFmtOff: [], // formats the archive search leaves out (items of formatGroups)
     arYear: '', // archive search only music of these years: '2026' or '1985-1990' ('' any year)
     arHist: [], // the last archive searches, newest first (AR_HIST_MAX)
     arCleared: false, // the search field was emptied (its ×): it stays empty, no last search in it
@@ -14623,6 +14624,21 @@ const AR_HIST_MAX = 5; // searches kept in the archive search history
 // hold it, fetched at once (the archives keep them for a while, so paging back costs nothing).
 // The number of pages is exact once the archive's last page has come, an estimate before.
 const AR_PER_PAGE = [0, 25, 50, 100, 200];
+// A page of a search without the formats left out (off). Sites search by their own rules and send
+// them too; a page with nothing else on it is passed over, a few at most, in the direction of way
+async function filteredArchive(fetchPage, page, per, off, way = 1) {
+  if (!off || !off.length) return pagedArchive(fetchPage, page, per);
+  const no = new Set(off);
+  for (let n = 0; ; n++) {
+    const res = await pagedArchive(fetchPage, page, per);
+    if (!res || !res.ok) return res;
+    const entries = res.entries.filter((e) => e.kind === 'dir' || !no.has(api.formatItem(e)));
+    page = res.page || page;
+    if (entries.length || n >= 3 || page + way < 1 || page + way > res.pages) return { ...res, entries };
+    page += way;
+  }
+}
+
 async function pagedArchive(fetchPage, page, per) {
   if (!per) return fetchPage(page);
   const first = await fetchPage(1);
@@ -14692,8 +14708,9 @@ const archivesView = {
     if (!ids.length) return;
     $('#arQuery').value = q;
     this.toggleScopeMenu(false);
-    if (ids.length > 1) this.go({ query: q, label: q, composer, year, multi: ids });
-    else this.go({ query: q, label: q, composer, year, archiveId: ids[0] });
+    const off = this.fmtOff();
+    if (ids.length > 1) this.go({ query: q, label: q, composer, year, off, multi: ids });
+    else this.go({ query: q, label: q, composer, year, off, archiveId: ids[0] });
   },
 
   // Scroll position of the open level (each level keeps its own, see go/back)
@@ -14823,6 +14840,80 @@ const archivesView = {
 
   years: () => (simpleMode.on ? null : parseYears(state.settings.arYear)),
   byComposer: () => !simpleMode.on && !!state.settings.arComposer,
+  // the formats left out, none in the simple view
+  fmtOff: () => (simpleMode.on || !Array.isArray(state.settings.arFmtOff) ? [] : state.settings.arFmtOff),
+  fmtOpen: new Set(), // groups unfolded in the menu
+
+  fmtName: (id) => ({ amiga: 'Amiga', c64: 'Commodore 64', atari: 'Atari', zx: 'ZX Spectrum' })[id] || T(`ar.fmt.${id}`),
+
+  // What a search with these formats left out looks for: its groups when they are whole
+  fmtText(off) {
+    const no = new Set(off);
+    const some = api.formatGroups.filter((g) => g.id !== 'pack' && g.items.some((x) => !no.has(x[0])));
+    const whole = some.every((g) => g.items.every((x) => !no.has(x[0])));
+    if (whole && some.length && some.length < 4) return some.map((g) => this.fmtName(g.id)).join(', ');
+    const items = some.flatMap((g) => g.items.filter((x) => !no.has(x[0])));
+    return items.length && items.length < 4 ? items.map((x) => x[0].toUpperCase()).join(', ') : T('ar.fmtSome');
+  },
+
+  renderFmt() {
+    const no = new Set(this.fmtOff());
+    const label = (x) => ({ zxrec: 'OGG (ZX-Art)', opl: 'VGM (OPL)' })[x] || x.toUpperCase();
+    $('#arFmtList').innerHTML = api.formatGroups.map((g) => {
+      const on = g.items.filter((x) => !no.has(x[0])).length;
+      const open = this.fmtOpen.has(g.id);
+      const hint = g.id === 'pack' ? `<span class="ar-scope-hint">${esc(T('ar.fmt.packHint'))}</span>` : '';
+      return `<div class="ar-fmt-row"><label class="ar-scope-opt"><input type="checkbox" data-fmt-group="${g.id}"${on === g.items.length ? ' checked' : ''}${on && on < g.items.length ? ' data-some' : ''} /> <span>${esc(this.fmtName(g.id))}${hint}</span></label>${
+        g.id === 'pack' ? '' : `<button type="button" class="link-btn" data-fmt-only="${g.id}">${esc(T('ar.fmtOnly'))}</button>`}${
+        g.items.length > 1 ? `<button type="button" class="icon-btn" data-fmt-open="${g.id}" aria-expanded="${open}" aria-label="${esc(this.fmtName(g.id))}"><svg><use href="#i-chev"/></svg></button>` : '<span style="width:24px"></span>'}</div>${
+        open ? `<div class="ar-fmt-items">${g.items.map((x) => `<button type="button" data-fmt="${x[0]}" aria-pressed="${!no.has(x[0])}" title="${esc(x.join(' '))}">${esc(label(x[0]))}</button>`).join('')}</div>` : ''}`;
+    }).join('');
+    for (const x of $$('#arFmtList [data-some]')) x.indeterminate = true;
+    $('#arFmtBtn').classList.toggle('on', no.size > 0);
+  },
+
+  bindFmt() {
+    if (!api.formatGroups) return $('#arFmtBtn').classList.add('hidden');
+    const ids = (g) => g.items.map((x) => x[0]);
+    const all = api.formatGroups.flatMap(ids);
+    const group = (id) => ids(api.formatGroups.find((g) => g.id === id));
+    const set = (off, sel) => {
+      setSetting('arFmtOff', all.filter((x) => off.has(x)));
+      const y = $('#arFmt').scrollTop;
+      this.renderFmt();
+      $('#arFmt').scrollTop = y;
+      if (sel) $(`#arFmtList ${sel}`)?.focus({ preventScroll: true });
+    };
+    $('#arFmtBtn').addEventListener('click', () => this.toggleScopeMenu(undefined, 'arFmt'));
+    $('#arFmt').addEventListener('change', (ev) => {
+      const id = ev.target.dataset.fmtGroup;
+      if (!id) return;
+      const off = new Set(this.fmtOff());
+      for (const x of group(id)) off[ev.target.checked ? 'delete' : 'add'](x);
+      set(off, `[data-fmt-group="${id}"]`);
+    });
+    $('#arFmt').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      ev.stopPropagation(); // drawn again, the button is no longer in the menu: not a click beside it
+      const { fmtAll, fmtOnly, fmtOpen, fmt } = b.dataset;
+      const off = new Set(this.fmtOff());
+      if (fmtAll) return set(new Set(fmtAll === '1' ? [] : all));
+      if (fmtOnly) {
+        // the packages stay as they are: what is in them is not known
+        const keep = new Set([...group(fmtOnly), ...(off.has('pack') ? [] : ['pack'])]);
+        return set(new Set(all.filter((x) => !keep.has(x))), `[data-fmt-only="${fmtOnly}"]`);
+      }
+      if (fmtOpen) {
+        if (!this.fmtOpen.delete(fmtOpen)) this.fmtOpen.add(fmtOpen);
+        return set(off, `[data-fmt-open="${fmtOpen}"]`);
+      }
+      if (fmt) {
+        if (!off.delete(fmt)) off.add(fmt);
+        set(off, `[data-fmt="${fmt}"]`);
+      }
+    });
+  },
 
   // With a year: those of scope() that know dates, or else every archive that does
   yearScope() {
@@ -14840,6 +14931,7 @@ const archivesView = {
       .map((a) => `<label class="ar-scope-opt${year && !a.canYear ? ' no-year' : ''}"${year && !a.canYear ? ` title="${esc(T('ar.noYear'))}"` : ''}><input type="checkbox" data-scope="${esc(a.id)}"${ticked.has(a.id) ? ' checked' : ''} /> <span>${esc(a.name)}</span></label>`)
       .join('');
     $('#arComposer').checked = !!state.settings.arComposer;
+    if (api.formatGroups) $('#arFmtBtn').classList.toggle('on', this.fmtOff().length > 0);
     if (document.activeElement !== $('#arYear')) $('#arYear').value = state.settings.arYear || '';
     $('#arYear').classList.remove('invalid');
     $('#arYearClear').classList.toggle('hidden', !state.settings.arYear);
@@ -14879,16 +14971,20 @@ const archivesView = {
     $('#arQueryHist').innerHTML = hist.map((h) => `<option value="${esc(h)}"></option>`).join('');
   },
 
-  toggleScopeMenu(open = $('#arScope').classList.contains('hidden')) {
-    if (open) this.renderScope();
-    $('#arScope').classList.toggle('hidden', !open);
+  // id: the menu of the archives or of the formats (arFmt); one of them at a time
+  toggleScopeMenu(open, id = 'arScope') {
+    open ??= $(`#${id}`).classList.contains('hidden');
+    if (open) this[id === 'arFmt' ? 'renderFmt' : 'renderScope']();
+    for (const x of ['arScope', 'arFmt']) {
+      $(`#${x}`).classList.toggle('hidden', !open || x !== id);
+      $(`#${x}Btn`).setAttribute('aria-expanded', String(!!open && x === id));
+    }
     // In a short window the menu scrolls instead of going under the player
     if (open) {
-      const menu = $('#arScope');
+      const menu = $(`#${id}`);
       const bottom = ($('#player') && $('#player').getBoundingClientRect().top) || window.innerHeight;
       menu.style.maxHeight = `${Math.max(160, bottom - menu.getBoundingClientRect().top - 10)}px`;
     }
-    $('#arScopeBtn').setAttribute('aria-expanded', String(open));
   },
 
   select(id) {
@@ -14972,16 +15068,17 @@ const archivesView = {
     const a = this.archive(this.cur.archiveId || this.sel);
     if (!a) return;
     const token = ++this.loadToken;
-    const { path, page, query, composer, year } = this.cur;
+    const { path, page, query, composer, year, off, way } = this.cur;
     $('#arStatus').textContent = T('ar.loading');
     this.restoring = true; // clearing the list scrolls it to the top: not the user's doing
     $('#arEntries').innerHTML = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
     this.renderBar();
-    const fetchPage = (p) => (query || year ? api.archiveSearch(a.id, query || '', p, { composer: !!composer, year }) : api.archiveBrowse(a.id, path, p));
-    const res = await pagedArchive(fetchPage, page, state.settings.arPerPage || 0);
+    const fetchPage = (p) => (query || year ? api.archiveSearch(a.id, query || '', p, { composer: !!composer, year, off }) : api.archiveBrowse(a.id, path, p));
+    const res = await filteredArchive(fetchPage, page, state.settings.arPerPage || 0, query || year ? off : null, way);
     if (token !== this.loadToken) return;
+    if (res && res.ok && off && off.length) this.cur.page = res.page; // pages without them were passed over
     if (res && res.ok) for (const e of res.entries) e.archiveId ||= a.id;
     this.data = res;
     if (!res || !res.ok) {
@@ -14989,7 +15086,8 @@ const archivesView = {
       this.restoring = false;
       return;
     }
-    $('#arStatus').textContent = res.entries.length ? '' : T('ar.empty');
+    $('#arStatus').textContent = res.entries.length ? '' : off && off.length && res.pages > res.page
+      ? T('ar.countMore', { n: 0 }) : T(off && off.length ? 'ar.emptyFmt' : 'ar.empty');
     this.renderEntries();
     this.restoreScroll();
   },
@@ -14999,7 +15097,7 @@ const archivesView = {
   async loadMulti() {
     if (simpleMode.on) return this.loadFlat();
     const token = ++this.loadToken;
-    const { query, composer, multi, year } = this.cur;
+    const { query, composer, multi, year, off } = this.cur;
     $('#arStatus').textContent = '';
     $('#arPager').classList.add('hidden');
     $('#arAddAll').classList.add('hidden');
@@ -15035,8 +15133,8 @@ const archivesView = {
     publish();
     await Promise.all(
       groups.map(async (g) => {
-        const fetchPage = (p) => api.archiveSearch(g.id, query || '', p, { composer: !!composer, year });
-        g.res = (await pagedArchive(fetchPage, 1, state.settings.arPerPage || 0).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
+        const fetchPage = (p) => api.archiveSearch(g.id, query || '', p, { composer: !!composer, year, off });
+        g.res = (await filteredArchive(fetchPage, 1, state.settings.arPerPage || 0, off).catch((err) => ({ ok: false, error: String(err) }))) || { ok: false, error: '?' };
         publish();
       })
     );
@@ -15094,7 +15192,7 @@ const archivesView = {
       // A search opened from combined results names its archive
       const where = !s.multi && s.archiveId && (s.fromMulti || s.archiveId !== this.sel) ? ` · ${(this.archive(s.archiveId) || {}).name || ''}` : '';
       const what = s.query ? `${T(s.composer ? 'ar.resultsComposer' : 'ar.results')}: “${s.query}”` : T('ar.yearResults');
-      return `${what}${s.year ? ` · ${yearsText(s.year)}` : ''}${where}`;
+      return `${what}${s.year ? ` · ${yearsText(s.year)}` : ''}${s.off && s.off.length ? ` · ${this.fmtText(s.off)}` : ''}${where}`;
     };
     const levels = [
       { label: a ? a.name : '', at: 0 },
@@ -15175,7 +15273,8 @@ const archivesView = {
       .map((g) => {
         const a = this.archive(g.id) || { name: g.id, mark: '?', color: '#334155' };
         const r = g.res;
-        if (r && r.ok && !r.entries.length) return '';
+        // (with formats left out, a later page may have some)
+        if (r && r.ok && !r.entries.length && !(r.pages > r.page && this.cur.off && this.cur.off.length)) return '';
         const files = r && r.ok ? r.entries.filter((e) => e.kind === 'file').length : 0;
         const count = !r ? T('ar.loading') : !r.ok ? '' : r.pages > 1 ? T('ar.countMore', { n: files }) : T('ar.count', { n: files });
         const more = r && r.ok && r.pages > 1 ? `<button class="link-btn" data-open="${esc(g.id)}">${esc(T('ar.openAll'))} ›</button>` : '';
@@ -15186,7 +15285,7 @@ const archivesView = {
         return head + body;
       })
       .join('');
-    box.innerHTML = html || (res.groups.every((g) => g.res) ? `<li class="ar-group-msg">${esc(T('ar.empty'))}</li>` : '');
+    box.innerHTML = html || (res.groups.every((g) => g.res) ? `<li class="ar-group-msg">${esc(T(this.cur.off && this.cur.off.length ? 'ar.emptyFmt' : 'ar.empty'))}</li>` : '');
     box.scrollTop = keep;
     this.rateWatch();
     $('#arAddAll').classList.toggle('hidden', !res.entries.some((e) => e.kind === 'file' && e.playable));
@@ -15368,8 +15467,8 @@ const archivesView = {
       const b = ev.target.closest('[data-level]');
       if (b) this.jump(Number(b.dataset.level));
     });
-    $('#arPrev').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page - 1 }, false));
-    $('#arNext').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page + 1 }, false));
+    $('#arPrev').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page - 1, way: -1 }, false));
+    $('#arNext').addEventListener('click', () => this.go({ ...this.cur, page: this.cur.page + 1, way: 1 }, false));
     $('#arAddAll').addEventListener('click', () => this.addAll());
     $('#arSearch').addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -15390,8 +15489,9 @@ const archivesView = {
       if (q) this.remember(q);
       const ids = year ? this.yearScope() : this.scope();
       const composer = !!q && this.byComposer();
-      if (ids.length > 1) this.go({ query: q, label: q, composer, year, multi: ids });
-      else if (ids.length) this.go({ query: q, label: q, composer, year, archiveId: ids[0] });
+      const off = this.fmtOff();
+      if (ids.length > 1) this.go({ query: q, label: q, composer, year, off, multi: ids });
+      else if (ids.length) this.go({ query: q, label: q, composer, year, off, archiveId: ids[0] });
     });
     this.renderHist();
     // Emptied (the field's ×, or the text deleted): it stays so, a new search fills it again
@@ -15409,6 +15509,7 @@ const archivesView = {
       });
     }
     $('#arScopeBtn').addEventListener('click', () => this.toggleScopeMenu());
+    this.bindFmt();
     // Tick every searchable archive, or clear the list (back to the open archive alone)
     const setScope = (ids) => { setSetting('arScope', ids); this.renderScope(); this.renderList(); };
     $('#arScopeAll').addEventListener('click', () => setScope((this.list || []).filter((a) => a.canSearch).map((a) => a.id)));
@@ -15439,10 +15540,10 @@ const archivesView = {
       this.renderList();
     });
     document.addEventListener('click', (ev) => {
-      if (!$('#arScope').classList.contains('hidden') && !ev.target.closest('.ar-search')) this.toggleScopeMenu(false);
+      if ((!$('#arScope').classList.contains('hidden') || !$('#arFmt').classList.contains('hidden')) && !ev.target.closest('.ar-search')) this.toggleScopeMenu(false);
     });
     document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape' && !$('#arScope').classList.contains('hidden')) this.toggleScopeMenu(false);
+      if (ev.key === 'Escape' && (!$('#arScope').classList.contains('hidden') || !$('#arFmt').classList.contains('hidden'))) this.toggleScopeMenu(false);
     });
   }
 };

@@ -67,6 +67,7 @@ function songEntry(a, [path, title, chip, cover]) {
     name: a.name ? `${a.name} – ${title}` : title,
     url: `${VGM}${encPath(path)}.vgz`,
     fileName: `${path.split('/').pop()}.vgz`,
+    item: 'opl', // AdLib music, not a console's (formats.FORMAT_GROUPS)
     title,
     artist: a.name,
     info: [who, cover ? 'Cover' : 'Original', chip].filter(Boolean).join(' · ')
@@ -88,6 +89,7 @@ module.exports = {
   color: '#0f766e',
   hosts: ['opl.wafflenet.com'],
   canSearch: true,
+  items: ['opl'], // the formats it has (archives: search)
   canComposer: true,
   parsePage,
 

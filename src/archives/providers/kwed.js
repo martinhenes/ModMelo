@@ -52,6 +52,7 @@ module.exports = {
   color: '#0284c7',
   hosts: ['remix.kwed.org'],
   canSearch: true,
+  items: ['mp3'], // the formats it has (archives: search)
   // By composer: remixes of the composer's tunes, not remixes the composer made
   canComposer: true,
 

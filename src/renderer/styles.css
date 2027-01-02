@@ -2800,6 +2800,16 @@ dialog input:focus { border-color: var(--accent); }
 .ar-year-clear { width: 22px; height: 22px; margin-left: auto; }
 .ar-year-clear svg { width: 13px; height: 13px; }
 .ar-scope-opt.no-year { opacity: .45; }
+/* the formats to search for: a group, its formats under it once unfolded */
+.ar-fmt-row { display: flex; align-items: center; gap: 4px; }
+.ar-fmt-row .ar-scope-opt { flex: 1; min-width: 0; }
+.ar-fmt-row .link-btn { font-size: calc(11.5px * var(--fs)); }
+.ar-fmt-row .icon-btn { width: 24px; height: 24px; }
+.ar-fmt-row .icon-btn svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform .15s; }
+.ar-fmt-row .icon-btn[aria-expanded="true"] svg { transform: none; }
+.ar-fmt-items { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 8px 23px; }
+.ar-fmt-items button { padding: 3px 7px; border: 1px solid var(--line-2); border-radius: 6px; background: none; color: var(--text-3); font: 500 calc(11px * var(--fs))/1.2 var(--mono); cursor: pointer; }
+.ar-fmt-items button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: var(--accent-soft, var(--hover)); }
 .ar-group { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px; font-size: calc(12px * var(--fs)); font-weight: 650; color: var(--text-2); position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .ar-group .rl-logo { width: 20px; height: 20px; border-radius: 5px; font-size: calc(8.5px * var(--fs)); flex: none; }
 .ar-group .ar-group-n { font-weight: 400; color: var(--text-3); }

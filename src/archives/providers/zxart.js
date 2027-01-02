@@ -92,6 +92,7 @@ function tuneEntry(t) {
     name: artist ? `${artist} – ${t.title || base}` : t.title || base,
     url: fileUrl,
     fileName,
+    ...(ext && t.originalUrl ? {} : { item: 'zxrec' }), // a Spectrum tune all the same (formats.FORMAT_GROUPS)
     title: t.title || '',
     artist,
     // the listeners' average vote (0: none yet), shown in the list without asking again
@@ -126,6 +127,7 @@ module.exports = {
   color: '#7c3aed',
   hosts: ['zxart.ee', 'music.zxart.ee'],
   canSearch: true,
+  items: ['@zx'], // the formats it has (archives: search)
   canComposer: true,
   // By year: the API's own filter (the year the tune was written)
   canYear: true,
