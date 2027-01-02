@@ -76,6 +76,9 @@ const state = {
     vizClockLook: null, // its look where changed: { color, clear, shadow, soft, font, weight, size, secs, h12 } (vizClock.LOOK)
     vizTicker: true, // a plugin's headlines (RSS) run over a full-screen visualization
     vizDemo: 'off', // the demo mode of the full screen: off | variants (of the visualization shown) | random (visualizers, each with a random variant)
+    vizToolsSec: 5, // full screen: seconds without a move or a tap after which the buttons go (vizTools)
+    vizToolsKeep: false, // full screen: the buttons stay, as transparent as vizToolsClear (%) says
+    vizToolsClear: 60,
     vizDemoSec: 20, // seconds after which the demo mode changes it
     vizTitle: 'fit', // a title too long for it (modern): fit (smaller letters) | scroll (slides to its end and back)
     nowViz: 'scope', // Now Playing's visualization: scope (the small oscilloscope) | spec | anscope (the Visualizer's) | ext:<plugin>
@@ -1747,7 +1750,7 @@ async function loadSavedPlaylist(id) {
 // (rules in src/shared/sync-merge.js). Desktop only for now.
 // ---------------------------------------------------------------------------
 // Settings that follow the user; window layout and similar stay per computer
-const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizClock', 'vizClockLook', 'vizTicker', 'vizTitle', 'vizDemo', 'vizDemoSec', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
+const SYNC_SETTINGS = ['accent', 'density', 'fade', 'barVu', 'miniVizOn', 'miniViz', 'nowViz', 'vizOverlay', 'vizClock', 'vizClockLook', 'vizTicker', 'vizTitle', 'vizDemo', 'vizDemoSec', 'vizToolsSec', 'vizToolsKeep', 'vizToolsClear', 'smoothAnim', 'pvScroll', 'pvCompact', 'pvLiveCh', 'arScope', 'arComposer', 'arYear',
   'modStereo', 'modEngine', 'trackerEngines', 'engineOpts', 'chipLength', 'searchSites', 'specType', 'scopeType', 'specSpeed', 'specPalettes', 'customPal', 'autoSubsong', 'arAutoNext', 'arPerPage', 'instDetect', 'lang', 'radio', 'radioStreams', 'fxOn', 'fx', 'fxProf'];
 
 // ---------------------------------------------------------------------------
@@ -9500,13 +9503,71 @@ function vizDblClick(doc, toggle) {
   });
 }
 
+// A finger that scrolls a list and comes over a slider does not change it: the slider moves only
+// once the finger goes clearly sideways (a tap still sets it). Only where there is something to
+// scroll, so the song's position and the volume answer at once. The plugins' settings have the
+// same (slideGuard in ext-boot.js: a page of its own, a change here belongs there too).
+function bindSlideGuard() {
+  let g = null; // { el, value, x, y, way: '' | 'slide' | 'scroll' }
+  const scrolls = (el) => {
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return true;
+    }
+    return false;
+  };
+  const opt = { capture: true, passive: true };
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target;
+    g = e.pointerType === 'touch' && el.matches && el.matches('input[type="range"]') && scrolls(el) ? { el, value: el.value, x: e.clientX, y: e.clientY, way: '' } : null;
+  }, opt);
+  document.addEventListener('pointermove', (e) => {
+    if (!g || g.way) return;
+    const [dx, dy] = [Math.abs(e.clientX - g.x), Math.abs(e.clientY - g.y)];
+    if (Math.max(dx, dy) >= 8) g.way = dx > dy * 1.5 ? 'slide' : 'scroll';
+  }, opt);
+  document.addEventListener('pointerup', () => {
+    if (!g || g.way) return;
+    const { el, value, want } = g; // a tap: what the slider wanted at the touch
+    g = null;
+    if (want === undefined || want === value) return;
+    el.value = want;
+    for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+  }, opt);
+  document.addEventListener('pointercancel', () => {
+    if (g && !g.way) g.way = 'scroll';
+  }, opt);
+  for (const type of ['input', 'change']) {
+    document.addEventListener(type, (e) => {
+      if (!g || e.target !== g.el || g.way === 'slide') return;
+      if (g.el.value !== g.value) g.want = g.el.value;
+      g.el.value = g.value;
+      e.stopImmediatePropagation();
+    }, true);
+  }
+}
+
 // The buttons of a panel show while the mouse moves over it (or a finger touches it) and go
-// after IDLE ms of nothing; over a full-screen panel the pointer goes too. A plugin's page
+// after IDLE ms of nothing; over a full-screen panel after settings.vizToolsSec, and the pointer
+// goes too. With settings.vizToolsKeep the full screen's buttons only fade (styles.css: .keep).
+// The full screen's menu sets it (vizFullMenu.renderTools). A plugin's page
 // says when the mouse moves over it (extPlugins: 'activity'), as its events stay in its iframe
 const vizTools = {
   IDLE: 1000,
-  IDLE_TOUCH: 3000, // in full screen after a finger's tap: time to tap one of the signs (vizZones)
+  SECS: [1, 30, 1], // settings.vizToolsSec: from, to, step
+  CLEAR: [0, 90, 5], // settings.vizToolsClear
   finger: false, // the last touch of the screen was a finger's
+
+  // a number of the settings within its limits
+  num(key, [lo, hi], def) {
+    const n = Number(state.settings[key]);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
+  },
+  secs() {
+    return this.num('vizToolsSec', this.SECS, 5);
+  },
+  clear() {
+    return this.num('vizToolsClear', this.CLEAR, 60);
+  },
 
   poke(panel) {
     const t = panel && panel.querySelector('.viz-tools');
@@ -9515,6 +9576,10 @@ const vizTools = {
     if (panel.classList.contains('viz-full')) vizFullOf(panel).zones.sync();
     const zones = panel.querySelector('.viz-zones');
     for (const x of [t, name, zones]) if (x) x.classList.remove('idle');
+    if (t) {
+      t.classList.toggle('keep', !!state.settings.vizToolsKeep);
+      t.style.setProperty('--idle', String(1 - this.clear() / 100));
+    }
     if (panel.classList.contains('cursor-idle')) {
       panel.classList.remove('cursor-idle');
       this.cursor(panel, false);
@@ -9532,7 +9597,7 @@ const vizTools = {
         panel.classList.add('cursor-idle');
         this.cursor(panel, true);
       }
-    }, this.finger && panel.classList.contains('viz-full') ? this.IDLE_TOUCH : this.IDLE);
+    }, panel.classList.contains('viz-full') ? this.secs() * 1000 : this.IDLE);
   },
 
   // the pointer over a plugin's page: only that page can hide it
@@ -10420,7 +10485,7 @@ const vizFullMenu = {
     this.place();
   },
   open: false,
-  page: '', // 'clock': the look of the time of day instead of the menu
+  page: '', // 'clock': the look of the time of day instead of the menu; 'tools': the buttons
   btn: null,
 
   // the plugin a full-screen panel shows, or ''
@@ -10454,9 +10519,23 @@ const vizFullMenu = {
     vizClock.loadFonts.call(this.full.clock); // their samples
   },
 
+  // how long the buttons show, or that they stay (vizTools)
+  renderTools() {
+    const keep = !!state.settings.vizToolsKeep;
+    const range = (key, label, [lo, hi, by], v, show) =>
+      `<label class="nvm-range"><span>${esc(T(label))}</span><output>${esc(show)}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${v}" data-tool="${key}"></label>`;
+    this.box().innerHTML =
+      `<button type="button" role="menuitem" class="nvm-back" data-toolsback><svg><use href="#i-chev"/></svg><span>${esc(T('ar.back'))}</span></button><div class="nvm-sep"></div>` +
+      range('vizToolsSec', 'full.toolsSec', vizTools.SECS, vizTools.secs(), this.toolShow('vizToolsSec', vizTools.secs())) +
+      `<button type="button" role="menuitemcheckbox" aria-checked="${keep}" data-toolskeep><span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span><span>${esc(T('full.toolsKeep'))}</span></button>` +
+      (keep ? range('vizToolsClear', 'full.toolsClear', vizTools.CLEAR, vizTools.clear(), this.toolShow('vizToolsClear', vizTools.clear())) : '');
+  },
+  toolShow: (key, v) => (key === 'vizToolsSec' ? T('full.demoSec', { n: v }) : `${v} %`),
+
   render() {
     this.box().classList.toggle('clock-look', this.page === 'clock');
     if (this.page === 'clock') return this.renderClock();
+    if (this.page === 'tools') return this.renderTools();
     // a window of its own has no player bar for the classic look
     const own = this.full !== vizFull;
     const set = state.settings.vizOverlay || 'modern';
@@ -10477,14 +10556,17 @@ const vizFullMenu = {
       plugs.map((p) => `<button type="button" role="menuitemradio" aria-checked="${cur === `ext:${p.id}`}" data-ov="ext:${esc(p.id)}"><span class="nvm-dot"></span><span>${esc(p.name)}</span></button>`).join('');
     // a plugin only for the full screen is a picture of its own: no clock goes over it (vizClock)
     const clock = only ? '' : `<div class="nvm-sep"></div><div class="nvm-row"><button type="button" role="menuitemcheckbox" aria-checked="${!!state.settings.vizClock}" data-clock><span class="nvm-check"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span><span>${esc(T('full.clock'))}</span></button><button type="button" role="menuitem" class="nvm-gear" data-clockset title="${esc(T('full.clockSet'))}" aria-label="${esc(T('full.clockSet'))}"><svg><use href="#i-gear"/></svg></button></div>`;
-    const auto = only ? '' : `<div class="nvm-sep"></div><div class="nvm-head">${esc(T('full.demo'))}</div>` +
+    const tools = `<div class="nvm-sep"></div><button type="button" role="menuitem" data-tools><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.tools'))}</span></button>`;
+    // the demo mode is the visualization's: under its settings, last
+    const auto = only ? '' : `${id ? '' : '<div class="nvm-sep"></div>'}<div class="nvm-head">${esc(T('full.demo'))}</div>` +
       dm('off', 'full.demoOff') + dm('variants', 'full.demoVariants') + dm('random', 'full.demoRandom') +
       (demo === 'off' ? '' : `<label class="nvm-range"><span>${esc(T('full.demoEvery'))}</span><output>${esc(T('full.demoSec', { n: this.full.demo.secs() }))}</output><input type="range" min="${lo}" max="${hi}" step="${by}" value="${this.full.demo.secs()}" data-demosec></label>`);
-    const rest =
+    const rest = tools +
       this.screens.map((s, i, all) => (s.here ? '' : `<div class="nvm-sep"></div><button type="button" role="menuitem" data-screen="${i}"><svg class="nvm-ico"><use href="#i-popout"/></svg><span>${esc(T('full.monitor'))}${all.length > 2 ? ` · ${s.w} × ${s.h}` : ''}</span></button>`)).join('') +
       (extTicker.on() ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-ticker><svg class="nvm-ico"><use href="#i-list"/></svg><span>${esc(T(state.settings.vizTicker === false ? 'full.tickerShow' : 'full.tickerHide'))}</span></button>${state.settings.vizTicker === false ? '' : `<button type="button" role="menuitem" data-plugset="${esc(extTicker.plugin())}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.tickerSettings'))}</span></button>`}` : '') +
-      (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '');
-    this.box().innerHTML = look ? look + clock + auto + rest : rest.replace('<div class="nvm-sep"></div>', '');
+      (id ? `<div class="nvm-sep"></div><button type="button" role="menuitem" data-plugset="${esc(id)}"><svg class="nvm-ico"><use href="#i-gear"/></svg><span>${esc(T('full.pluginSettings'))}</span></button>` : '') +
+      auto;
+    this.box().innerHTML = look ? look + clock + rest : rest.replace('<div class="nvm-sep"></div>', '');
   },
 
   show(btn) {
@@ -10587,6 +10669,19 @@ const vizFullMenu = {
         this.page = '';
         return again('[data-clockset]');
       }
+      if (e.target.closest('[data-tools]')) {
+        this.page = 'tools';
+        return again('[data-toolsback]');
+      }
+      if (e.target.closest('[data-toolsback]')) {
+        this.page = '';
+        return again('[data-tools]');
+      }
+      if (e.target.closest('[data-toolskeep]')) {
+        setSetting('vizToolsKeep', !state.settings.vizToolsKeep);
+        vizTools.poke(this.full.el);
+        return again('[data-toolskeep]');
+      }
       if (e.target.closest('[data-clockreset]')) {
         setSetting('vizClockLook', null);
         return again('[data-clockreset]');
@@ -10633,9 +10728,15 @@ const vizFullMenu = {
     m.addEventListener('input', (e) => clockInput(e, false));
     m.addEventListener('change', (e) => clockInput(e, true));
     m.addEventListener('input', (e) => {
-      if (e.target.matches('[data-demosec]')) m.querySelector('.nvm-range output').textContent = T('full.demoSec', { n: e.target.value });
+      if (e.target.matches('[data-demosec]')) e.target.closest('.nvm-range').querySelector('output').textContent = T('full.demoSec', { n: e.target.value });
+      const tool = e.target.dataset.tool;
+      if (tool) e.target.closest('.nvm-range').querySelector('output').textContent = this.toolShow(tool, e.target.value);
     });
     m.addEventListener('change', (e) => {
+      if (e.target.dataset.tool) {
+        setSetting(e.target.dataset.tool, Number(e.target.value));
+        vizTools.poke(this.full.el);
+      }
       if (!e.target.matches('[data-demosec]')) return;
       setSetting('vizDemoSec', Number(e.target.value));
       this.full.demo.start();
@@ -16755,6 +16856,7 @@ function bindEvents() {
   vizPop.bind();
   vizFull.bind();
   vizTools.bind();
+  bindSlideGuard();
   nowViz.bind();
   miniViz.bind();
   vizFullMenu.bind();

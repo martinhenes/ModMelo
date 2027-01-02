@@ -280,6 +280,42 @@
     return all.length;
   }
 
+  // A finger that scrolls the settings and comes over a slider does not change it: as
+  // bindSlideGuard in renderer.js
+  function slideGuard() {
+    let g = null;
+    const opt = { capture: true, passive: true };
+    addEventListener('pointerdown', (e) => {
+      const el = e.target;
+      const page = document.scrollingElement;
+      g = e.pointerType === 'touch' && el.matches && el.matches('input[type="range"]') && page.scrollHeight > page.clientHeight + 1 ? { el, value: el.value, x: e.clientX, y: e.clientY, way: '' } : null;
+    }, opt);
+    addEventListener('pointermove', (e) => {
+      if (!g || g.way) return;
+      const dx = Math.abs(e.clientX - g.x);
+      const dy = Math.abs(e.clientY - g.y);
+      if (Math.max(dx, dy) >= 8) g.way = dx > dy * 1.5 ? 'slide' : 'scroll';
+    }, opt);
+    addEventListener('pointerup', () => {
+      if (!g || g.way) return;
+      const { el, value, want } = g; // a tap: what the slider wanted at the touch
+      g = null;
+      if (want === undefined || want === value) return;
+      el.value = want;
+      for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+    }, opt);
+    addEventListener('pointercancel', () => { if (g && !g.way) g.way = 'scroll'; }, opt);
+    for (const type of ['input', 'change']) {
+      addEventListener(type, (e) => {
+        if (!g || e.target !== g.el || g.way === 'slide') return;
+        if (g.el.value !== g.value) g.want = g.el.value;
+        g.el.value = g.value;
+        e.stopImmediatePropagation();
+      }, true);
+    }
+  }
+  slideGuard();
+
   // A settings form in the player's look from a list of fields
   function form(el, fields) {
     el.classList.add('mm-form');

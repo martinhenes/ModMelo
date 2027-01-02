@@ -1905,6 +1905,8 @@ html.viz-resizing .ext-box .frame { pointer-events: none; }
 .viz-tools svg { width: 15px; height: 15px; }
 .viz-tools.idle { opacity: 0; pointer-events: none; }
 .viz-tools.idle:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+/* full screen, "Always visible": they only fade, and light up with a move or a tap */
+.viz-full > .viz-tools.keep.idle:not(:has(:focus-visible)) { opacity: var(--idle, .4); pointer-events: auto; }
 .an-panel.popped canvas, .an-panel.popped .viz-full-btn, .an-panel.popped .viz-pop-btn, .now-viz.popped .viz-pop-btn, .pl-viz.popped .viz-pop-btn { display: none; }
 /* A panel over the whole window (and the window full screen) */
 .an-panel.viz-full, .now-viz.viz-full { position: fixed; inset: 0; z-index: 9000; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; aspect-ratio: auto; height: auto; }
